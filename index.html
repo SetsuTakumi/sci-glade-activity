@@ -1,0 +1,2526 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SCI Glade — 2D Gerçekçi Kasaba, Çiftlik & Keşif</title>
+  <style>
+    :root {
+      --panel: rgba(34, 31, 27, 0.8);
+      --line: rgba(247, 232, 200, 0.28);
+      --text: #fbf6eb;
+      --muted: #cfc6b4;
+      --warm: #f2c97d;
+      --sage: #8fbf88;
+      --sky: #8ec5d6;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body { background: #1e241f; color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; width: 100vw; height: 100vh; overflow: hidden; }
+    canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
+
+    .hud-top { position: fixed; top: 154px; left: 14px; display: flex; gap: 8px; pointer-events: none; z-index: 12; }
+    .hud-icons {
+      position: fixed; top: 14px; right: 14px;
+      display: flex; gap: 8px; z-index: 14;
+    }
+    .icon-btn {
+      width: 46px; height: 46px; padding: 0; border-radius: 14px;
+      font-size: 21px; display: flex; align-items: center; justify-content: center;
+      background: var(--panel); border: 1px solid var(--line);
+      backdrop-filter: blur(10px); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+    }
+    .icon-btn:hover { transform: translateY(-2px); background: rgba(66, 60, 52, 0.94); }
+    .pill {
+      pointer-events: auto; background: var(--panel); backdrop-filter: blur(10px);
+      border: 1px solid var(--line); padding: 8px 16px; border-radius: 999px;
+      font-size: 13px; font-weight: 600; display: flex; gap: 12px; align-items: center;
+      box-shadow: 0 8px 26px rgba(0, 0, 0, 0.35);
+    }
+    .gold-txt { color: #f7dba0; }
+    .hud-bottom {
+      position: fixed; bottom: 14px; left: 14px; right: 14px;
+      display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; z-index: 12;
+    }
+    .btn-row { display: flex; gap: 7px; flex-wrap: wrap; pointer-events: auto; }
+    button {
+      pointer-events: auto; border: 1px solid var(--line); background: var(--panel); backdrop-filter: blur(8px);
+      color: var(--text); padding: 8px 13px; border-radius: 12px; font-weight: 600; font-size: 12px; cursor: pointer;
+      transition: transform 0.12s, background 0.15s; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+    }
+    button:hover:not(:disabled) { transform: translateY(-1px); background: rgba(60, 55, 47, 0.94); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.sage { background: rgba(82, 124, 75, 0.9); border-color: rgba(190, 226, 180, 0.45); }
+    button.warm { background: rgba(162, 112, 56, 0.9); border-color: rgba(247, 219, 160, 0.45); }
+    button.sky  { background: rgba(66, 116, 138, 0.9); border-color: rgba(182, 224, 240, 0.45); }
+
+    .hotbar {
+      position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+      display: flex; gap: 6px; padding: 6px; background: rgba(34, 31, 27, 0.86); backdrop-filter: blur(10px);
+      border: 1.5px solid rgba(247, 232, 200, 0.3); border-radius: 14px; box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45); z-index: 20;
+    }
+    .slot {
+      position: relative; width: 54px; height: 54px; background: rgba(58, 53, 45, 0.72);
+      border: 1.5px solid rgba(247, 232, 200, 0.16); border-radius: 10px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer;
+      transition: transform 0.12s, border-color 0.14s;
+    }
+    .slot:hover { background: rgba(82, 75, 64, 0.86); }
+    .slot.active { border-color: #f7dba0; background: rgba(143, 191, 136, 0.28); transform: translateY(-3px); box-shadow: 0 0 14px rgba(247, 219, 160, 0.32); }
+    .slot .s-key { position: absolute; top: 3px; left: 5px; font-size: 9px; font-weight: 700; color: var(--muted); }
+    .slot .s-ico { font-size: 22px; line-height: 1; }
+    .slot .s-lbl { font-size: 9px; color: #efe7d6; margin-top: 2px; font-weight: 600; }
+    .slot .s-cnt { position: absolute; bottom: 2px; right: 4px; font-size: 9px; font-weight: 800; color: #f7dba0; }
+
+    .seed-hud {
+      position: fixed; bottom: 84px; left: 50%; transform: translateX(-50%);
+      display: none; gap: 6px; flex-wrap: wrap; justify-content: center;
+      background: var(--panel); padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); z-index: 15;
+    }
+    .seed-hud.show { display: flex; }
+    .seed-btn { padding: 4px 10px; border-radius: 999px; font-size: 12px; }
+    .seed-btn.sel { background: rgba(82, 124, 75, 0.94); border-color: #d6eccf; }
+
+    .chat-wrap {
+      position: fixed; bottom: 84px; left: 50%; transform: translateX(-50%);
+      display: none; align-items: center; gap: 6px; z-index: 45;
+      background: linear-gradient(165deg, rgba(50, 43, 35, 0.95), rgba(30, 26, 21, 0.95));
+      border: 1.5px solid rgba(242, 201, 125, 0.52); border-radius: 999px;
+      padding: 6px 12px 6px 16px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.48);
+      backdrop-filter: blur(10px);
+    }
+    .chat-wrap.open { display: flex; }
+    #chat-input {
+      width: 310px; max-width: 72vw; background: transparent; border: none; outline: none;
+      color: #fbf6eb; font-family: 'Segoe UI', system-ui, sans-serif; font-size: 13px;
+      user-select: text;
+    }
+    #chat-input::placeholder { color: #b8ad98; }
+
+    .toast {
+      position: fixed; top: 68px; left: 50%; transform: translateX(-50%);
+      background: rgba(34, 31, 27, 0.94); border: 1px solid var(--warm);
+      padding: 8px 18px; border-radius: 999px; font-size: 13px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: opacity 0.25s; z-index: 50; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+    }
+    .toast.show { opacity: 1; }
+
+    .modal {
+      position: fixed; inset: 0; background: rgba(14, 12, 9, 0.72); backdrop-filter: blur(8px);
+      display: none; align-items: center; justify-content: center; z-index: 60; padding: 16px;
+    }
+    .modal.open { display: flex; animation: modalIn 0.18s ease-out; }
+    @keyframes modalIn { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
+    .card {
+      width: 820px; max-width: 96vw; max-height: 86vh; overflow-y: auto;
+      background:
+        radial-gradient(circle at top left, rgba(242, 201, 125, 0.09), transparent 46%),
+        linear-gradient(165deg, #3a3228 0%, #27211b 55%, #201b16 100%);
+      border: 1.5px solid rgba(242, 201, 125, 0.42);
+      border-radius: 22px; padding: 22px;
+      box-shadow: 0 28px 72px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 244, 214, 0.16);
+    }
+    .card::-webkit-scrollbar { width: 8px; }
+    .card::-webkit-scrollbar-track { background: rgba(0,0,0,0.2); border-radius: 8px; }
+    .card::-webkit-scrollbar-thumb { background: rgba(242, 201, 125, 0.35); border-radius: 8px; }
+    .card h2 {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      font-family: Georgia, serif; font-size: 21px; margin-bottom: 14px;
+      border-bottom: 1px solid rgba(242, 201, 125, 0.24); padding-bottom: 12px; color: #f7dba0;
+      letter-spacing: 0.2px; text-shadow: 0 2px 6px rgba(0,0,0,0.35);
+    }
+    .card-sub { font-size: 12px; color: #c7bba4; margin: -6px 0 14px; }
+    .inv-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .stat-pill {
+      background: rgba(20, 17, 13, 0.62); border: 1px solid rgba(242, 201, 125, 0.22);
+      border-radius: 999px; padding: 6px 12px; font-size: 12px; color: #f0e6d2;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .stat-pill b { color: #f7dba0; }
+    .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .cols3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+    @media (max-width: 720px) { .cols, .cols3 { grid-template-columns: 1fr; } }
+    .box {
+      background: linear-gradient(180deg, rgba(255, 246, 224, 0.065), rgba(18, 15, 11, 0.22));
+      border-radius: 16px; padding: 14px;
+      border: 1px solid rgba(242, 201, 125, 0.18);
+      box-shadow: inset 0 1px 0 rgba(255, 248, 230, 0.08);
+    }
+    .box h3 {
+      font-family: Georgia, serif; font-size: 14px; margin-bottom: 10px; color: #f7dba0;
+      display: flex; justify-content: space-between; align-items: center;
+      padding-bottom: 6px; border-bottom: 1px dashed rgba(242, 201, 125, 0.2);
+    }
+    .row {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      background: rgba(24, 20, 16, 0.78);
+      border: 1px solid rgba(247, 232, 200, 0.1);
+      padding: 9px 11px; border-radius: 13px; margin-bottom: 7px; font-size: 12px;
+      transition: transform 0.12s, border-color 0.15s, background 0.15s;
+    }
+    .row:last-child { margin-bottom: 0; }
+    .row:hover { background: rgba(46, 39, 31, 0.9); border-color: rgba(242, 201, 125, 0.34); transform: translateY(-1px); }
+    .row-main { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .item-ico {
+      width: 34px; height: 34px; flex: 0 0 34px; border-radius: 10px;
+      background: rgba(242, 201, 125, 0.11); border: 1px solid rgba(242, 201, 125, 0.22);
+      display: flex; align-items: center; justify-content: center; font-size: 18px;
+    }
+    .row small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
+    .badge {
+      display: inline-block; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+      border: 1px solid currentColor; background: rgba(0, 0, 0, 0.28); letter-spacing: 0.2px;
+    }
+    .qty-pill {
+      background: rgba(242, 201, 125, 0.14); border: 1px solid rgba(242, 201, 125, 0.34);
+      color: #f7dba0; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; white-space: nowrap;
+    }
+    .empty-msg {
+      color: #9e9584; font-size: 12px; font-style: italic; text-align: center;
+      padding: 18px 8px; background: rgba(0,0,0,0.16); border-radius: 11px; border: 1px dashed rgba(247,232,200,0.14);
+    }
+    .book-bar {
+      height: 10px; border-radius: 999px; background: rgba(18, 15, 11, 0.8);
+      border: 1px solid rgba(242, 201, 125, 0.28); overflow: hidden; margin-bottom: 14px;
+    }
+    .book-bar > div {
+      height: 100%; border-radius: 999px;
+      background: linear-gradient(90deg, #6da882, #8ec5d6, #f2c97d);
+      transition: width 0.35s ease;
+    }
+    .book-card.locked { opacity: 0.58; }
+    .book-card.locked .item-ico { filter: grayscale(1); opacity: 0.55; }
+    .swatch { width: 18px; height: 18px; border-radius: 999px; display: inline-block; border: 1.5px solid rgba(255,255,255,0.45); vertical-align: middle; margin-right: 4px; }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div class="hud-top">
+    <div class="pill">
+      <span id="hud-scene">🏡 SCI Kasabası</span>
+      <span id="hud-bal" class="gold-txt">💰 28.075 ₺</span>
+      <span id="hud-weather">☀️ 11:00</span>
+    </div>
+  </div>
+
+  <!-- Text-free Icon-Only Buttons (Top Right) -->
+  <div class="hud-icons">
+    <button id="btn-open-char" class="icon-btn" title="Karakter">👤</button>
+    <button id="btn-open-market" class="icon-btn" title="Market">🛒</button>
+    <button id="btn-open-inv" class="icon-btn" title="Envanter (I)">🎒</button>
+    <button id="btn-book" class="icon-btn" title="Koleksiyon">📖</button>
+    <button id="btn-invite" class="icon-btn" title="Mürettebat">🚤</button>
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <div id="chat-wrap" class="chat-wrap">
+    <span style="font-size:14px;">💬</span>
+    <input id="chat-input" type="text" maxlength="100" autocomplete="off" placeholder="Mesaj yaz ve Enter'a bas..." />
+  </div>
+  <div id="seed-hud" class="seed-hud"></div>
+  <div id="hotbar" class="hotbar"></div>
+
+  <div class="hud-bottom">
+    <div></div>
+    <div class="btn-row">
+      <button id="btn-scene-back" class="sage" style="display:none;">🏡 Kasaba</button>
+    </div>
+  </div>
+
+  <!-- CHARACTER CUSTOMIZER MODAL -->
+  <div id="char-modal" class="modal">
+    <div class="card" style="width:620px;">
+      <h2><span>👤 Karakter Tasarımı</span><div style="display:flex;gap:8px;"><button id="btn-rand-char" class="warm">🎲 Rastgele</button><button id="btn-close-char">✕</button></div></h2>
+      <div style="display:flex; justify-content:center; margin-bottom:14px;">
+        <canvas id="char-preview" width="180" height="168" style="background:radial-gradient(circle at 50% 42%, rgba(255,246,220,0.16), rgba(24,20,16,0.45)); border:1.5px solid rgba(242,201,125,0.35); border-radius:18px; box-shadow:inset 0 2px 14px rgba(0,0,0,0.35);"></canvas>
+      </div>
+      <div class="cols">
+        <div class="box"><h3>Saç Modeli</h3><div id="opt-hairStyle" style="display:flex;flex-wrap:wrap;gap:6px;"></div></div>
+        <div class="box"><h3>Şapka</h3><div id="opt-hatStyle" style="display:flex;flex-wrap:wrap;gap:6px;"></div></div>
+        <div class="box"><h3>Aksesuar</h3><div id="opt-accessory" style="display:flex;flex-wrap:wrap;gap:6px;"></div></div>
+        <div class="box"><h3>Sırt Çantası</h3><div id="opt-bagStyle" style="display:flex;flex-wrap:wrap;gap:6px;"></div></div>
+        <div class="box"><h3>Ten Rengi</h3><div id="opt-skinColor" style="display:flex;flex-wrap:wrap;gap:6px;"></div></div>
+        <div class="box"><h3>Saç Rengi</h3><div id="opt-hairColor" style="display:flex;flex-wrap:wrap;gap:6px;"></div></div>
+        <div class="box"><h3>Göz Rengi</h3><div id="opt-eyeColor" style="display:flex;flex-wrap:wrap;gap:6px;"></div></div>
+        <div class="box"><h3>Atkı Rengi</h3><div id="opt-scarfColor" style="display:flex;flex-wrap:wrap;gap:6px;"></div></div>
+      </div>
+      <div class="box" style="margin-top:12px;"><h3>Giysi Rengi</h3><div id="opt-shirtColor" style="display:flex;flex-wrap:wrap;gap:6px;"></div></div>
+    </div>
+  </div>
+
+  <!-- INVENTORY MODAL -->
+  <div id="inv-modal" class="modal">
+    <div class="card">
+      <h2><span>🎒 Sırt Çantası</span><div style="display:flex;gap:8px;"><button id="btn-inv-sell-all" class="sage">💰 Hepsini Sat</button><button id="btn-close-inv">✕</button></div></h2>
+      <div id="inv-summary" class="inv-stats"></div>
+      <div class="cols3">
+        <div class="box"><h3><span>🐟 Balıklar</span><span id="inv-fish-val" style="font-size:11px;color:#cfc6b4;font-family:'Segoe UI',sans-serif;"></span></h3><div id="inv-fish"></div></div>
+        <div class="box"><h3><span>🌱 Tohum & Hasat</span><span id="inv-farm-val" style="font-size:11px;color:#cfc6b4;font-family:'Segoe UI',sans-serif;"></span></h3><div id="inv-farm"></div></div>
+        <div class="box"><h3><span>💎 Maden & Cevher</span><span id="inv-ore-val" style="font-size:11px;color:#cfc6b4;font-family:'Segoe UI',sans-serif;"></span></h3><div id="inv-ores"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- COLLECTION BOOK -->
+  <div id="book-modal" class="modal">
+    <div class="card" style="width:680px;">
+      <h2><span>📖 Balık Koleksiyon Kitabı</span><button id="btn-close-book">✕</button></h2>
+      <div id="book-progress" class="inv-stats"></div>
+      <div class="book-bar"><div id="book-bar-fill" style="width:0%"></div></div>
+      <div id="book-list" class="cols"></div>
+    </div>
+  </div>
+
+  <!-- MARKET (Satın Alımlar: İlk Aletler & Tohumlar) -->
+  <div id="market-modal" class="modal">
+    <div class="card">
+      <h2><span>🛒 Kasaba Pazarı</span><div style="display:flex;gap:8px;"><button id="btn-sell-all" class="sage">💰 Hepsini Sat</button><button id="btn-close-market">✕</button></div></h2>
+      <div id="mkt-summary" class="inv-stats"></div>
+      <div class="cols">
+        <div class="box"><h3>🧰 İlk Aletler & Tekne</h3><div id="mkt-gear"></div></div>
+        <div class="box"><h3>🌱 Tohumlar & Organik Gübre</h3><div id="mkt-seeds"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BLACKSMITH (Demircilik: Olta, Kazma & Tekne Geliştirme) -->
+  <div id="smith-modal" class="modal">
+    <div class="card">
+      <h2><span>🔨 Demircilik Atölyesi</span><button id="btn-close-smith">✕</button></h2>
+      <div id="smith-summary" class="inv-stats"></div>
+      <div class="cols">
+        <div class="box"><h3>🎣 Olta & ⛏️ Kazma Geliştirme</h3><div id="smith-tools"></div></div>
+        <div class="box"><h3>⛵ Tekne & Yelken Geliştirme</h3><div id="smith-boat"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FULL-SCREEN MAP MODAL (Click minimap or press M) -->
+  <div id="map-modal" class="modal">
+    <div class="card" style="width:940px; max-width:96vw;">
+      <h2><span>🗺️ Bölge Haritası</span><button id="btn-close-map">✕</button></h2>
+      <div id="map-title" class="card-sub"></div>
+      <div style="display:flex; justify-content:center;">
+        <canvas id="fullmap-canvas" width="880" height="540" style="width:100%; max-width:880px; height:auto; border-radius:16px; border:1.5px solid rgba(242,201,125,0.42); background:#1e241f; box-shadow:inset 0 2px 16px rgba(0,0,0,0.45);"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- CREW -->
+  <div id="invite-modal" class="modal">
+    <div class="card" style="width:460px;">
+      <h2><span>🚤 Tekne & Maden Ekibi</span><button id="btn-close-invite">✕</button></h2>
+      <p style="font-size:12px; color:#cfc6b4; margin-bottom:10px;">Davet ettiklerin seninle teknede keşif bölgesine ve gizli madene birlikte girer.</p>
+      <div id="invite-list"></div>
+      <div class="row" style="margin-top:10px;"><div><strong>🔗 Davet Kodu</strong><small>SCI-GLADE-7742</small></div><button id="btn-copy-code" class="sky">Kopyala</button></div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const DPR = Math.min(2, window.devicePixelRatio || 1);
+    function resize() { canvas.width = Math.floor(window.innerWidth * DPR); canvas.height = Math.floor(window.innerHeight * DPR); }
+    window.addEventListener('resize', resize); resize();
+
+    const fmt = (n) => Math.round(n || 0).toLocaleString('tr-TR') + ' ₺';
+    const fmtTime = (sec) => { sec = Math.max(0, Math.ceil(sec)); const m = Math.floor(sec / 60), s = sec % 60; return m > 0 ? `${m} dk ${s} sn` : `${s} sn`; };
+
+    const RODS = [
+      { level: 1, name: 'Bambu Olta', price: 0, luck: 0, maxDist: 120 },
+      { level: 2, name: 'Karbon Olta', price: 4500, luck: 0.12, maxDist: 175 },
+      { level: 3, name: 'Fiberglas Olta', price: 15000, luck: 0.25, maxDist: 235 },
+      { level: 4, name: 'Titanyum Olta', price: 45000, luck: 0.4, maxDist: 300 },
+      { level: 5, name: 'Ay Oltası', price: 120000, luck: 0.6, maxDist: 380 },
+    ];
+    const BOAT_PRICE = 25000, MOTOR_PRICE = 18000;
+    const SAIL_COLORS = [
+      { id: 'cream', name: 'Keten Krem', hex: '#f5ebd6', price: 0 },
+      { id: 'sky',   name: 'Deniz Mavisi', hex: '#93c5d9', price: 3000 },
+      { id: 'peach', name: 'Şeftali', hex: '#e8a88b', price: 3000 },
+      { id: 'indigo',name: 'Gece İndigosu', hex: '#6376a8', price: 5000 },
+    ];
+    const FISH = [
+      { id: 'sardalya', name: 'Sardalya', rarity: 'Yaygın', color: '#cbd5e1', price: 140, zone: 'shore', minKg: 0.1, maxKg: 0.4 },
+      { id: 'hamsi', name: 'Hamsi', rarity: 'Yaygın', color: '#cbd5e1', price: 170, zone: 'shore', minKg: 0.1, maxKg: 0.3 },
+      { id: 'istavrit', name: 'İstavrit', rarity: 'Yaygın', color: '#cbd5e1', price: 230, zone: 'any', minKg: 0.2, maxKg: 0.8 },
+      { id: 'levrek', name: 'Levrek', rarity: 'Nadir', color: '#8ec5d6', price: 560, zone: 'any', minKg: 0.8, maxKg: 3.2 },
+      { id: 'somon', name: 'Somon', rarity: 'Nadir', color: '#8ec5d6', price: 820, zone: 'pier', minKg: 1.5, maxKg: 5.5 },
+      { id: 'ahtapot', name: 'Ahtapot', rarity: 'Nadir', color: '#8ec5d6', price: 980, zone: 'pier', minKg: 1.2, maxKg: 6.0 },
+      { id: 'orkinos', name: 'Orkinos', rarity: 'Destansı', color: '#c4a7e7', price: 2300, zone: 'pier', minKg: 8.0, maxKg: 35.0 },
+      { id: 'kilic', name: 'Kılıç Balığı', rarity: 'Destansı', color: '#c4a7e7', price: 3000, zone: 'sea', minKg: 12.0, maxKg: 60.0 },
+      { id: 'vatoz', name: 'Elektrik Vatozu', rarity: 'Destansı', color: '#c4a7e7', price: 3500, zone: 'sea', minKg: 6.0, maxKg: 28.0 },
+      { id: 'kopekbaligi', name: 'Beyaz Köpek Balığı', rarity: 'Efsanevi', color: '#f2c97d', price: 9000, zone: 'sea', minKg: 80, maxKg: 350 },
+      { id: 'aybaligi', name: 'Kristal Ay Balığı', rarity: 'Efsanevi', color: '#f7dba0', price: 15000, zone: 'deep', minKg: 2.0, maxKg: 9.0 },
+    ];
+    const CROPS = [
+      { id: 'havuc', name: 'Havuç', emoji: '🥕', seedPrice: 120, sellPrice: 360, growSec: 120 },
+      { id: 'domates', name: 'Domates', emoji: '🍅', seedPrice: 200, sellPrice: 600, growSec: 240 },
+      { id: 'patates', name: 'Patates', emoji: '🥔', seedPrice: 320, sellPrice: 960, growSec: 360 },
+      { id: 'cilek', name: 'Çilek', emoji: '🍓', seedPrice: 600, sellPrice: 1850, growSec: 600 },
+      { id: 'karpuz', name: 'Karpuz', emoji: '🍉', seedPrice: 1100, sellPrice: 3400, growSec: 900 },
+      { id: 'balkabagi', name: 'Balkabağı', emoji: '🎃', seedPrice: 1800, sellPrice: 5600, growSec: 1320 },
+      { id: 'yabanmers', name: 'Yaban Mersini', emoji: '🫐', seedPrice: 2600, sellPrice: 8200, growSec: 1800 },
+      { id: 'altinelma', name: 'Altın Elma', emoji: '🍎', seedPrice: 5500, sellPrice: 18000, growSec: 2700 },
+    ];
+    const CROP_MAP = Object.fromEntries(CROPS.map((c) => [c.id, c]));
+    const ORES = [
+      { id: 'stone', name: 'Taş', emoji: '🪨', color: '#a8a29e', price: 95, hp: 2, weight: 32 },
+      { id: 'copper', name: 'Bakır', emoji: '🟠', color: '#d98254', price: 390, hp: 3, weight: 28 },
+      { id: 'iron', name: 'Demir', emoji: '⚪', color: '#cbd5e1', price: 700, hp: 4, weight: 20 },
+      { id: 'gold', name: 'Altın', emoji: '🟡', color: '#f2c97d', price: 1700, hp: 5, weight: 12 },
+      { id: 'crystal', name: 'Kristal', emoji: '💎', color: '#9ed9e8', price: 4200, hp: 6, weight: 8 },
+    ];
+    const ORE_MAP = Object.fromEntries(ORES.map((o) => [o.id, o]));
+    const FRIENDS = [
+      { id: 'scife', name: 'Scife', hat: '#d9985a', shirt: '#49525e', x: 960, y: 545 },
+      { id: 'kaan',  name: 'Kaan',  hat: '#6e9c6b', shirt: '#4d5d53', x: 1380, y: 565 },
+      { id: 'ece',   name: 'Ece',   hat: '#d48a94', shirt: '#6b5b6e', x: 1180, y: 760 },
+    ];
+    const BIOMES = [
+      { name: 'Zümrüt Koyu',      grassA: '#659160', grassB: '#4f7a4d', sand: '#e6d3aa', seaTop: '#5ca0ad', seaBot: '#1d4d5e', fog: 'rgba(182,218,206,0.09)', pineBias: 0.45, bushCnt: 14, grassCnt: 34, chestMult: 1.0 },
+      { name: 'Sisli Falez',      grassA: '#6d7f68', grassB: '#546652', sand: '#d6cbb3', seaTop: '#557d94', seaBot: '#1e384a', fog: 'rgba(196,208,216,0.16)', pineBias: 0.72, bushCnt: 10, grassCnt: 28, chestMult: 1.15 },
+      { name: 'Altın Resif',      grassA: '#8b995e', grassB: '#6d7a46', sand: '#f0dc9e', seaTop: '#64a3b5', seaBot: '#1e5266', fog: 'rgba(232,212,172,0.11)', pineBias: 0.25, bushCnt: 16, grassCnt: 38, chestMult: 1.25 },
+      { name: 'Gümüş Lagün',      grassA: '#5f8778', grassB: '#466b5e', sand: '#dbd7cb', seaTop: '#4c8ca3', seaBot: '#163d52', fog: 'rgba(184,210,224,0.12)', pineBias: 0.50, bushCnt: 12, grassCnt: 32, chestMult: 1.20 },
+      { name: 'Kristal Kıyısı',   grassA: '#607485', grassB: '#465869', sand: '#d3d9e0', seaTop: '#5178a6', seaBot: '#1a2f4d', fog: 'rgba(196,194,224,0.13)', pineBias: 0.65, bushCnt: 11, grassCnt: 26, chestMult: 1.40 },
+      { name: 'Kiraz Sahili',     grassA: '#7ea06c', grassB: '#628554', sand: '#f0dfd4', seaTop: '#649cb0', seaBot: '#27526b', fog: 'rgba(242,202,214,0.12)', pineBias: 0.20, bushCnt: 20, grassCnt: 42, chestMult: 1.30 },
+      { name: 'Kehribar Koyu',    grassA: '#998b54', grassB: '#7a6c3e', sand: '#ebd09b', seaTop: '#5b909c', seaBot: '#244857', fog: 'rgba(236,198,142,0.13)', pineBias: 0.35, bushCnt: 14, grassCnt: 36, chestMult: 1.35 },
+      { name: 'Kuzey Fiyordu',    grassA: '#55705c', grassB: '#3e5745', sand: '#c9c4b8', seaTop: '#456f87', seaBot: '#162d3d', fog: 'rgba(186,204,214,0.15)', pineBias: 0.88, bushCnt: 8,  grassCnt: 24, chestMult: 1.45 },
+      { name: 'Turkuaz Atol',     grassA: '#6da66c', grassB: '#518752', sand: '#f5e6bd', seaTop: '#4dc2c9', seaBot: '#166e7d', fog: 'rgba(210,244,242,0.08)', pineBias: 0.15, bushCnt: 18, grassCnt: 40, chestMult: 1.50 },
+      { name: 'Ayışığı Koyu',     grassA: '#4c6166', grassB: '#35484d', sand: '#b8bdc2', seaTop: '#3e5b82', seaBot: '#13223b', fog: 'rgba(154,174,214,0.18)', pineBias: 0.60, bushCnt: 12, grassCnt: 26, chestMult: 1.65 },
+    ];
+
+    const SAVE_KEY = 'sci_glade_2d_v4';
+    const state = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null') || {
+      balance: 28075, rodLevel: 1, hasBoat: false, hasMotor: false, sailId: 'cream',
+      basket: [], fishBook: {}, seeds: { havuc: 5, domates: 3, cilek: 1 },
+      fertilizer: 3, crops: {}, ores: {}, plots: Array(24).fill(null), crewIds: [],
+    };
+    if (!Array.isArray(state.plots) || state.plots.length !== 24) state.plots = Array(24).fill(null);
+    const save = () => localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+
+    // World sizes
+    const TOWN_W = 2400, TOWN_H = 1480;
+    const FARM_W = 1760, FARM_H = 1220;
+    const MINE_W = 1400, MINE_H = 980;
+    let scene = 'town', inExpedition = false, selectedSeed = 'havuc', activeSlot = 1;
+    let currentBiome = BIOMES[0];
+
+    const player = { x: 1200, y: 865, speed: 235, inBoat: false, facing: 1, moving: false };
+    const boat = { x: 1820, y: 1340 };
+    const cam = { x: 1200, y: 865 };
+    const keys = {};
+    let mouseDown = false, isCharging = false, castCharge = 0, chargeDir = 1;
+    let timeOfDay = 0.36, weather = 'sunny', weatherTimer = 90, t = 0;
+
+    // Modular piece-by-piece village buildings (separate transparent PNG sprites!)
+    const BUILDINGS = [
+      { id: 'farmhouse',  x: 310,  y: 175, w: 340, h: 310, roof: '#b56357', wall: '#f2e9d8', sign: '🌾 Çiftliğim',    signX: 480,  signY: 162, doorX: 500,  doorY: 472, prompt: 'Tıkla: Kendi Tarlana Gir', draw: false },
+      { id: 'townhall',   x: 1030, y: 78,  w: 340, h: 332, roof: '#7c5c8a', wall: '#f5efe2', sign: '🏛️ Belediye',     signX: 1200, signY: 66,  doorX: 1200, doorY: 398, prompt: 'Tıkla: Discord Sunucusuna Katıl', draw: false },
+      { id: 'market',     x: 1660, y: 178, w: 390, h: 264, roof: '#5b7d94', wall: '#f2ede2', sign: '🛒 Pazar',        signX: 1855, signY: 166, doorX: 1835, doorY: 432, prompt: 'Tıkla: Pazarı Aç', draw: false },
+      { id: 'blacksmith', x: 345,  y: 675, w: 360, h: 286, roof: '#6b645c', wall: '#e6dfd2', sign: '🔨 Demircilik',   signX: 525,  signY: 660, doorX: 525,  doorY: 948, prompt: 'Tıkla: Demircilik Atölyesi', draw: false },
+      { id: 'cafe',       x: 1625, y: 585, w: 390, h: 406, roof: '#b8845a', wall: '#f5ecd9', sign: '☕ Sahil Kafesi', signX: 1820, signY: 572, doorX: 1835, doorY: 968, prompt: 'Tıkla: Sahil Kafesi (Yakında)', draw: false },
+    ];
+    // No invisible baked stone walls — empty town_ground.jpg has open walkable meadows & paths!
+    const STONE_WALLS = [];
+    // Diagonal coastline matching assets/town_ground.jpg (sand everywhere north of this line!)
+    function coastWaterY(x) {
+      if (inExpedition) return 1015;
+      if (x < 980) return 1480;
+      if (x < 1480) return 1480 - (x - 980) * (150 / 500);
+      if (x < 1860) return 1330 - (x - 1480) * (140 / 380);
+      if (x < 2180) return 1190 - (x - 1860) * (160 / 320);
+      return 1030 - (x - 2180) * (80 / 220);
+    }
+    // Exact diagonal wooden pier deck geometry matching assets/pier.png (1485,1185 295x204)
+    const PIER_AX = 1522, PIER_AY = 1222; // land-side entrance center
+    const PIER_BX = 1726, PIER_BY = 1348; // sea-side tip center
+    const PIER_HW = 34;                   // half-width of walkable planks
+    const PIER_MAX_U = 0.80;              // stop on planks BEFORE reaching the water edge!
+    function pierCoords(x, y) {
+      const dx = PIER_BX - PIER_AX, dy = PIER_BY - PIER_AY;
+      const len2 = dx * dx + dy * dy, len = Math.sqrt(len2);
+      const u = ((x - PIER_AX) * dx + (y - PIER_AY) * dy) / len2; // 0 = land entrance, 1 = sea tip
+      const v = ((x - PIER_AX) * -dy + (y - PIER_AY) * dx) / len; // perpendicular px distance from center
+      return { u, v };
+    }
+    const isOnPier = (x, y) => {
+      if (inExpedition) return false;
+      const { u, v } = pierCoords(x, y);
+      return u >= -0.06 && u <= PIER_MAX_U && Math.abs(v) <= PIER_HW;
+    };
+    const MOSS_SHRUBS = [
+      [1080, 625], [1310, 625], [1195, 558], [595, 515], [798, 515], [1565, 515], [1762, 515],
+      [295, 705], [488, 705], [1908, 705], [2098, 705], [1085, 345], [1302, 345],
+    ].map(([x, y], i) => ({ x, y, r: 12 + (i % 4) * 3, ph: i * 0.9 }));
+    let expRegion = { mine: { id: 'mine', x: 1080, y: 350, w: 176, h: 108, sign: '⛏️ Gizli Maden', doorX: 1168, doorY: 458 }, trees: [], bushes: [], grasses: [], chest: { x: 820, y: 680, reward: 7500, opened: false } };
+
+    function generateExpeditionRegion() {
+      // Pick a different biome from the last visit for rich variety across all 10 regions!
+      const choices = BIOMES.filter((b) => b.name !== currentBiome?.name);
+      currentBiome = choices[Math.floor(Math.random() * choices.length)];
+      const mx = 680 + Math.random() * 980, my = 280 + Math.random() * 140;
+      const trees = [], bushes = [], grasses = [];
+      for (let i = 0; i < 28; i++) {
+        const tx = 130 + Math.random() * (TOWN_W - 260), ty = 150 + Math.random() * 620;
+        if (Math.hypot(tx - (mx + 88), ty - (my + 68)) < 175) continue;
+        trees.push({ x: tx, y: ty, s: 0.62 + Math.random() * 0.36, pine: Math.random() < (currentBiome.pineBias ?? 0.5), ph: Math.random() * 6.28 });
+      }
+      for (let i = 0; i < (currentBiome.bushCnt || 12); i++) {
+        const bx = 120 + Math.random() * (TOWN_W - 240), by = 220 + Math.random() * 600;
+        if (Math.hypot(bx - (mx + 88), by - (my + 68)) < 130) continue;
+        bushes.push({ x: bx, y: by, s: 0.44 + Math.random() * 0.24, ph: Math.random() * 6.28 });
+      }
+      for (let i = 0; i < (currentBiome.grassCnt || 30); i++) {
+        const gx = 90 + Math.random() * (TOWN_W - 180), gy = 200 + Math.random() * 690;
+        grasses.push({ x: gx, y: gy, s: 0.28 + Math.random() * 0.16, ph: Math.random() * 6.28, flip: i % 2 ? -1 : 1 });
+      }
+      expRegion = {
+        mine: { id: 'mine', x: mx, y: my, w: 176, h: 108, sign: '⛏️ Gizli Maden', doorX: mx + 88, doorY: my + 108, prompt: 'E: Gizli Madene İn (2.2x Değer)' },
+        trees, bushes, grasses,
+        chest: { x: 460 + Math.random() * 1400, y: 630 + Math.random() * 165, reward: Math.round((5500 + Math.random() * 9500) * (currentBiome.chestMult || 1)), opened: false },
+      };
+    }
+
+    // Procedural mine (regenerated from 0 on EVERY entry!)
+    let mine = { nodes: [], lanterns: [], depth: 1, particles: [] };
+    function generateFreshMine() {
+      const nodes = [];
+      const lanterns = [{ x: MINE_W / 2 - 125, y: 195 }, { x: MINE_W / 2 + 125, y: 195 }, { x: 340, y: 480 }, { x: 1060, y: 480 }, { x: 480, y: 760 }, { x: 920, y: 760 }];
+      const totalW = ORES.reduce((s, o) => s + o.weight, 0);
+      for (let i = 0; i < 30; i++) {
+        let r = Math.random() * totalW, ore = ORES[0];
+        for (const o of ORES) { if (r < o.weight) { ore = o; break; } r -= o.weight; }
+        const x = 150 + Math.random() * (MINE_W - 300), y = 220 + Math.random() * (MINE_H - 340);
+        if (Math.hypot(x - MINE_W / 2, y - 160) < 120) continue;
+        nodes.push({ ore, x, y, hp: ore.hp, maxHp: ore.hp, shake: 0 });
+      }
+      mine = { nodes, lanterns, depth: 1 + Math.floor(Math.random() * 18), particles: [] };
+    }
+
+    // Procedural Painterly Textures
+    function makeTex(size, fn) { const c = document.createElement('canvas'); c.width = size; c.height = size; fn(c.getContext('2d'), size); return ctx.createPattern(c, 'repeat'); }
+    const TEX_GRASS = makeTex(256, (g, s) => {
+      g.fillStyle = '#6f9460'; g.fillRect(0, 0, s, s);
+      for (let i = 0; i < 520; i++) {
+        const x = (i * 73) % s, y = (i * 139) % s, r = 5 + (i % 10) * 1.4;
+        g.fillStyle = i % 3 === 0 ? 'rgba(162,198,132,0.18)' : i % 3 === 1 ? 'rgba(72,106,62,0.18)' : 'rgba(222,216,158,0.1)';
+        g.beginPath(); g.ellipse(x, y, r * 1.35, r * 0.85, (i % 6) * 0.5, 0, Math.PI * 2); g.fill();
+      }
+      for (let i = 0; i < 300; i++) { g.fillStyle = i % 2 === 0 ? 'rgba(236,244,200,0.15)' : 'rgba(48,72,42,0.18)'; g.fillRect((i * 197) % s, (i * 83) % s, 2, 6); }
+    });
+    const TEX_STONE = makeTex(128, (g, s) => {
+      g.fillStyle = '#b9b09f'; g.fillRect(0, 0, s, s);
+      for (let r = 0; r < 6; r++) for (let c = 0; c < 5; c++) {
+        const x = (c * 26 + (r % 2 ? 12 : 0)) % s, y = (r * 22) % s;
+        g.fillStyle = (r + c) % 3 === 0 ? '#cfc7b7' : (r + c) % 3 === 1 ? '#b2a896' : '#c4bcac';
+        g.beginPath(); g.roundRect(x, y, 22, 18, 6); g.fill();
+        g.strokeStyle = 'rgba(76,68,56,0.24)'; g.lineWidth = 1.2; g.stroke();
+      }
+      for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(110,144,90,0.3)'; g.beginPath(); g.arc((i * 41) % s, (i * 67) % s, 2.3, 0, Math.PI * 2); g.fill(); }
+    });
+    const TEX_SAND = makeTex(192, (g, s) => {
+      g.fillStyle = '#e5d1a8'; g.fillRect(0, 0, s, s);
+      for (let i = 0; i < 420; i++) { g.fillStyle = i % 2 === 0 ? 'rgba(255,248,225,0.22)' : 'rgba(168,138,94,0.2)'; g.beginPath(); g.arc((i * 59) % s, (i * 113) % s, 1.5 + (i % 4), 0, Math.PI * 2); g.fill(); }
+    });
+    const TEX_PAPER = makeTex(192, (g, s) => {
+      for (let i = 0; i < 1100; i++) { g.fillStyle = i % 2 === 0 ? 'rgba(255,248,230,0.036)' : 'rgba(32,28,22,0.036)'; g.fillRect((i * 89) % s, (i * 149) % s, 2, 2); }
+    });
+
+    const TOWN_TREES = [];
+    for (let i = 0; i < 46; i++) {
+      const x = 90 + ((i * 223) % (TOWN_W - 180)), y = 135 + ((i * 151) % 660);
+      if (x > 580 && x < 1820 && y > 260 && y < 620) continue;
+      TOWN_TREES.push({ x, y, r: 36 + (i % 4) * 5, pine: i % 2 === 0 });
+    }
+    // Filter grass so it NEVER spawns on top of buildings, plaza, or sand!
+    const GRASS_TOWN = Array.from({ length: 240 }, (_, i) => ({
+      x: 70 + ((i * 211) % (TOWN_W - 140)),
+      y: 120 + ((i * 137) % 780),
+      h: 8 + (i % 5) * 2,
+      ph: i * 0.7,
+    })).filter((g) => {
+      if (g.x > 490 && g.x < 910 && g.y > 280 && g.y < 600) return false;   // farmhouse
+      if (g.x > 1450 && g.x < 1880 && g.y > 280 && g.y < 600) return false; // market
+      if (g.x > 960 && g.x < 1440 && g.y > 460 && g.y < 760) return false;  // cobblestone plaza
+      if (g.y > 880) return false;                                          // beach / sea
+      return true;
+    });
+    const TOWN_LIGHTS = [
+      [820, 565], [1540, 565], [1075, 590], [1310, 590], [1110, 995], [1275, 995],
+    ];
+    const MOTES = Array.from({ length: 48 }, (_, i) => ({
+      x: (i * 197) % TOWN_W, y: 120 + ((i * 131) % 880), sp: 14 + (i % 5) * 4, ph: i * 1.1,
+    }));
+    const FLOWERS = Array.from({ length: 110 }, (_, i) => ({ x: 80 + ((i * 263) % (TOWN_W - 160)), y: 130 + ((i * 179) % 680), c: ['#e6a4a4','#f5e19a','#f5efe2','#c8b6d9'][i % 4] }));
+
+    const PICKAXES = [
+      { level: 1, name: 'Demir Kazma', price: 0, power: 1 },
+      { level: 2, name: 'Bakır Kazma', price: 3500, power: 2 },
+      { level: 3, name: 'Gümüş Kazma', price: 11000, power: 3 },
+      { level: 4, name: 'Altın Kazma', price: 32000, power: 4 },
+      { level: 5, name: 'Kristal Kazma', price: 85000, power: 6 },
+    ];
+    if (!state.pickaxeLevel) state.pickaxeLevel = 1;
+    // Expand safely to 160 tiny compact plots (16x10) fitting the open left meadow in farm_bg.jpg!
+    if (!Array.isArray(state.plots) || state.plots.length !== 160) {
+      const old = Array.isArray(state.plots) ? state.plots : [];
+      state.plots = Array.from({ length: 160 }, (_, i) => old[i] || null);
+    }
+    const FARM_PLOTS = [];
+    for (let r = 0; r < 10; r++) {
+      for (let c = 0; c < 16; c++) {
+        FARM_PLOTS.push({ x: 212 + c * 40, y: 462 + r * 36, w: 32, h: 28, idx: r * 16 + c });
+      }
+    }
+    const FARM_TREES = [];
+    for (let i = 0; i < 32; i++) {
+      const s = i % 4;
+      const x = s === 0 ? 90 + (i * 173) % (FARM_W - 180) : s === 1 ? 100 + (i % 2) * 80 : s === 2 ? FARM_W - 105 - (i % 2) * 80 : 120 + (i * 197) % (FARM_W - 240);
+      const y = s === 0 ? 110 + (i % 3) * 35 : s === 3 ? FARM_H - 95 : 180 + (i * 119) % (FARM_H - 280);
+      if (s === 3 && Math.abs(x - FARM_W / 2) < 170) continue;
+      FARM_TREES.push({ x, y, r: 36 + (i % 3) * 5, pine: i % 3 === 0 });
+    }
+    const RAINDROPS = Array.from({ length: 90 }, (_, i) => ({ x: (i * 97) % 1920, y: (i * 61) % 1080, sp: 430 + (i % 4) * 55 }));
+
+    const H_DIRS = [{ id: 'left', vx: -1, oppKey: 'd', oppArrow: 'arrowright' }, { id: 'right', vx: 1, oppKey: 'a', oppArrow: 'arrowleft' }];
+    const fs = { mode: 'idle', timer: 0, bx: 0, by: 0, progress: 0.3, tension: 0.1, dir: H_DIRS[0], dirTimer: 1.5, ox: 0, target: null };
+
+    const avatarCache = new Map();
+    const getAvatarImg = (url) => { if (!url) return null; if (!avatarCache.has(url)) { const im = new Image(); im.crossOrigin = 'anonymous'; im.src = url; avatarCache.set(url, im); } const i = avatarCache.get(url); return i.complete && i.naturalWidth > 0 ? i : null; };
+    const toastEl = document.getElementById('toast'); let toastTimer = null;
+    const toast = (m, col = '#f2c97d') => { toastEl.textContent = m; toastEl.style.borderColor = col; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2300); };
+
+    const cropBagInfo = () => { let cnt = 0, val = 0; for (const [id, q] of Object.entries(state.crops || {})) { const c = CROP_MAP[id]; if (c && q > 0) { cnt += q; val += q * c.sellPrice; } } return { cnt, val }; };
+    const oreBagInfo = () => { let cnt = 0, val = 0; for (const [id, q] of Object.entries(state.ores || {})) { const o = ORE_MAP[id]; if (o && q > 0) { cnt += q; val += q * o.price; } } return { cnt, val }; };
+    const zone = () => inExpedition ? 'deep' : (player.inBoat && player.y > 1180 ? 'sea' : (player.x > 1120 && player.x < 1260 && player.y >= 880 ? 'pier' : 'shore'));
+    const formatClock = () => `${String(Math.floor(timeOfDay * 24) % 24).padStart(2,'0')}:${String(Math.floor(((timeOfDay * 24) % 1) * 60)).padStart(2,'0')}`;
+
+    function updateHud() {
+      document.getElementById('hud-scene').textContent = scene === 'farm' ? '🌾 Kişisel Tarlan' : scene === 'mine' ? `⛏️ Gizli Maden (Kat ${mine.depth})` : inExpedition ? `🧭 ${currentBiome.name}` : player.inBoat ? '⛵ Açık Deniz (Sağa → Keşif)' : '🏡 SCI Kasabası';
+      document.getElementById('hud-bal').textContent = `💰 ${fmt(state.balance)}`;
+      document.getElementById('hud-weather').textContent = `${weather === 'rain' ? '🌧️' : (timeOfDay > 0.78 || timeOfDay < 0.22 ? '🌙' : '☀️')} ${formatClock()}`;
+      document.getElementById('btn-scene-back').style.display = scene !== 'town' ? 'inline-block' : 'none';
+      renderSeedHud(); renderHotbar();
+    }
+    function renderHotbar() {
+      const el = document.getElementById('hotbar'), rod = RODS[state.rodLevel - 1], seedCnt = Object.values(state.seeds || {}).reduce((a, b) => a + b, 0);
+      const slots = [
+        { ico: '✋', lbl: 'El', cnt: '' }, { ico: '🎣', lbl: `Lv.${rod.level}`, cnt: `${rod.maxDist}m` },
+        { ico: CROP_MAP[selectedSeed]?.emoji || '🌱', lbl: 'Tohum', cnt: seedCnt ? `${seedCnt}` : '' },
+        { ico: '💧', lbl: 'Sulama', cnt: '' }, { ico: '🌿', lbl: 'Gübre', cnt: state.fertilizer ? `${state.fertilizer}` : '' }, { ico: '⛏️', lbl: `Lv.${state.pickaxeLevel || 1}`, cnt: '' },
+      ];
+      el.innerHTML = '';
+      slots.forEach((s, i) => { const d = document.createElement('div'); d.className = 'slot' + (activeSlot === i ? ' active' : ''); d.innerHTML = `<span class="s-key">${i+1}</span><span class="s-ico">${s.ico}</span><span class="s-lbl">${s.lbl}</span>${s.cnt?`<span class="s-cnt">${s.cnt}</span>`:''}`; d.onclick = () => selectSlot(i); el.appendChild(d); });
+    }
+    function selectSlot(i) { activeSlot = Math.max(0, Math.min(5, i)); if (activeSlot !== 1) { isCharging = false; castCharge = 0; } renderHotbar(); }
+    function renderSeedHud() {
+      const el = document.getElementById('seed-hud'); el.classList.toggle('show', scene === 'farm'); if (scene !== 'farm') return;
+      el.innerHTML = ''; CROPS.forEach((c) => { const b = document.createElement('button'); b.className = 'seed-btn' + (selectedSeed === c.id ? ' sel' : ''); b.textContent = `${c.emoji} ${state.seeds[c.id]||0}x`; b.onclick = () => { selectedSeed = c.id; selectSlot(2); renderSeedHud(); }; el.appendChild(b); });
+    }
+
+    function enterScene(next) {
+      fs.mode = 'idle'; isCharging = false; castCharge = 0; player.inBoat = false; scene = next;
+      if (next === 'farm') { player.x = FARM_W / 2; player.y = FARM_H - 130; toast('🌾 Kişisel tarlana geldin.'); }
+      else if (next === 'mine') { generateFreshMine(); player.x = MINE_W / 2; player.y = 180; toast(`⛏️ Gizli Maden Kat ${mine.depth} sıfırdan oluştu!`); }
+      else { player.x = inExpedition ? expRegion.mine.doorX : 1200; player.y = inExpedition ? expRegion.mine.doorY + 60 : 865; }
+      cam.x = player.x; cam.y = player.y; updateHud();
+    }
+
+    function pickFish(z) {
+      const luck = RODS[state.rodLevel - 1].luck + (weather === 'rain' ? 0.22 : 0) + (z === 'deep' ? 0.55 : z === 'sea' ? 0.3 : z === 'pier' ? 0.1 : 0);
+      const pool = FISH.filter((f) => z === 'deep' || (z === 'sea' ? f.zone !== 'deep' : z === 'pier' ? f.zone !== 'sea' && f.zone !== 'deep' : f.zone === 'shore' || f.zone === 'any'));
+      const wt = (f) => f.rarity === 'Efsanevi' ? 3 + luck * 14 : f.rarity === 'Destansı' ? 10 + luck * 22 : f.rarity === 'Nadir' ? 25 + luck * 20 : Math.max(12, 62 - luck * 52);
+      let r = Math.random() * pool.reduce((s, f) => s + wt(f), 0);
+      for (const f of pool) { if (r < wt(f)) return f; r -= wt(f); } return pool[0];
+    }
+
+    function openBuildingAction(b) {
+      if (b.id === 'market') openMarket();
+      else if (b.id === 'blacksmith') openSmith();
+      else if (b.id === 'farmhouse') enterScene('farm');
+      else if (b.id === 'townhall') { window.open('https://discord.gg/82MGufYdnq', '_blank'); toast('🏛️ Scife Discord daveti açılıyor!'); }
+      else toast(`✨ ${b.sign} yakında açılacak!`);
+    }
+
+    function getClickableAt(wx, wy) {
+      if (scene === 'farm') {
+        if (Math.hypot(wx - FARM_W / 2, wy - (FARM_H - 75)) < 110) return () => enterScene('town');
+        return null;
+      }
+      if (scene === 'mine') {
+        if (Math.hypot(wx - MINE_W / 2, wy - 135) < 95) return () => enterScene('town');
+        return null;
+      }
+      if (inExpedition) {
+        const m = expRegion.mine;
+        if (!player.inBoat && wx >= m.x - 10 && wx <= m.x + m.w + 10 && wy >= m.y - 10 && wy <= m.y + m.h + 25) return () => enterScene('mine');
+        if (!player.inBoat && !expRegion.chest.opened && Math.hypot(wx - expRegion.chest.x, wy - expRegion.chest.y) < 48) {
+          return () => { expRegion.chest.opened = true; state.balance += expRegion.chest.reward; save(); updateHud(); toast(`✨ +${fmt(expRegion.chest.reward)}!`); };
+        }
+        if (!player.inBoat && Math.hypot(wx - boat.x, wy - boat.y) < 105) return () => toggleBoat();
+        if (player.inBoat && wy < 1045 && wy > 800) {
+          return () => {
+            fs.mode = 'idle'; isCharging = false; castCharge = 0; player.inBoat = false;
+            const landX = Math.max(100, Math.min(TOWN_W - 100, wx));
+            player.x = landX; player.y = 970; boat.x = landX; boat.y = 1095; updateHud();
+          };
+        }
+        return null;
+      }
+      for (const b of BUILDINGS) {
+        if (wx >= b.x && wx <= b.x + b.w && wy >= b.y - 24 && wy <= b.y + b.h) {
+          return () => openBuildingAction(b);
+        }
+      }
+      if (Math.hypot(wx - boat.x, wy - boat.y) < 105) return () => toggleBoat();
+      return null;
+    }
+
+    function nearbyPrompt() {
+      if (scene === 'farm' && Math.hypot(player.x - FARM_W / 2, player.y - (FARM_H - 55)) < 95) return { text: 'Tıkla: Kasabaya Dön', action: () => enterScene('town') };
+      if (scene === 'mine' && Math.hypot(player.x - MINE_W / 2, player.y - 125) < 95) return { text: 'Tıkla: Bölgeye Çık', action: () => enterScene('town') };
+      if (scene === 'town') {
+        if (inExpedition) {
+          const m = expRegion.mine;
+          if (!player.inBoat && Math.hypot(player.x - m.doorX, player.y - (m.doorY + 25)) < 90) return { text: 'Tıkla: Gizli Maden', action: () => enterScene('mine') };
+          if (!player.inBoat && !expRegion.chest.opened && Math.hypot(player.x - expRegion.chest.x, player.y - expRegion.chest.y) < 75) return { text: `Tıkla: Hazine (${fmt(expRegion.chest.reward)})`, action: () => { expRegion.chest.opened = true; state.balance += expRegion.chest.reward; save(); updateHud(); toast(`✨ +${fmt(expRegion.chest.reward)}!`); } };
+          if (!player.inBoat && Math.hypot(player.x - boat.x, player.y - boat.y) < 145) return { text: 'Tıkla: Tekneye Bin (Sola → Ev)', action: () => toggleBoat() };
+          if (player.inBoat && player.y < 1185) return { text: 'Tıkla: Sahile İn', action: () => toggleBoat() };
+          return null;
+        }
+        for (const b of BUILDINGS) {
+          if (Math.hypot(player.x - b.doorX, player.y - (b.doorY + 25)) < 85) {
+            return { text: b.prompt, action: () => openBuildingAction(b) };
+          }
+        }
+        if (!player.inBoat && Math.hypot(player.x - boat.x, player.y - boat.y) < 165) return { text: state.hasBoat ? 'Tıkla: Tekneye Bin' : `Tıkla: Tekne (${fmt(BOAT_PRICE)})`, action: () => toggleBoat() };
+        if (player.inBoat && Math.hypot(player.x - 1820, player.y - 1340) < 165) return { text: 'Tıkla: İskeleye İn', action: () => toggleBoat() };
+      }
+      return null;
+    }
+
+    function toggleBoat() {
+      if (!state.hasBoat) { openMarket(); return toast(`Tekne için Pazar (${fmt(BOAT_PRICE)})`); }
+      fs.mode = 'idle'; isCharging = false; castCharge = 0; player.inBoat = !player.inBoat;
+      if (player.inBoat) {
+        player.x = boat.x; player.y = boat.y;
+      } else if (inExpedition) {
+        // Disembark anywhere along the expedition beach & anchor boat right beside you!
+        const landX = Math.max(100, Math.min(TOWN_W - 100, player.x));
+        player.x = landX; player.y = 975;
+        boat.x = landX; boat.y = 1095;
+      } else {
+        player.x = 1678; player.y = 1318; boat.x = 1820; boat.y = 1340;
+      }
+      updateHud();
+    }
+
+    // Modals
+    const marketModal = document.getElementById('market-modal'), smithModal = document.getElementById('smith-modal'), mapModal = document.getElementById('map-modal'), inviteModal = document.getElementById('invite-modal'), invModal = document.getElementById('inv-modal'), bookModal = document.getElementById('book-modal'), charModal = document.getElementById('char-modal');
+    const anyModal = () => [marketModal, smithModal, mapModal, inviteModal, invModal, bookModal, charModal].some((m) => m.classList.contains('open'));
+    const closeAll = () => [marketModal, smithModal, mapModal, inviteModal, invModal, bookModal, charModal].forEach((m) => m.classList.remove('open'));
+    const openMarket = () => { closeAll(); renderMarket(); marketModal.classList.add('open'); };
+    const openSmith = () => { closeAll(); renderSmith(); smithModal.classList.add('open'); };
+    const openMap = () => { closeAll(); renderFullMap(); mapModal.classList.add('open'); };
+    document.getElementById('btn-close-smith').onclick = closeAll;
+    document.getElementById('btn-close-map').onclick = closeAll;
+
+    function renderFullMap() {
+      const fc = document.getElementById('fullmap-canvas');
+      if (!fc) return;
+      const g = fc.getContext('2d');
+      const W = fc.width, H = fc.height;
+      const mapW = scene === 'farm' ? FARM_W : scene === 'mine' ? MINE_W : TOWN_W;
+      const mapH = scene === 'farm' ? FARM_H : scene === 'mine' ? MINE_H : TOWN_H;
+      const label = scene === 'farm' ? '🌾 Kişisel Tarlan' : scene === 'mine' ? `⛏️ Gizli Maden (Kat ${mine.depth})` : inExpedition ? `🧭 ${currentBiome.name}` : '🏡 SCI Kasabası';
+      document.getElementById('map-title').textContent = `${label} — Tüm alan (Haritayı kapatmak için Esc)`;
+      g.clearRect(0, 0, W, H);
+      // Cover-fit entire map cleanly with zero overflow or empty void
+      const scale = Math.max(W / mapW, H / mapH);
+      const dw = mapW * scale, dh = mapH * scale;
+      const ox = (W - dw) / 2, oy = (H - dh) / 2;
+      const tx = (wx) => ox + wx * scale, ty = (wy) => oy + wy * scale;
+
+      if (scene === 'mine') {
+        if (BG_MINE.complete && BG_MINE.naturalWidth > 0) g.drawImage(BG_MINE, ox, oy, dw, dh);
+        mine.nodes.forEach((n) => {
+          g.fillStyle = n.ore.color; g.strokeStyle = '#1c1917'; g.lineWidth = 1.2;
+          g.beginPath(); g.arc(tx(n.x), ty(n.y), 5.5, 0, Math.PI * 2); g.fill(); g.stroke();
+        });
+      } else if (scene === 'farm') {
+        if (BG_FARM.complete && BG_FARM.naturalWidth > 0) g.drawImage(BG_FARM, ox, oy, dw, dh);
+        FARM_PLOTS.forEach((fp) => {
+          const p = state.plots[fp.idx];
+          g.fillStyle = p ? (Date.now() >= p.readyAt ? '#9ee08c' : '#6fa868') : 'rgba(138, 92, 58, 0.85)';
+          g.fillRect(tx(fp.x), ty(fp.y), fp.w * scale, fp.h * scale);
+        });
+      } else if (inExpedition) {
+        g.fillStyle = currentBiome.grassA; g.fillRect(0, 0, W, ty(900));
+        g.fillStyle = currentBiome.sand || '#e6d3aa'; g.fillRect(0, ty(820), W, 88 * scale);
+        g.fillStyle = currentBiome.seaBot; g.fillRect(0, ty(908), W, H);
+        // Mine & treasure chest markers
+        g.fillStyle = '#e7e5e4'; g.strokeStyle = '#1c1917'; g.lineWidth = 2;
+        g.beginPath(); g.arc(tx(expRegion.mine.doorX), ty(expRegion.mine.y + 45), 9, 0, Math.PI * 2); g.fill(); g.stroke();
+        g.fillStyle = '#fbf6eb'; g.font = 'bold 12px Segoe UI'; g.textAlign = 'center';
+        g.fillText('⛏️ Gizli Maden', tx(expRegion.mine.doorX), ty(expRegion.mine.y + 45) - 14);
+        if (!expRegion.chest.opened) {
+          g.fillStyle = '#f2c97d'; g.beginPath(); g.arc(tx(expRegion.chest.x), ty(expRegion.chest.y), 7, 0, Math.PI * 2); g.fill(); g.stroke();
+          g.fillText('💰 Hazine', tx(expRegion.chest.x), ty(expRegion.chest.y) - 12);
+        }
+        g.fillStyle = '#fbf6eb'; g.beginPath(); g.arc(tx(boat.x), ty(boat.y), 7.5, 0, Math.PI * 2); g.fill(); g.stroke();
+        g.fillText('⛵ Tekne', tx(boat.x), ty(boat.y) - 12);
+        g.textAlign = 'left';
+      } else {
+        if (BG_TOWN.complete && BG_TOWN.naturalWidth > 0) g.drawImage(BG_TOWN, ox, oy, dw, dh);
+        BUILDINGS.filter((b) => b.id !== 'cafe').forEach((b) => {
+          const bx = tx(b.doorX), by = ty(b.y + b.h * 0.55);
+          g.fillStyle = b.roof; g.strokeStyle = '#fbf6eb'; g.lineWidth = 2;
+          g.beginPath(); g.arc(bx, by, 8, 0, Math.PI * 2); g.fill(); g.stroke();
+          g.font = 'bold 12px Georgia'; g.textAlign = 'center';
+          g.strokeStyle = 'rgba(28,22,16,0.9)'; g.lineWidth = 3.5;
+          g.strokeText(b.sign, bx, by - 13);
+          g.fillStyle = '#fbf6eb'; g.fillText(b.sign, bx, by - 13);
+        });
+        g.fillStyle = '#fbf6eb'; g.strokeStyle = '#4a3324'; g.lineWidth = 2;
+        g.beginPath(); g.arc(tx(boat.x), ty(boat.y), 7, 0, Math.PI * 2); g.fill(); g.stroke();
+        g.textAlign = 'center'; g.strokeStyle = 'rgba(28,22,16,0.9)'; g.lineWidth = 3.5;
+        g.strokeText('⛵ Gemi', tx(boat.x), ty(boat.y) - 12); g.fillText('⛵ Gemi', tx(boat.x), ty(boat.y) - 12);
+        g.textAlign = 'left';
+      }
+      // Player marker
+      const px = tx(player.x), py = ty(player.y);
+      g.strokeStyle = 'rgba(247,219,160,0.65)'; g.lineWidth = 3;
+      g.beginPath(); g.arc(px, py, 13, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = '#f7dba0'; g.strokeStyle = '#3b281c'; g.lineWidth = 2;
+      g.beginPath(); g.arc(px, py, 7, 0, Math.PI * 2); g.fill(); g.stroke();
+    }
+    const toggleInv = () => { if (invModal.classList.contains('open')) return closeAll(); closeAll(); renderInv(); invModal.classList.add('open'); };
+    document.getElementById('btn-scene-back').onclick = () => enterScene('town');
+    document.getElementById('btn-open-char').onclick = () => { closeAll(); renderCharModal(); charModal.classList.add('open'); };
+    document.getElementById('btn-close-char').onclick = closeAll;
+
+    // Default & persisted character look (extended rich customization!)
+    state.look = Object.assign({
+      hairStyle: 'messy',
+      hairColor: '#5c3c24',
+      eyeColor: '#2d4a5e',
+      hatStyle: 'straw',
+      shirtColor: '#4c667a',
+      skinColor: '#f2cfa6',
+      scarfColor: '#c45b4f',
+      accessory: 'none',
+      bagStyle: 'leather',
+    }, state.look || {});
+    const LOOK_OPTS = {
+      hairStyle: [
+        { id: 'short', label: 'Kısa' }, { id: 'long', label: 'Uzun' },
+        { id: 'messy', label: 'Dağınık' }, { id: 'bun', label: 'Topuz' },
+        { id: 'ponytail', label: 'At Kuyruğu' }, { id: 'wavy', label: 'Dalgalı' },
+      ],
+      hatStyle: [
+        { id: 'none', label: 'Yok' }, { id: 'straw', label: 'Hasır' },
+        { id: 'beanie', label: 'Bere' }, { id: 'witch', label: 'Büyücü' },
+        { id: 'angler', label: 'Balıkçı' }, { id: 'captain', label: 'Kaptan' },
+        { id: 'crown', label: 'Çiçek Tacı' },
+      ],
+      accessory: [
+        { id: 'none', label: 'Yok' }, { id: 'roundglasses', label: 'Yuvarlak Gözlük' },
+        { id: 'glasses', label: 'Gözlük' }, { id: 'freckles', label: 'Çil' },
+        { id: 'bandage', label: 'Yara Bandı' },
+        { id: 'sunglasses', label: 'Güneş Gözlüğü', price: 2500 },
+        { id: 'eyepatch', label: 'Göz Bandı', price: 3200 },
+        { id: 'ribbon', label: 'Kırmızı Fiyonk', price: 1800 },
+        { id: 'earflower', label: 'Kulak Çiçeği', price: 1500 },
+      ],
+      bagStyle: [
+        { id: 'none', label: 'Yok' }, { id: 'leather', label: 'Deri Çanta' },
+      ],
+      skinColor: ['#fce5cc', '#f2cfa6', '#e0b084', '#bd8556', '#8c5a37'],
+      hairColor: ['#2b201b', '#5c3c24', '#8f5f36', '#c99b52', '#a84736', '#d6d3ce', '#4e7c9e', '#825e94'],
+      eyeColor: ['#2b221e', '#6e5232', '#3d7ba6', '#4c8f62', '#7a5a9e', '#9c6e3b', '#4d616b'],
+      scarfColor: ['#c45b4f', '#527c63', '#4e7194', '#c9964c', '#825e8c', '#e6dfd0', '#3d3935'],
+      shirtColor: ['#4c667a', '#5f875e', '#b56357', '#c9974c', '#7c648f', '#d9ceb8', '#3c4a52', '#8f5b6b'],
+    };
+
+    document.getElementById('btn-rand-char').onclick = () => {
+      const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+      ['hairStyle', 'hatStyle', 'accessory', 'bagStyle'].forEach((k) => { state.look[k] = pick(LOOK_OPTS[k]).id; });
+      ['skinColor', 'hairColor', 'eyeColor', 'scarfColor', 'shirtColor'].forEach((k) => { state.look[k] = pick(LOOK_OPTS[k]); });
+      save(); renderCharModal();
+    };
+
+    function renderCharModal() {
+      ['hairStyle', 'hatStyle', 'accessory', 'bagStyle'].forEach((k) => {
+        const el = document.getElementById('opt-' + k); if (!el) return; el.innerHTML = '';
+        LOOK_OPTS[k].forEach((o) => {
+          const b = document.createElement('button');
+          b.textContent = o.label;
+          if (state.look[k] === o.id) b.className = 'sage';
+          b.onclick = () => { state.look[k] = o.id; save(); renderCharModal(); };
+          el.appendChild(b);
+        });
+      });
+      ['skinColor', 'hairColor', 'eyeColor', 'scarfColor', 'shirtColor'].forEach((k) => {
+        const el = document.getElementById('opt-' + k); if (!el) return; el.innerHTML = '';
+        LOOK_OPTS[k].forEach((hex) => {
+          const sw = document.createElement('button');
+          sw.style.width = '28px'; sw.style.height = '28px'; sw.style.padding = '0'; sw.style.borderRadius = '999px';
+          sw.style.background = hex;
+          sw.style.border = state.look[k] === hex ? '3px solid #f7dba0' : '1.5px solid rgba(255,255,255,0.35)';
+          sw.onclick = () => { state.look[k] = hex; save(); renderCharModal(); };
+          el.appendChild(sw);
+        });
+      });
+      drawCharPreview();
+    }
+
+    function drawCharPreview() {
+      const pc = document.getElementById('char-preview');
+      if (!pc) return;
+      const g = pc.getContext('2d');
+      g.clearRect(0, 0, pc.width, pc.height);
+      g.save();
+      drawStylizedChar(g, 90, 146, state.look, 1, false, 0, 2.05);
+      g.restore();
+    }
+    document.getElementById('btn-open-market').onclick = openMarket;
+    document.getElementById('btn-close-market').onclick = closeAll;
+    document.getElementById('btn-open-inv').onclick = toggleInv;
+    document.getElementById('btn-close-inv').onclick = closeAll;
+    document.getElementById('btn-book').onclick = () => { closeAll(); renderBook(); bookModal.classList.add('open'); };
+    document.getElementById('btn-close-book').onclick = closeAll;
+    document.getElementById('btn-invite').onclick = () => { closeAll(); renderInvites(); inviteModal.classList.add('open'); };
+    document.getElementById('btn-close-invite').onclick = closeAll;
+    document.getElementById('btn-copy-code').onclick = () => { navigator.clipboard?.writeText('SCI-GLADE-7742').catch(() => {}); toast('🔗 Kod kopyalandı: SCI-GLADE-7742'); };
+
+    function sellAll() {
+      const total = state.basket.reduce((s, f) => s + f.price, 0) + cropBagInfo().val + oreBagInfo().val;
+      if (total <= 0) return toast('Satılacak ürün yok.');
+      state.balance += total; state.basket = []; state.crops = {}; state.ores = {}; save(); updateHud(); renderMarket(); renderInv(); toast(`💰 +${fmt(total)}`, '#8fbf88');
+    }
+    document.getElementById('btn-sell-all').onclick = sellAll;
+    document.getElementById('btn-inv-sell-all').onclick = sellAll;
+
+    const fishIcon = (id) => ({ sardalya: '🐟', hamsi: '🐟', istavrit: '🐠', levrek: '🐟', somon: '🍣', ahtapot: '🐙', orkinos: '🐡', kilic: '🗡️', vatoz: '⚡', kopekbaligi: '🦈', aybaligi: '🌙' }[id] || '🐟');
+    const totalBagValue = () => state.basket.reduce((s, f) => s + f.price, 0) + cropBagInfo().val + oreBagInfo().val;
+    function renderInv() {
+      const rod = RODS[state.rodLevel - 1], fishVal = state.basket.reduce((s, f) => s + f.price, 0), fInfo = cropBagInfo(), oInfo = oreBagInfo(), total = fishVal + fInfo.val + oInfo.val;
+      document.getElementById('inv-summary').innerHTML =
+        `<span class="stat-pill">💰 <b>${fmt(state.balance)}</b></span>` +
+        `<span class="stat-pill">🎣 <b>${rod.name}</b></span>` +
+        `<span class="stat-pill">⛵ <b>${state.hasBoat ? `Tekne (${1 + state.crewIds.length}/4)` : 'Yok'}</b></span>` +
+        `<span class="stat-pill">📦 Toplam Değer: <b>${fmt(total)}</b></span>`;
+      document.getElementById('inv-fish-val').textContent = fishVal ? fmt(fishVal) : '';
+      document.getElementById('inv-farm-val').textContent = fInfo.val ? fmt(fInfo.val) : '';
+      document.getElementById('inv-ore-val').textContent = oInfo.val ? fmt(oInfo.val) : '';
+
+      const fEl = document.getElementById('inv-fish'); fEl.innerHTML = '';
+      if (!state.basket.length) fEl.innerHTML = '<div class="empty-msg">Henüz balık yakalamadın.</div>';
+      else {
+        const g = {}; state.basket.forEach((f) => { g[f.id] = g[f.id] || { ...f, qty: 0 }; g[f.id].qty++; });
+        Object.values(g).forEach((f) => {
+          const r = document.createElement('div'); r.className = 'row';
+          r.innerHTML = `<div class="row-main"><div class="item-ico">${fishIcon(f.id)}</div><div><b style="color:${f.color}">${f.name}</b><small><span class="badge" style="color:${f.color}">${f.rarity}</span> · ${fmt(f.price * f.qty)}</small></div></div><span class="qty-pill">${f.qty}x</span>`;
+          fEl.appendChild(r);
+        });
+      }
+      const fmEl = document.getElementById('inv-farm'); fmEl.innerHTML = '';
+      CROPS.forEach((c) => {
+        const sq = state.seeds[c.id] || 0, cq = state.crops[c.id] || 0;
+        if (sq || cq) {
+          const r = document.createElement('div'); r.className = 'row';
+          r.innerHTML = `<div class="row-main"><div class="item-ico">${c.emoji}</div><div><b>${c.name}</b><small>Tohum: ${sq}x · Hasat: ${cq}x</small></div></div>${cq ? `<span class="qty-pill">${fmt(cq * c.sellPrice)}</span>` : ''}`;
+          fmEl.appendChild(r);
+        }
+      });
+      if (!fmEl.children.length) fmEl.innerHTML = '<div class="empty-msg">Tohum veya hasat yok.</div>';
+
+      const oEl = document.getElementById('inv-ores'); oEl.innerHTML = '';
+      ORES.forEach((o) => {
+        const q = state.ores[o.id] || 0;
+        if (q) {
+          const r = document.createElement('div'); r.className = 'row';
+          r.innerHTML = `<div class="row-main"><div class="item-ico">${o.emoji}</div><div><b style="color:${o.color}">${o.name}</b><small>${fmt(o.price * q)}</small></div></div><span class="qty-pill">${q}x</span>`;
+          oEl.appendChild(r);
+        }
+      });
+      if (!oEl.children.length) oEl.innerHTML = '<div class="empty-msg">Maden cevheri yok.</div>';
+    }
+    function renderBook() {
+      const d = FISH.filter((f) => state.fishBook[f.id]).length;
+      const pct = Math.round((d / FISH.length) * 100);
+      const totalCaught = Object.values(state.fishBook).reduce((s, e) => s + (e.count || 0), 0);
+      document.getElementById('book-progress').innerHTML =
+        `<span class="stat-pill">📖 Keşfedilen: <b>${d} / ${FISH.length}</b> (${pct}%)</span>` +
+        `<span class="stat-pill">🎣 Toplam Av: <b>${totalCaught}</b></span>`;
+      const fill = document.getElementById('book-bar-fill'); if (fill) fill.style.width = `${pct}%`;
+      const el = document.getElementById('book-list'); el.innerHTML = '';
+      FISH.forEach((f) => {
+        const e = state.fishBook[f.id];
+        const r = document.createElement('div'); r.className = 'row book-card' + (e ? '' : ' locked');
+        r.innerHTML = e
+          ? `<div class="row-main"><div class="item-ico">${fishIcon(f.id)}</div><div><b style="color:${f.color}">${f.name}</b><small><span class="badge" style="color:${f.color}">${f.rarity}</span> · Rekor: ${e.bestKg.toFixed(1)} kg</small></div></div><span class="qty-pill">${e.count}x</span>`
+          : `<div class="row-main"><div class="item-ico">❔</div><div><b style="color:#8b8375">Keşfedilmedi</b><small><span class="badge" style="color:${f.color}">${f.rarity}</span></small></div></div><span class="qty-pill" style="opacity:0.45">—</span>`;
+        el.appendChild(r);
+      });
+    }
+    function renderMarket() {
+      const mSum = document.getElementById('mkt-summary');
+      if (mSum) mSum.innerHTML =
+        `<span class="stat-pill">💰 Bakiye: <b>${fmt(state.balance)}</b></span>` +
+        `<span class="stat-pill">📦 Satılabilir Çanta: <b>${fmt(totalBagValue())}</b></span>` +
+        `<span class="stat-pill">🔨 Geliştirmeler: <b>Demircilik Atölyesi</b></span>`;
+      const gear = document.getElementById('mkt-gear'); gear.innerHTML = '';
+
+      // Market ONLY sells base / first-variant items (all upgrades live in Demircilik!)
+      const r1 = document.createElement('div'); r1.className = 'row';
+      r1.innerHTML = `<div class="row-main"><div class="item-ico">🎣</div><div><b>Bambu Olta (Lv.1)</b><small>İlk olta • Geliştirmek için Demircilik</small></div></div><span class="qty-pill">✓ Mevcut</span>`;
+      gear.appendChild(r1);
+
+      const p1 = document.createElement('div'); p1.className = 'row';
+      p1.innerHTML = `<div class="row-main"><div class="item-ico">⛏️</div><div><b>Demir Kazma (Lv.1)</b><small>İlk kazma • Geliştirmek için Demircilik</small></div></div><span class="qty-pill">✓ Mevcut</span>`;
+      gear.appendChild(p1);
+
+      const brow = document.createElement('div'); brow.className = 'row';
+      brow.innerHTML = `<div class="row-main"><div class="item-ico">⛵</div><div><b>Balıkçı Teknesi</b><small>Sağa git → Rastgele Bölge & Gizli Maden</small></div></div>`;
+      const bb = document.createElement('button'); bb.textContent = state.hasBoat ? '✓ Alındı' : fmt(BOAT_PRICE); bb.disabled = state.hasBoat || state.balance < BOAT_PRICE; if (!state.hasBoat) bb.className = 'sky';
+      bb.onclick = () => { state.balance -= BOAT_PRICE; state.hasBoat = true; save(); updateHud(); renderMarket(); toast('⛵ Tekne alındı! Motor ve yelken için Demirciliğe uğra.'); };
+      brow.appendChild(bb); gear.appendChild(brow);
+
+      const seeds = document.getElementById('mkt-seeds'); seeds.innerHTML = '';
+      const frow = document.createElement('div'); frow.className = 'row';
+      frow.innerHTML = `<div class="row-main"><div class="item-ico">🌿</div><div><b>Organik Gübre</b><small>Büyümeyi %40 hızlandırır · Elinde: ${state.fertilizer}x</small></div></div>`;
+      const fb = document.createElement('button'); fb.textContent = fmt(250); fb.className = 'sage'; fb.disabled = state.balance < 250;
+      fb.onclick = () => { state.balance -= 250; state.fertilizer++; save(); updateHud(); renderMarket(); };
+      frow.appendChild(fb); seeds.appendChild(frow);
+
+      CROPS.forEach((c) => {
+        const r = document.createElement('div'); r.className = 'row';
+        r.innerHTML = `<div class="row-main"><div class="item-ico">${c.emoji}</div><div><b>${c.name}</b> <span class="qty-pill" style="padding:1px 6px;font-size:10px">${state.seeds[c.id]||0}x</span><small>Satış: ${fmt(c.sellPrice)} · ${fmtTime(c.growSec)}</small></div></div>`;
+        const b = document.createElement('button'); b.textContent = fmt(c.seedPrice); b.className = 'sage'; b.disabled = state.balance < c.seedPrice;
+        b.onclick = () => { state.balance -= c.seedPrice; state.seeds[c.id] = (state.seeds[c.id]||0)+1; selectedSeed = c.id; save(); updateHud(); renderMarket(); };
+        r.appendChild(b); seeds.appendChild(r);
+      });
+    }
+
+    function renderSmith() {
+      const rod = RODS[state.rodLevel - 1];
+      const pick = PICKAXES[(state.pickaxeLevel || 1) - 1];
+      document.getElementById('smith-summary').innerHTML =
+        `<span class="stat-pill">💰 Bakiye: <b>${fmt(state.balance)}</b></span>` +
+        `<span class="stat-pill">🎣 <b>${rod.name}</b></span>` +
+        `<span class="stat-pill">⛏️ <b>${pick.name}</b></span>`;
+
+      const tools = document.getElementById('smith-tools'); tools.innerHTML = '';
+      RODS.filter((r) => r.level > 1).forEach((r) => {
+        const own = state.rodLevel >= r.level;
+        const row = document.createElement('div'); row.className = 'row';
+        row.innerHTML = `<div class="row-main"><div class="item-ico">🎣</div><div><b>${r.name}</b><small>Mesafe: ${r.maxDist}m · +%${Math.round(r.luck*100)} şans</small></div></div>`;
+        const b = document.createElement('button'); b.textContent = own ? '✓ Geliştirildi' : fmt(r.price); b.disabled = own || state.balance < r.price; if (!own) b.className = 'warm';
+        b.onclick = () => { state.balance -= r.price; state.rodLevel = r.level; save(); updateHud(); renderSmith(); toast(`🔨 ${r.name} geliştirildi!`); };
+        row.appendChild(b); tools.appendChild(row);
+      });
+      PICKAXES.filter((p) => p.level > 1).forEach((p) => {
+        const own = (state.pickaxeLevel || 1) >= p.level;
+        const row = document.createElement('div'); row.className = 'row';
+        row.innerHTML = `<div class="row-main"><div class="item-ico">⛏️</div><div><b>${p.name}</b><small>Kırma Gücü: ${p.power}x</small></div></div>`;
+        const b = document.createElement('button'); b.textContent = own ? '✓ Geliştirildi' : fmt(p.price); b.disabled = own || state.balance < p.price; if (!own) b.className = 'warm';
+        b.onclick = () => { state.balance -= p.price; state.pickaxeLevel = p.level; save(); updateHud(); renderSmith(); toast(`⛏️ ${p.name} geliştirildi!`); };
+        row.appendChild(b); tools.appendChild(row);
+      });
+
+      const boatBox = document.getElementById('smith-boat'); boatBox.innerHTML = '';
+      const mrow = document.createElement('div'); mrow.className = 'row';
+      mrow.innerHTML = `<div class="row-main"><div class="item-ico">⚡</div><div><b>Tekne Motoru</b><small>${state.hasBoat ? 'Yüksek seyir hızı' : 'Önce Marketten tekne al'}</small></div></div>`;
+      const mb = document.createElement('button'); mb.textContent = state.hasMotor ? '✓ Geliştirildi' : fmt(MOTOR_PRICE); mb.disabled = !state.hasBoat || state.hasMotor || state.balance < MOTOR_PRICE; if (!state.hasMotor) mb.className = 'sky';
+      mb.onclick = () => { state.balance -= MOTOR_PRICE; state.hasMotor = true; save(); updateHud(); renderSmith(); toast('⚡ Tekne motoru takıldı!'); };
+      mrow.appendChild(mb); boatBox.appendChild(mrow);
+
+      SAIL_COLORS.forEach((sc) => {
+        const cur = state.sailId === sc.id;
+        const r = document.createElement('div'); r.className = 'row';
+        r.innerHTML = `<div class="row-main"><div class="item-ico" style="background:${sc.hex}2e;border-color:${sc.hex}"><span class="swatch" style="background:${sc.hex};margin:0"></span></div><div><b>${sc.name}</b><small>Yelken Rengi</small></div></div>`;
+        const b = document.createElement('button'); b.textContent = cur ? '✓ Seçili' : sc.price ? fmt(sc.price) : 'Seç'; b.disabled = cur || !state.hasBoat || (sc.price > 0 && state.balance < sc.price);
+        b.onclick = () => { state.balance -= sc.price; state.sailId = sc.id; save(); updateHud(); renderSmith(); };
+        r.appendChild(b); boatBox.appendChild(r);
+      });
+    }
+    function renderInvites() {
+      const el = document.getElementById('invite-list'); el.innerHTML = '';
+      FRIENDS.forEach((f) => { const joined = state.crewIds.includes(f.id); const r = document.createElement('div'); r.className = 'row'; r.innerHTML = `<div><b>${f.name}</b><small>${joined ? 'Ekibinde' : 'Kasabada'}</small></div>`; const b = document.createElement('button'); b.textContent = joined ? 'Çıkar' : 'Davet Et'; b.className = joined ? '' : 'sky'; b.onclick = () => { state.crewIds = joined ? state.crewIds.filter((i) => i !== f.id) : [...state.crewIds, f.id]; save(); updateHud(); renderInvites(); }; r.appendChild(b); el.appendChild(r); });
+    }
+
+    const isSeaPoint = (x, y) => inExpedition ? (y > 938 && y < TOWN_H - 25) : (y > coastWaterY(x) + 28 && y < TOWN_H - 25);
+    const canCastNow = () => player.inBoat || isOnPier(player.x, player.y) || (inExpedition ? player.y >= 845 : player.y >= coastWaterY(player.x) - 105);
+    let catchAnim = null;
+    function getRodTipWorld() {
+      const dScale = scene === 'town' ? Math.max(0.82, Math.min(1.16, 0.8 + (player.y / TOWN_H) * 0.36)) : 1;
+      const bounce = player.moving ? Math.abs(Math.sin(t * 11)) * 3.8 : 0;
+      const breath = Math.sin(t * 2.5 + player.x * 0.02) * 0.7;
+      const rodAngle = isCharging ? (-0.9 - castCharge * 0.7) : fs.mode === 'reeling' ? (0.3 + Math.sin(t * 18) * 0.14) : 0.22;
+      const lx = 36, ly = fs.mode === 'reeling' ? 8 : -23;
+      const rx = lx * Math.cos(rodAngle) - ly * Math.sin(rodAngle);
+      const ry = lx * Math.sin(rodAngle) + ly * Math.cos(rodAngle);
+      return {
+        x: player.x + (player.facing * (10 + rx)) * dScale,
+        y: (player.y - bounce + breath) + (-14 + ry) * dScale,
+      };
+    }
+    function getCastTarget(ratio) {
+      const rod = RODS[state.rodLevel - 1], dist = 65 + (rod.maxDist - 65) * Math.max(0, Math.min(1, ratio));
+      return {
+        bx: Math.max(60, Math.min(TOWN_W - 60, player.x + player.facing * dist * 0.48)),
+        by: Math.min(TOWN_H - 42, player.y + dist * 0.92),
+      };
+    }
+    function releaseCast() {
+      if (!isCharging) return;
+      const r = castCharge; isCharging = false; castCharge = 0;
+      if (scene !== 'town' || fs.mode !== 'idle' || activeSlot !== 1) return;
+      if (!canCastNow()) { toast('🎣 Denize veya iskeleye daha çok yaklaş!'); return; }
+      const { bx, by } = getCastTarget(r);
+      if (!isSeaPoint(bx, by)) { toast('🎣 Oltayı sadece denize atabilirsin!'); return; }
+      fs.bx = bx; fs.by = by; fs.mode = 'waiting'; fs.timer = 1.0 + Math.random() * 1.9; fs.target = pickFish(zone());
+    }
+
+    const chatWrap = document.getElementById('chat-wrap');
+    const chatInput = document.getElementById('chat-input');
+    let chatBubble = { text: '', until: 0 };
+    const isChatOpen = () => chatWrap.classList.contains('open');
+    function openChat() {
+      Object.keys(keys).forEach((k) => { keys[k] = false; });
+      player.moving = false;
+      chatWrap.classList.add('open');
+      chatInput.value = '';
+      setTimeout(() => chatInput.focus(), 0);
+    }
+    function closeChat(send = false) {
+      if (send) {
+        const msg = chatInput.value.trim();
+        if (msg) chatBubble = { text: msg, until: performance.now() + 6500 };
+      }
+      chatInput.value = '';
+      chatInput.blur();
+      chatWrap.classList.remove('open');
+    }
+    chatInput.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') { e.preventDefault(); closeChat(true); }
+      else if (e.key === 'Escape') { e.preventDefault(); closeChat(false); }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      if (isChatOpen()) return;
+      if (e.key === 'Enter' && !anyModal() && !e.repeat) { e.preventDefault(); openChat(); return; }
+      if (k === 'i' || k === 'ı' || e.code === 'KeyI') { e.preventDefault(); toggleInv(); return; }
+      if (k === 'm' && !anyModal() && !e.repeat) { e.preventDefault(); openMap(); return; }
+      if (k === 'escape') { closeAll(); return; }
+      if (anyModal()) return;
+      if (['1','2','3','4','5','6'].includes(k)) { selectSlot(Number(k) - 1); return; }
+      keys[k] = true;
+      if (k === ' ' && !e.repeat) { e.preventDefault(); if (fs.mode === 'bite') { fs.mode = 'reeling'; fs.progress = 0.28; fs.tension = 0.1; fs.dir = H_DIRS[Math.floor(Math.random()*2)]; fs.ox = 0; } else if (fs.mode === 'idle' && scene === 'town' && activeSlot === 1 && (player.inBoat || player.y > 820)) { isCharging = true; castCharge = 0.08; chargeDir = 1; } else if (fs.mode === 'waiting') fs.mode = 'idle'; }
+    });
+    window.addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); keys[k] = false; if (k === ' ' && isCharging) releaseCast(); });
+    window.addEventListener('wheel', (e) => { if (!anyModal()) selectSlot((activeSlot + (e.deltaY > 0 ? 1 : 5)) % 6); });
+    canvas.addEventListener('mousemove', (e) => {
+      if (anyModal()) return;
+      if (Math.hypot(e.clientX - 78, e.clientY - 78) <= 66) { canvas.style.cursor = 'pointer'; return; }
+      const { cx, cy } = getClampedCam();
+      const wx = e.clientX + cx - window.innerWidth / 2, wy = e.clientY + cy - window.innerHeight / 2;
+      canvas.style.cursor = getClickableAt(wx, wy) ? 'pointer' : 'crosshair';
+    });
+    canvas.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || anyModal()) return;
+      // Clicking the top-left circular minimap opens the full-screen map!
+      if (Math.hypot(e.clientX - 78, e.clientY - 78) <= 66) { openMap(); return; }
+      mouseDown = true;
+      const { cx, cy } = getClampedCam();
+      const wx = e.clientX + cx - window.innerWidth / 2, wy = e.clientY + cy - window.innerHeight / 2;
+      // Click directly on any building, ship, mine, chest, or exit to enter/interact!
+      if (fs.mode === 'idle') {
+        const act = getClickableAt(wx, wy);
+        if (act) { mouseDown = false; act(); return; }
+      }
+      if (scene === 'farm') {
+        for (const fp of FARM_PLOTS) {
+          if (wx >= fp.x && wx <= fp.x + fp.w && wy >= fp.y && wy <= fp.y + fp.h) {
+            const p = state.plots[fp.idx];
+            if (!p) { if ((state.seeds[selectedSeed]||0)<=0) return toast('Tohum yok!'); const c = CROP_MAP[selectedSeed]; state.seeds[selectedSeed]--; state.plots[fp.idx] = { cropId: c.id, readyAt: Date.now() + c.growSec * (weather==='rain'?750:1000), watered: weather==='rain' }; save(); updateHud(); toast(`${c.emoji} ${c.name} ekildi!`); }
+            else if (Date.now() >= p.readyAt) { const c = CROP_MAP[p.cropId]; state.crops[c.id] = (state.crops[c.id]||0)+1; state.plots[fp.idx] = null; save(); updateHud(); toast(`${c.emoji} ${c.name} hasat edildi!`); }
+            else if (activeSlot === 3 && !p.watered) { p.watered = true; p.readyAt = Date.now() + Math.max(1000, (p.readyAt-Date.now())*0.72); save(); toast('💧 Sulandı!'); }
+            else if (activeSlot === 4 && !p.fertilized && state.fertilizer > 0) { state.fertilizer--; p.fertilized = true; p.readyAt = Date.now() + Math.max(1000, (p.readyAt-Date.now())*0.6); save(); updateHud(); toast('🌿 Gübrelendi!'); }
+            return;
+          }
+        }
+        return;
+      }
+      if (scene === 'mine') {
+        if (activeSlot !== 5) return toast('⛏️ Kazmayı eline al (6).');
+        for (let i = mine.nodes.length - 1; i >= 0; i--) {
+          const n = mine.nodes[i];
+          if (Math.hypot(wx - n.x, wy - n.y) < 42) {
+            const pwr = (PICKAXES[(state.pickaxeLevel || 1) - 1]?.power) || 1;
+            n.hp -= pwr; n.shake = 0.22;
+            for (let p = 0; p < 7; p++) mine.particles.push({ x: n.x, y: n.y - 10, vx: (Math.random() - 0.5) * 150, vy: -50 - Math.random() * 90, life: 0.45, color: n.ore.color });
+            if (n.hp <= 0) { state.ores[n.ore.id] = (state.ores[n.ore.id]||0)+1; mine.nodes.splice(i, 1); save(); toast(`${n.ore.emoji} ${n.ore.name} toplandı! (${fmt(n.ore.price)})`, n.ore.color); }
+            return;
+          }
+        }
+        return;
+      }
+      if (fs.mode === 'bite') { fs.mode = 'reeling'; fs.progress = 0.28; fs.tension = 0.1; fs.dir = H_DIRS[Math.floor(Math.random()*2)]; fs.ox = 0; }
+      else if (fs.mode === 'waiting') fs.mode = 'idle';
+      else if (fs.mode === 'idle' && activeSlot === 1 && (player.inBoat || player.y > 820)) { isCharging = true; castCharge = 0.08; chargeDir = 1; }
+      else if (fs.mode === 'idle' && activeSlot !== 1) toast('🎣 Önce oltayı eline al (2).');
+    });
+    window.addEventListener('mouseup', (e) => { if (e.button === 0) { mouseDown = false; if (isCharging) releaseCast(); } });
+
+    function update(dt) {
+      t += dt; timeOfDay = (timeOfDay + dt * 0.002) % 1;
+      weatherTimer -= dt; if (weatherTimer <= 0) { weather = weather === 'sunny' && Math.random() < 0.35 ? 'rain' : 'sunny'; weatherTimer = 70 + Math.random() * 60; }
+      if (anyModal()) return;
+      mine.nodes.forEach((n) => { if (n.shake > 0) n.shake = Math.max(0, n.shake - dt); });
+      for (let i = mine.particles.length - 1; i >= 0; i--) { const p = mine.particles[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 260 * dt; p.life -= dt; if (p.life <= 0) mine.particles.splice(i, 1); }
+      if (isCharging) { castCharge += chargeDir * dt * 1.15; if (castCharge >= 1) { castCharge = 1; chargeDir = -1; } if (castCharge <= 0.08) { castCharge = 0.08; chargeDir = 1; } }
+
+      if (fs.mode === 'idle' && !isCharging) {
+        let dx = 0, dy = 0;
+        if (keys['a'] || keys['arrowleft']) { dx -= 1; player.facing = -1; }
+        if (keys['d'] || keys['arrowright']) { dx += 1; player.facing = 1; }
+        if (keys['w'] || keys['arrowup']) dy -= 1;
+        if (keys['s'] || keys['arrowdown']) dy += 1;
+        player.moving = !!(dx || dy);
+        if (player.moving) {
+          const l = Math.hypot(dx, dy), spd = player.inBoat ? (state.hasMotor ? 420 : 310) : player.speed;
+          let nx = player.x + (dx / l) * spd * dt, ny = player.y + (dy / l) * spd * dt;
+          if (scene === 'farm') {
+            const tx = Math.max(125, Math.min(FARM_W - 125, nx));
+            const ty = Math.max(110, Math.min(FARM_H - 65, ny));
+            // Allow walking BEHIND the farmhouse (only block lower base wall!)
+            const hitFarmHouse = tx > FARM_W / 2 - 195 && tx < FARM_W / 2 + 195 && ty > 255 && ty < 370;
+            // Solid lily-pad pond collision
+            const pdx = (tx - 1440) / 168, pdy = (ty - 680) / 118;
+            const hitPond = (pdx * pdx + pdy * pdy) < 1;
+            if (!hitFarmHouse && !hitPond) { player.x = tx; player.y = ty; }
+          } else if (scene === 'mine') {
+            player.x = Math.max(95, Math.min(MINE_W - 95, nx));
+            player.y = Math.max(120, Math.min(MINE_H - 75, ny));
+          } else if (player.inBoat) {
+            player.x = Math.max(40, Math.min(TOWN_W - 40, nx));
+            player.y = Math.max(1070, Math.min(TOWN_H - 70, ny));
+            boat.x = player.x; boat.y = player.y;
+            if (!inExpedition && player.x > TOWN_W - 95) {
+              generateExpeditionRegion(); inExpedition = true;
+              player.x = 180; boat.x = 180; cam.x = 180;
+              toast(`🧭 Yeni bölge: ${currentBiome.name}! (Gizli Maden burada!)`, '#f7dba0');
+            } else if (inExpedition && player.x < 95) {
+              inExpedition = false; player.x = TOWN_W - 180; boat.x = TOWN_W - 180; cam.x = player.x;
+              toast('🏡 SCI Kasabasına döndün.');
+            }
+          } else {
+            nx = Math.max(70, Math.min(TOWN_W - 70, nx)); ny = Math.max(95, Math.min(TOWN_H - 40, ny));
+            const prevP = pierCoords(player.x, player.y);
+            const nextP = pierCoords(nx, ny);
+            const wasOnPier = !inExpedition && prevP.u >= 0.02 && prevP.u <= 1.0 && Math.abs(prevP.v) <= PIER_HW + 2;
+            const onPier = isOnPier(nx, ny);
+            const onLand = ny <= coastWaterY(nx);
+            let hitB = false;
+            if (inExpedition) {
+              const m = expRegion.mine;
+              if (nx > m.x - 16 && nx < m.x + m.w + 16 && ny > m.y + m.h * 0.45 && ny < m.y + m.h + 4) hitB = true;
+              for (const tr of expRegion.trees) { if (Math.hypot(nx - tr.x, ny - tr.y) < 26) hitB = true; }
+            } else {
+              // Only block building BASE/FRONT wall so you can walk cleanly BEHIND every roof!
+              for (const b of BUILDINGS) {
+                if (nx > b.x + 12 && nx < b.x + b.w - 12 && ny > b.y + b.h * 0.56 && ny < b.y + b.h - 14) hitB = true;
+              }
+              for (const w of STONE_WALLS) {
+                if (nx > w.x - 10 && nx < w.x + w.w + 10 && ny > w.y - 8 && ny < w.y + w.h + 8) hitB = true;
+              }
+              const fdx = (nx - 1200) / 128, fdy = (ny - 695) / 86;
+              if (fdx * fdx + fdy * fdy < 1) hitB = true;
+            }
+            if (!hitB) {
+              if (!inExpedition && wasOnPier) {
+                // On the pier: stay inside planks & before water tip (u <= 0.80); exit smoothly from land-side end!
+                if (onPier || (nextP.u <= 0.30 && onLand)) {
+                  player.x = nx; player.y = ny;
+                }
+              } else if (!inExpedition && onPier) {
+                // Flexible land-side entrance (u <= 0.30), blocks entering sideways over deep water!
+                if (prevP.u <= 0.30 && Math.abs(prevP.v) <= PIER_HW + 28) {
+                  player.x = nx; player.y = ny;
+                } else if (onLand) {
+                  player.x = nx; player.y = ny;
+                }
+              } else if (!inExpedition && nextP.u > 0.30 && nextP.u <= 1.0 && Math.abs(nextP.v) <= PIER_HW + 8) {
+                // Block walking into pier sides from the beach water edge
+              } else if (onLand) {
+                player.x = nx; player.y = ny;
+              }
+            }
+          }
+          updateHud();
+        }
+      }
+      if (catchAnim) {
+        catchAnim.p += dt / 1.35;
+        if (catchAnim.p >= 1) catchAnim = null;
+      }
+      if (fs.mode === 'waiting') { fs.timer -= dt; if (fs.timer <= 0) fs.mode = 'bite'; }
+      else if (fs.mode === 'bite') { /* Fish waits patiently on the hook — NEVER escapes! */ }
+      else if (fs.mode === 'reeling') {
+        fs.dirTimer -= dt; if (fs.dirTimer <= 0) { fs.dir = fs.dir.id === 'left' ? H_DIRS[1] : H_DIRS[0]; fs.dirTimer = 1.0 + Math.random(); }
+        fs.ox += (fs.dir.vx * (36 + Math.sin(t * 14) * 6) - fs.ox) * Math.min(1, dt * 6);
+        const opp = !!(keys[fs.dir.oppKey] || keys[fs.dir.oppArrow]);
+        if (opp && mouseDown) { fs.progress += 0.36 * dt; fs.tension = Math.max(0, fs.tension - 0.14 * dt); }
+        else if (opp && !mouseDown) { fs.progress += 0.08 * dt; fs.tension = Math.max(0, fs.tension - 0.42 * dt); }
+        else if (mouseDown) { fs.progress += 0.04 * dt; fs.tension = Math.min(0.92, fs.tension + 0.30 * dt); }
+        else { fs.progress = Math.max(0.08, fs.progress - 0.04 * dt); fs.tension = Math.max(0, fs.tension - 0.18 * dt); }
+        if (fs.progress >= 1) {
+          const f = fs.target, kg = f.minKg + Math.random() * (f.maxKg - f.minKg);
+          state.basket.push({ ...f, kg });
+          const rec = state.fishBook[f.id] || { count: 0, bestKg: 0 };
+          state.fishBook[f.id] = { count: rec.count + 1, bestKg: Math.max(rec.bestKg, kg) };
+          save(); updateHud();
+          catchAnim = { sx: fs.bx + fs.ox, sy: fs.by, ex: player.x, ey: player.y - 46, p: 0, fish: f, kg };
+          fs.mode = 'idle';
+          toast(`🎉 ${f.name} (${kg.toFixed(1)} kg) · +${fmt(f.price)}`, f.color);
+        }
+      }
+      cam.x += (player.x - cam.x) * Math.min(1, dt * 7); cam.y += (player.y - cam.y) * Math.min(1, dt * 7);
+    }
+
+    // ==================== REALISTIC PAINTERLY 2D RENDER ====================
+    function drawShadow(x, y, rx, ry, a = 0.28) {
+      const sg = ctx.createRadialGradient(x, y, rx * 0.1, x, y, rx);
+      sg.addColorStop(0, `rgba(24,26,18,${a})`); sg.addColorStop(1, 'rgba(24,26,18,0)');
+      ctx.fillStyle = sg; ctx.save(); ctx.translate(x, y); ctx.scale(1, ry / Math.max(1, rx));
+      ctx.beginPath(); ctx.arc(0, 0, rx, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    }
+
+    function drawTree(tr) {
+      const sway = Math.sin(t * 1.3 + tr.x * 0.02) * 3;
+      drawShadow(tr.x + 8, tr.y + 10, tr.r * 1.25, tr.r * 0.5, 0.3);
+      const tg = ctx.createLinearGradient(tr.x - 9, tr.y, tr.x + 9, tr.y);
+      tg.addColorStop(0, '#5a3e28'); tg.addColorStop(0.55, '#7c593c'); tg.addColorStop(1, '#4a3220');
+      ctx.fillStyle = tg; ctx.beginPath(); ctx.roundRect(tr.x - 8, tr.y - 34, 16, 40, 6); ctx.fill();
+      const puffs = tr.pine
+        ? [[0,-26,0.95,'#3f5d3c'],[-0.4,-46,0.72,'#4e7248'],[0.4,-46,0.72,'#4a6c44'],[0,-66,0.68,'#638c5a'],[0,-84,0.48,'#85ad72'],[0,-98,0.28,'#b5d49e']]
+        : [[-0.45,-34,0.56,'#44663f'],[0.45,-32,0.52,'#3c5c38'],[0,-28,0.6,'#4d7247'],[-0.5,-50,0.5,'#5e8755'],[0.5,-48,0.48,'#52784a'],[0,-46,0.65,'#6a945e'],[-0.32,-62,0.5,'#7da86c'],[0.28,-58,0.46,'#719b63'],[-0.1,-70,0.46,'#92bd7e'],[-0.24,-76,0.28,'#c6e0ae']];
+      puffs.forEach(([ox, oy, sr, col], idx) => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(tr.x + ox * tr.r + sway * (0.3 + idx * 0.05), tr.y + oy, tr.r * sr, 0, Math.PI * 2); ctx.fill(); });
+    }
+
+    function drawLantern(x, y) {
+      drawShadow(x + 2, y + 4, 14, 6, 0.24);
+      ctx.fillStyle = '#47423a'; ctx.beginPath(); ctx.roundRect(x - 3, y - 40, 6, 40, 3); ctx.fill();
+      ctx.fillStyle = '#fff0b8'; ctx.beginPath(); ctx.arc(x, y - 36, 5.5, 0, Math.PI * 2); ctx.fill();
+      const g = ctx.createRadialGradient(x, y - 36, 2, x, y - 36, 82);
+      g.addColorStop(0, `rgba(255,224,148,${(timeOfDay>0.74||timeOfDay<0.24)?0.62:0.32})`); g.addColorStop(1, 'rgba(255,224,148,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y - 36, 82, 0, Math.PI * 2); ctx.fill();
+    }
+
+    function drawBuilding(b) {
+      // Diagonal cast shadow stretching across meadow (gives huge 3D depth!)
+      ctx.fillStyle = 'rgba(26, 30, 20, 0.22)';
+      ctx.beginPath();
+      ctx.moveTo(b.x + 8, b.y + b.h);
+      ctx.lineTo(b.x + b.w + 46, b.y + b.h + 26);
+      ctx.lineTo(b.x + b.w + 46, b.y + 62);
+      ctx.lineTo(b.x + b.w, b.y + 42);
+      ctx.closePath(); ctx.fill();
+      drawShadow(b.x + b.w / 2 + 16, b.y + b.h + 12, b.w * 0.62, 36, 0.32);
+
+      if (b.id === 'mine') {
+        const hg = ctx.createLinearGradient(b.x, b.y, b.x, b.y + b.h);
+        hg.addColorStop(0, '#7c7b70'); hg.addColorStop(0.55, '#59584e'); hg.addColorStop(1, '#3b3932');
+        ctx.fillStyle = hg; ctx.beginPath(); ctx.roundRect(b.x - 16, b.y + 8, b.w + 32, b.h - 4, 62); ctx.fill();
+        // Extruded rocky cliff side face for depth
+        ctx.fillStyle = 'rgba(30,28,24,0.34)';
+        ctx.beginPath(); ctx.roundRect(b.x + b.w - 30, b.y + 24, 44, b.h - 20, 24); ctx.fill();
+        for (let i = 0; i < 10; i++) { ctx.fillStyle = i % 2 === 0 ? '#6e945e' : '#85ad72'; ctx.beginPath(); ctx.ellipse(b.x + 10 + i * 26, b.y + 22 + (i % 3) * 5, 28, 16, 0, 0, Math.PI * 2); ctx.fill(); }
+        for (let a = 0; a <= 8; a++) { const ang = Math.PI + (a / 8) * Math.PI; ctx.fillStyle = a % 2 === 0 ? '#9c9789' : '#878276'; ctx.beginPath(); ctx.arc(b.doorX + Math.cos(ang) * 52, b.y + b.h - 4 + Math.sin(ang) * 50, 13, 0, Math.PI * 2); ctx.fill(); }
+        // Wooden mine support timber framing
+        ctx.fillStyle = '#5c3f28';
+        ctx.fillRect(b.doorX - 48, b.y + b.h - 52, 9, 52);
+        ctx.fillRect(b.doorX + 39, b.y + b.h - 52, 9, 52);
+        ctx.fillRect(b.doorX - 52, b.y + b.h - 56, 104, 10);
+        const cg = ctx.createRadialGradient(b.doorX, b.y + b.h - 22, 4, b.doorX, b.y + b.h - 8, 50);
+        cg.addColorStop(0, '#0d0c0a'); cg.addColorStop(1, '#26241f');
+        ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(b.doorX, b.y + b.h - 2, 42, Math.PI, 0); ctx.fill();
+        drawLantern(b.doorX - 66, b.y + b.h - 2); drawLantern(b.doorX + 66, b.y + b.h - 2);
+      } else {
+        // 2.5D Extruded shaded side wall (creates instant 3D perspective!)
+        const sw = 24;
+        ctx.fillStyle = '#b9ad94';
+        ctx.beginPath();
+        ctx.moveTo(b.x + b.w - 4, b.y + 42);
+        ctx.lineTo(b.x + b.w + sw, b.y + 30);
+        ctx.lineTo(b.x + b.w + sw, b.y + b.h - 14);
+        ctx.lineTo(b.x + b.w - 4, b.y + b.h);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#8b8476';
+        ctx.fillRect(b.x + b.w - 4, b.y + b.h - 18, sw + 4, 18);
+
+        // Front plaster wall with sunlit gradient
+        const wg = ctx.createLinearGradient(b.x, b.y + 42, b.x, b.y + b.h);
+        wg.addColorStop(0, b.wall); wg.addColorStop(0.75, '#e2d6be'); wg.addColorStop(1, '#c7bc9e');
+        ctx.fillStyle = wg; ctx.beginPath(); ctx.roundRect(b.x, b.y + 42, b.w, b.h - 42, 10); ctx.fill();
+        ctx.fillStyle = '#9c9586'; ctx.beginPath(); ctx.roundRect(b.x - 2, b.y + b.h - 18, b.w + 4, 18, [0, 0, 10, 10]); ctx.fill();
+        // Dark eave shadow strip beneath roof overhang
+        ctx.fillStyle = 'rgba(40, 28, 18, 0.24)'; ctx.fillRect(b.x, b.y + 58, b.w, 10);
+        ctx.strokeStyle = '#6e4e35'; ctx.lineWidth = 4; ctx.strokeRect(b.x + 10, b.y + 52, b.w - 20, b.h - 68);
+
+        // Chimney + drifting soft smoke puffs
+        const cx = b.x + b.w - 58, cy = b.y - 36;
+        ctx.fillStyle = '#8b8476'; ctx.beginPath(); ctx.roundRect(cx, cy, 24, 42, 4); ctx.fill();
+        ctx.fillStyle = '#6e685c'; ctx.fillRect(cx - 3, cy, 30, 8);
+        for (let s = 0; s < 3; s++) {
+          const sy = cy - 6 - ((t * 18 + s * 22) % 52);
+          const sx = cx + 12 + Math.sin(t * 1.6 + s) * 9;
+          ctx.fillStyle = `rgba(255,250,240,${0.32 - ((t * 18 + s * 22) % 52) / 165})`;
+          ctx.beginPath(); ctx.arc(sx, sy, 6 + s * 3.5, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // Overlapping terracotta / slate shingled roof
+        const rBase = b.roof === '#b56357' ? ['#c97666','#b56050','#9e4f41'] : ['#6c8ea6','#587990','#46647a'];
+        ctx.save(); ctx.beginPath(); ctx.moveTo(b.x - 24, b.y + 62); ctx.quadraticCurveTo(b.x + 18, b.y - 16, b.x + 40, b.y - 18); ctx.lineTo(b.x + b.w - 30, b.y - 18); ctx.quadraticCurveTo(b.x + b.w + 4, b.y - 14, b.x + b.w + sw + 16, b.y + 48); ctx.lineTo(b.x + b.w + 20, b.y + 62); ctx.closePath(); ctx.fillStyle = rBase[2]; ctx.fill(); ctx.clip();
+        for (let row = 0; row < 6; row++) for (let col = -1; col < 17; col++) { ctx.fillStyle = rBase[(row + col) % 3 === 0 ? 0 : 1]; ctx.beginPath(); ctx.roundRect(b.x - 16 + col * 20 + (row % 2 ? 10 : 0), b.y - 16 + row * 14, 18, 12, [2, 2, 7, 7]); ctx.fill(); }
+        ctx.restore();
+        // Top sunlit ridge cap
+        ctx.fillStyle = rBase[0]; ctx.beginPath(); ctx.roundRect(b.x + 36, b.y - 22, b.w - 64, 9, 4); ctx.fill();
+
+        [[b.x+16,b.y+68],[b.x+22,b.y+88],[b.x+b.w-18,b.y+72],[b.x+b.w-26,b.y+94]].forEach(([ix,iy],k)=>{ ctx.fillStyle=k%2?'#7ba66c':'#5b8250'; ctx.beginPath(); ctx.arc(ix,iy,9,0,Math.PI*2); ctx.fill(); });
+        // Cobblestone doorstep & arched door
+        ctx.fillStyle = '#9e9788'; ctx.beginPath(); ctx.roundRect(b.doorX - 30, b.y + b.h - 4, 60, 12, 5); ctx.fill();
+        ctx.beginPath(); ctx.roundRect(b.doorX - 28, b.y + b.h - 62, 56, 62, [28, 28, 4, 4]); ctx.fill();
+        ctx.fillStyle = '#6e4c32'; ctx.beginPath(); ctx.roundRect(b.doorX - 22, b.y + b.h - 56, 44, 56, [22, 22, 4, 4]); ctx.fill();
+        [b.x + 30, b.x + b.w - 72].forEach((wx) => {
+          const glow = ctx.createRadialGradient(wx + 20, b.y + 94, 4, wx + 20, b.y + 94, 56); glow.addColorStop(0, 'rgba(255,224,148,0.42)'); glow.addColorStop(1, 'rgba(255,224,148,0)');
+          ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(wx + 20, b.y + 94, 56, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#fce7a2'; ctx.beginPath(); ctx.roundRect(wx, b.y + 76, 42, 32, 8); ctx.fill();
+          ctx.strokeStyle = '#6e4c32'; ctx.lineWidth = 2.5; ctx.stroke();
+          ctx.fillStyle = '#7c563a'; ctx.beginPath(); ctx.roundRect(wx - 3, b.y + 106, 48, 9, 3); ctx.fill();
+          ['#e6a4a4','#f5e19a','#c8b6d9'].forEach((fc, fi) => { ctx.fillStyle = fc; ctx.beginPath(); ctx.arc(wx + 9 + fi * 12, b.y + 105, 4, 0, Math.PI * 2); ctx.fill(); });
+        });
+      }
+      ctx.fillStyle = 'rgba(42,36,30,0.88)'; ctx.beginPath(); ctx.roundRect(b.doorX - 66, b.y + 14, 132, 26, 13); ctx.fill();
+      ctx.strokeStyle = 'rgba(247,219,160,0.5)'; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.fillStyle = '#fbf6eb'; ctx.font = 'bold 12px Georgia'; ctx.textAlign = 'center'; ctx.fillText(b.sign, b.doorX, b.y + 31); ctx.textAlign = 'left';
+    }
+
+    function drawStylizedChar(g, x, y, look, facing = 1, isMoving = false, equipSlot = 0, scale = 1, isPlayer = false) {
+      const walk = isMoving ? Math.sin(t * 11) : 0;
+      const bounce = isMoving ? Math.abs(Math.sin(t * 11)) * 3.8 : 0;
+      const breath = Math.sin(t * 2.5 + x * 0.02) * 0.7;
+      const blink = Math.sin(t * 0.85 + x * 0.13) > 0.968;
+      const scarfSway = Math.sin(t * 4.2 + (isMoving ? t * 4 : 0)) * (isMoving ? 3.8 : 1.8);
+      const ink = 'rgba(48, 34, 24, 0.64)';
+      const hair = look.hairColor || '#5c3c24';
+      const shirt = look.shirtColor || '#4c667a';
+      const skin = look.skinColor || '#f2cfa6';
+      const scarf = look.scarfColor || '#c45b4f';
+
+      g.save(); g.translate(x, y - bounce + breath); g.scale(scale, scale);
+
+      // Optional leather adventurer backpack peeking behind shoulders
+      if (look.bagStyle === 'leather') {
+        g.fillStyle = '#6e472b'; g.strokeStyle = ink; g.lineWidth = 1.1;
+        g.beginPath(); g.roundRect(-12.8, -24.5, 25.6, 15, 5); g.fill(); g.stroke();
+        g.fillStyle = '#8f5f3b'; g.beginPath(); g.roundRect(-11.2, -23.2, 22.4, 5.5, 3); g.fill();
+      }
+
+      // Fluttering custom-color scarf tail behind back
+      g.fillStyle = scarf; g.strokeStyle = ink; g.lineWidth = 1.0;
+      g.beginPath();
+      g.moveTo(-facing * 5, -24);
+      g.quadraticCurveTo(-facing * 12, -19 + scarfSway * 0.4, -facing * 16, -12.5 + scarfSway);
+      g.lineTo(-facing * 10.5, -10.5 + scarfSway);
+      g.quadraticCurveTo(-facing * 8, -16, -facing * 2, -21);
+      g.closePath(); g.fill(); g.stroke();
+
+      // Shaded leather boots with light trim & dark soles
+      const drawBoot = (bx, by) => {
+        g.fillStyle = '#4a3324'; g.strokeStyle = ink; g.lineWidth = 1.1;
+        g.beginPath(); g.roundRect(bx, by, 7, 10, [2, 2, 4, 4]); g.fill(); g.stroke();
+        g.fillStyle = '#73533b'; g.fillRect(bx + 1, by + 1, 5, 2.5);
+        g.fillStyle = '#291c14'; g.fillRect(bx + 0.5, by + 7.5, 6, 2.5);
+      };
+      drawBoot(-7.5, -8 + walk * 3.0);
+      drawBoot(0.5, -8 - walk * 3.0);
+
+      // Trousers peeking under coat hem
+      g.fillStyle = '#3d4652'; g.strokeStyle = ink; g.lineWidth = 1.0;
+      g.beginPath(); g.roundRect(-8, -12, 16, 6.5, 2); g.fill(); g.stroke();
+      g.beginPath(); g.moveTo(0, -11); g.lineTo(0, -6); g.stroke();
+
+      // Back hair layer (long curls / bun / ponytail / wavy)
+      g.fillStyle = hair; g.strokeStyle = ink; g.lineWidth = 1.1;
+      if (look.hairStyle === 'long') {
+        g.beginPath();
+        g.moveTo(-12.5, -36); g.quadraticCurveTo(-15.5, -24, -12, -16);
+        g.quadraticCurveTo(-7, -14, 0, -15); g.quadraticCurveTo(7, -14, 12, -16);
+        g.quadraticCurveTo(15.5, -24, 12.5, -36);
+        g.closePath(); g.fill(); g.stroke();
+      } else if (look.hairStyle === 'wavy') {
+        g.beginPath();
+        g.moveTo(-12.5, -37); g.quadraticCurveTo(-16.5, -29, -13, -22);
+        g.quadraticCurveTo(-9, -18, 0, -19); g.quadraticCurveTo(9, -18, 13, -22);
+        g.quadraticCurveTo(16.5, -29, 12.5, -37);
+        g.closePath(); g.fill(); g.stroke();
+      } else if (look.hairStyle === 'ponytail') {
+        const ptSway = Math.sin(t * 3.8 + (isMoving ? t * 3 : 0)) * (isMoving ? 3.2 : 1.2);
+        g.beginPath();
+        g.moveTo(-facing * 8, -39);
+        g.quadraticCurveTo(-facing * 18, -36 + ptSway * 0.4, -facing * 16, -24 + ptSway);
+        g.quadraticCurveTo(-facing * 11, -28, -facing * 8, -34);
+        g.closePath(); g.fill(); g.stroke();
+        g.fillStyle = '#e6c88a'; g.beginPath(); g.arc(-facing * 9.5, -37.5, 2.4, 0, Math.PI * 2); g.fill();
+      } else if (look.hairStyle === 'bun') {
+        g.beginPath(); g.arc(0, -47, 7.2, 0, Math.PI * 2); g.fill(); g.stroke();
+        g.fillStyle = '#e6c88a'; g.beginPath(); g.roundRect(-6.5, -42, 13, 3, 2); g.fill();
+      }
+
+      // Tailored coat / tunic with vertical shading gradient
+      const cg = g.createLinearGradient(0, -26, 0, -8);
+      cg.addColorStop(0, shirt);
+      cg.addColorStop(1, 'rgba(22, 18, 16, 0.32)');
+      g.fillStyle = shirt;
+      g.beginPath(); g.moveTo(-9.5, -25); g.lineTo(9.5, -25); g.lineTo(11.5, -9); g.lineTo(-11.5, -9); g.closePath(); g.fill();
+      g.fillStyle = cg; g.fill();
+      g.strokeStyle = ink; g.lineWidth = 1.15; g.stroke();
+
+      // Inner cream collar shirt + button seam
+      g.fillStyle = '#f5ecd9';
+      g.beginPath(); g.moveTo(-4, -25); g.lineTo(0, -18); g.lineTo(4, -25); g.closePath(); g.fill();
+      g.strokeStyle = 'rgba(48,34,24,0.35)'; g.lineWidth = 0.9;
+      g.beginPath(); g.moveTo(0, -18); g.lineTo(0, -9); g.stroke();
+      g.fillStyle = '#f2c97d';
+      g.beginPath(); g.arc(0, -15.5, 0.95, 0, Math.PI * 2); g.fill();
+
+      // Warm leather belt with gilded brass buckle
+      g.fillStyle = '#5c3f2b'; g.fillRect(-10.8, -12.5, 21.6, 3.2);
+      g.fillStyle = '#e8c47a'; g.strokeStyle = '#6e4e2a'; g.lineWidth = 0.7;
+      g.beginPath(); g.roundRect(-3.2, -13.2, 6.4, 4.6, 1.2); g.fill(); g.stroke();
+
+      // Cozy neck scarf wrap (custom color!)
+      g.fillStyle = scarf; g.strokeStyle = ink; g.lineWidth = 1.0;
+      g.beginPath(); g.roundRect(-9.5, -26.5, 19, 5.2, 3); g.fill(); g.stroke();
+      g.fillStyle = 'rgba(255,244,232,0.28)'; g.fillRect(-7, -25.4, 14, 1.5);
+
+      // Swinging sleeves with cream cuffs & rounded hands in custom skin tone
+      const drawArm = (ax, swing) => {
+        g.save(); g.translate(ax, -22); g.rotate(swing * 0.24);
+        g.fillStyle = shirt; g.strokeStyle = ink; g.lineWidth = 1.1;
+        g.beginPath(); g.roundRect(-2.7, -1, 5.4, 12.5, 3); g.fill(); g.stroke();
+        g.fillStyle = '#f5ecd9'; g.fillRect(-2.7, 9.2, 5.4, 2.3);
+        g.fillStyle = skin; g.beginPath(); g.arc(0, 12.6, 2.9, 0, Math.PI * 2); g.fill(); g.stroke();
+        g.restore();
+      };
+      drawArm(-11.4, -walk);
+      drawArm(11.4, walk);
+
+      // Tiny ears peeking beneath hair
+      g.fillStyle = skin; g.strokeStyle = ink; g.lineWidth = 0.9;
+      g.beginPath(); g.arc(-11.2, -33, 2.6, 0, Math.PI * 2); g.arc(11.2, -33, 2.6, 0, Math.PI * 2); g.fill(); g.stroke();
+
+      // Storybook head with custom skin tone & soft shading
+      g.fillStyle = skin; g.strokeStyle = ink; g.lineWidth = 1.15;
+      g.beginPath(); g.arc(0, -34.5, 11.8, 0, Math.PI * 2); g.fill();
+      const hg = g.createRadialGradient(-3.5, -38.5, 2, 0, -34, 13.5);
+      hg.addColorStop(0, 'rgba(255,248,238,0.28)'); hg.addColorStop(0.68, 'rgba(0,0,0,0)'); hg.addColorStop(1, 'rgba(62,32,18,0.22)');
+      g.fillStyle = hg; g.fill(); g.stroke();
+
+      // Soft rosy cheeks
+      g.fillStyle = 'rgba(232, 128, 122, 0.36)';
+      g.beginPath(); g.ellipse(-6, -30.5, 2.8, 1.4, 0, 0, Math.PI * 2); g.ellipse(6, -30.5, 2.8, 1.4, 0, 0, Math.PI * 2); g.fill();
+
+      // Tiny nose & warm smile
+      const eyeOff = facing * 1.3;
+      g.fillStyle = 'rgba(182, 124, 92, 0.45)';
+      g.beginPath(); g.arc(eyeOff, -31.8, 1.0, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = 'rgba(110, 66, 52, 0.72)'; g.lineWidth = 1.05;
+      g.beginPath(); g.arc(eyeOff, -30.2, 2.3, 0.18 * Math.PI, 0.82 * Math.PI); g.stroke();
+
+      // Expressive eyebrows + detailed blinking eyes (iris + pupil + dual highlights)
+      const eyeY = -34;
+      g.strokeStyle = hair; g.lineWidth = 1.25;
+      g.beginPath();
+      g.moveTo(-6.2 + eyeOff, eyeY - 4.2); g.quadraticCurveTo(-4 + eyeOff, eyeY - 5.2, -1.9 + eyeOff, eyeY - 4.1);
+      g.moveTo(1.9 + eyeOff, eyeY - 4.1); g.quadraticCurveTo(4 + eyeOff, eyeY - 5.2, 6.2 + eyeOff, eyeY - 4.2);
+      g.stroke();
+
+      if (blink) {
+        g.strokeStyle = '#33241d'; g.lineWidth = 1.4;
+        g.beginPath(); g.moveTo(-5.8 + eyeOff, eyeY); g.lineTo(-1.8 + eyeOff, eyeY); g.moveTo(1.8 + eyeOff, eyeY); g.lineTo(5.8 + eyeOff, eyeY); g.stroke();
+      } else {
+        [-3.9, 3.9].forEach((ex) => {
+          g.fillStyle = '#fffdf8';
+          g.beginPath(); g.ellipse(ex + eyeOff, eyeY, 2.4, 2.7, 0, 0, Math.PI * 2); g.fill();
+          g.fillStyle = look.eyeColor || '#2d4a5e';
+          g.beginPath(); g.arc(ex + eyeOff + facing * 0.35, eyeY + 0.1, 2.0, 0, Math.PI * 2); g.fill();
+          g.fillStyle = '#1b1714';
+          g.beginPath(); g.arc(ex + eyeOff + facing * 0.4, eyeY + 0.15, 1.0, 0, Math.PI * 2); g.fill();
+          g.fillStyle = '#fff';
+          g.beginPath(); g.arc(ex + eyeOff - 0.65, eyeY - 0.9, 0.78, 0, Math.PI * 2);
+          g.arc(ex + eyeOff + 0.75, eyeY + 0.85, 0.38, 0, Math.PI * 2); g.fill();
+        });
+      }
+
+      // Optional face accessories (glasses / round glasses / freckles / bandage)
+      if (look.accessory === 'roundglasses') {
+        g.strokeStyle = '#5c422c'; g.lineWidth = 1.15;
+        g.beginPath(); g.arc(-3.9 + eyeOff, eyeY, 3.6, 0, Math.PI * 2); g.stroke();
+        g.beginPath(); g.arc(3.9 + eyeOff, eyeY, 3.6, 0, Math.PI * 2); g.stroke();
+        g.beginPath(); g.moveTo(-0.3 + eyeOff, eyeY); g.lineTo(0.3 + eyeOff, eyeY); g.stroke();
+      } else if (look.accessory === 'glasses') {
+        g.strokeStyle = '#3b2e26'; g.lineWidth = 1.25;
+        g.beginPath(); g.roundRect(-7.3 + eyeOff, eyeY - 2.9, 6.6, 5.2, 1.4); g.stroke();
+        g.beginPath(); g.roundRect(0.7 + eyeOff, eyeY - 2.9, 6.6, 5.2, 1.4); g.stroke();
+        g.beginPath(); g.moveTo(-0.7 + eyeOff, eyeY - 0.5); g.lineTo(0.7 + eyeOff, eyeY - 0.5); g.stroke();
+      } else if (look.accessory === 'freckles') {
+        g.fillStyle = 'rgba(138, 84, 52, 0.58)';
+        [[-5.8,-30.5],[-4.4,-29.6],[-6.8,-29.7],[4.4,-29.6],[5.8,-30.5],[6.8,-29.7]].forEach(([fx,fy]) => {
+          g.beginPath(); g.arc(fx + eyeOff * 0.5, fy, 0.72, 0, Math.PI * 2); g.fill();
+        });
+      } else if (look.accessory === 'bandage') {
+        g.fillStyle = '#f5ecd9'; g.strokeStyle = 'rgba(104,78,52,0.6)'; g.lineWidth = 0.7;
+        g.save(); g.translate(5.6 + eyeOff * 0.4, -30.2); g.rotate(-0.22);
+        g.beginPath(); g.roundRect(-3.4, -1.5, 6.8, 3.0, 1); g.fill(); g.stroke(); g.restore();
+      } else if (look.accessory === 'sunglasses') {
+        g.fillStyle = '#24292e'; g.strokeStyle = '#181a1c'; g.lineWidth = 1.0;
+        g.beginPath(); g.roundRect(-7.5 + eyeOff, eyeY - 2.6, 6.8, 4.8, 1.8); g.fill(); g.stroke();
+        g.beginPath(); g.roundRect(0.7 + eyeOff, eyeY - 2.6, 6.8, 4.8, 1.8); g.fill(); g.stroke();
+        g.beginPath(); g.moveTo(-0.7 + eyeOff, eyeY - 1.0); g.lineTo(0.7 + eyeOff, eyeY - 1.0); g.stroke();
+        g.fillStyle = 'rgba(255,255,255,0.28)'; g.fillRect(-6.0 + eyeOff, eyeY - 1.8, 2.2, 1.2); g.fillRect(2.2 + eyeOff, eyeY - 1.8, 2.2, 1.2);
+      } else if (look.accessory === 'eyepatch') {
+        g.strokeStyle = '#2b201b'; g.lineWidth = 1.2;
+        g.beginPath(); g.moveTo(-9.5 + eyeOff, eyeY - 4.5); g.lineTo(9.5 + eyeOff, eyeY + 1.5); g.stroke();
+        g.fillStyle = '#2b201b'; g.beginPath(); g.ellipse(3.9 + eyeOff, eyeY, 3.3, 3.0, 0, 0, Math.PI * 2); g.fill();
+      } else if (look.accessory === 'ribbon') {
+        g.fillStyle = '#d1564b'; g.strokeStyle = ink; g.lineWidth = 0.8;
+        g.beginPath(); g.ellipse(-9.5, -42.5, 4.0, 2.4, -0.4, 0, Math.PI * 2); g.fill(); g.stroke();
+        g.beginPath(); g.ellipse(-5.5, -43.5, 4.0, 2.4, 0.4, 0, Math.PI * 2); g.fill(); g.stroke();
+        g.fillStyle = '#f2c97d'; g.beginPath(); g.arc(-7.5, -43, 1.4, 0, Math.PI * 2); g.fill();
+      } else if (look.accessory === 'earflower') {
+        g.fillStyle = '#f7e49e'; g.strokeStyle = ink; g.lineWidth = 0.7;
+        g.beginPath(); g.arc(10.8, -36.5, 3.2, 0, Math.PI * 2); g.fill(); g.stroke();
+        g.fillStyle = '#e8968a'; g.beginPath(); g.arc(10.8, -36.5, 1.3, 0, Math.PI * 2); g.fill();
+      }
+
+      // Multi-layered front hair + bangs + glossy highlight arc
+      g.fillStyle = hair; g.strokeStyle = ink; g.lineWidth = 1.1;
+      g.beginPath(); g.arc(0, -37.2, 12.1, Math.PI * 0.96, Math.PI * 0.04);
+      g.quadraticCurveTo(8, -36.5, 4.5, -39.5);
+      g.quadraticCurveTo(1.5, -35.8, -1.5, -39.2);
+      g.quadraticCurveTo(-5, -36, -8.5, -38.8);
+      g.closePath(); g.fill(); g.stroke();
+      // Side locks framing face
+      g.beginPath(); g.roundRect(-12.5, -38.5, 3.6, 8.5, 2); g.roundRect(8.9, -38.5, 3.6, 8.5, 2); g.fill();
+      if (look.hairStyle === 'messy') {
+        g.beginPath(); g.moveTo(-10.5, -40); g.lineTo(-5.5, -50); g.lineTo(-1, -42); g.lineTo(4.5, -51); g.lineTo(10.5, -40); g.closePath(); g.fill(); g.stroke();
+      }
+      g.strokeStyle = 'rgba(255, 245, 224, 0.28)'; g.lineWidth = 2.0;
+      g.beginPath(); g.arc(0, -38.5, 8.4, Math.PI * 1.15, Math.PI * 1.65); g.stroke();
+
+      // Upgraded hats with stitched bands & shading
+      g.strokeStyle = ink; g.lineWidth = 1.1;
+      if (look.hatStyle === 'straw') {
+        g.fillStyle = '#e8cb8e'; g.beginPath(); g.ellipse(0, -42.5, 17.5, 4.8, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+        g.fillStyle = '#d9b468'; g.beginPath(); g.roundRect(-9.2, -51.5, 18.4, 9.8, [6, 6, 2, 2]); g.fill(); g.stroke();
+        g.fillStyle = '#b5564d'; g.fillRect(-9.2, -45.2, 18.4, 3.0);
+        g.fillStyle = '#d98276'; g.beginPath(); g.arc(6.2, -43.7, 2.2, 0, Math.PI * 2); g.fill();
+      } else if (look.hatStyle === 'beanie') {
+        g.fillStyle = '#964e4a'; g.beginPath(); g.arc(0, -41.5, 11.8, Math.PI, 0); g.closePath(); g.fill(); g.stroke();
+        g.fillStyle = '#b3615c'; g.beginPath(); g.roundRect(-12.4, -43.6, 24.8, 5.4, 3); g.fill(); g.stroke();
+        g.fillStyle = '#f5ecd9'; g.beginPath(); g.arc(0, -54.5, 3.6, 0, Math.PI * 2); g.fill(); g.stroke();
+      } else if (look.hatStyle === 'witch') {
+        g.fillStyle = '#4c3e62'; g.beginPath(); g.ellipse(0, -42.5, 18.5, 5.0, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+        g.beginPath(); g.moveTo(-10, -42.5); g.quadraticCurveTo(-2, -58, 5, -65); g.quadraticCurveTo(6, -54, 10, -42.5); g.closePath(); g.fill(); g.stroke();
+        g.fillStyle = '#f2c97d'; g.fillRect(-8.8, -45.2, 17.6, 2.6);
+        g.fillStyle = '#fff3c4'; g.beginPath(); g.arc(3.5, -55, 1.5, 0, Math.PI * 2); g.fill();
+      } else if (look.hatStyle === 'angler') {
+        g.fillStyle = '#5c7d62'; g.beginPath(); g.ellipse(0, -42, 15.8, 4.4, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+        g.fillStyle = '#48664e'; g.beginPath(); g.roundRect(-9.4, -49.8, 18.8, 8.4, [5, 5, 2, 2]); g.fill(); g.stroke();
+        g.fillStyle = '#f2c97d'; g.beginPath(); g.arc(-5, -45, 1.8, 0, Math.PI * 2); g.fill();
+      } else if (look.hatStyle === 'captain') {
+        g.fillStyle = '#1f2e42'; g.beginPath(); g.ellipse(0, -42.5, 13.8, 4.2, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+        g.fillStyle = '#fbf6eb'; g.beginPath(); g.roundRect(-10.8, -50.2, 21.6, 8.4, [7, 7, 2, 2]); g.fill(); g.stroke();
+        g.fillStyle = '#1f2e42'; g.fillRect(-10.8, -44.2, 21.6, 3.0);
+        g.fillStyle = '#f2c97d'; g.beginPath(); g.arc(0, -46.8, 2.2, 0, Math.PI * 2); g.fill();
+      } else if (look.hatStyle === 'crown') {
+        g.strokeStyle = '#5b8250'; g.lineWidth = 3.0;
+        g.beginPath(); g.ellipse(0, -42, 12.2, 3.6, 0, Math.PI * 0.95, Math.PI * 2.05); g.stroke();
+        [[-8,-43.5,'#f7e49e'],[-3,-45.2,'#f2b8c6'],[2,-45.4,'#fbf6eb'],[7,-43.8,'#c8b6d9']].forEach(([fx,fy,fc]) => {
+          g.fillStyle = fc; g.strokeStyle = ink; g.lineWidth = 0.7;
+          g.beginPath(); g.arc(fx, fy, 2.9, 0, Math.PI * 2); g.fill(); g.stroke();
+          g.fillStyle = '#f2c97d'; g.beginPath(); g.arc(fx, fy, 1.0, 0, Math.PI * 2); g.fill();
+        });
+      }
+
+      // Held tool animations (cork fishing rod, forged pickaxe, watering can)
+      if (isPlayer && equipSlot === 1) {
+        const rodAngle = isCharging ? (-0.9 - castCharge * 0.7) : fs.mode === 'reeling' ? (0.3 + Math.sin(t * 18) * 0.14) : 0.22;
+        g.save(); g.translate(facing * 10, -14); g.scale(facing, 1); g.rotate(rodAngle);
+        g.strokeStyle = '#c9a675'; g.lineWidth = 4.2; g.beginPath(); g.moveTo(-2, 1); g.lineTo(7, -3); g.stroke();
+        g.fillStyle = '#9aa5b1'; g.beginPath(); g.arc(5, 1, 2.4, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = '#6e4c32'; g.lineWidth = 2.8;
+        g.beginPath(); g.moveTo(6, -3); g.quadraticCurveTo(20, -16, 36, fs.mode === 'reeling' ? 8 : -23); g.stroke();
+        g.restore();
+      } else if (isPlayer && equipSlot === 5) {
+        g.save(); g.translate(facing * 11, -14); g.scale(facing, 1); g.rotate(mouseDown ? 0.9 : -0.35);
+        g.strokeStyle = '#735035'; g.lineWidth = 3.2; g.beginPath(); g.moveTo(0, 5); g.lineTo(0, -19); g.stroke();
+        g.strokeStyle = '#cbd5e1'; g.lineWidth = 4.2; g.beginPath(); g.moveTo(-8, -17); g.quadraticCurveTo(0, -21, 8, -17); g.stroke();
+        g.restore();
+      } else if (isPlayer && equipSlot === 3) {
+        g.fillStyle = '#6faec4'; g.strokeStyle = ink; g.lineWidth = 1;
+        g.beginPath(); g.roundRect(facing * 9 - 5, -15, 10, 8.5, 3); g.fill(); g.stroke();
+        g.strokeStyle = '#8ec5d6'; g.lineWidth = 2.2;
+        g.beginPath(); g.moveTo(facing * 13, -10); g.lineTo(facing * 18, -13); g.stroke();
+      }
+      g.restore();
+    }
+
+    function drawChar(x, y, hat, shirt, label, bounce = 0) {
+      const isPlayer = label === 'Sen';
+      const dScale = scene === 'town' ? Math.max(0.82, Math.min(1.16, 0.8 + (y / TOWN_H) * 0.36)) : 1;
+      const look = isPlayer ? state.look : { hairStyle: 'short', hairColor: '#4a3525', eyeColor: '#2d4a5e', hatStyle: 'angler', shirtColor: shirt };
+
+      // Real Y-sorting handles town buildings, trees, bushes & fountain cleanly!
+      ctx.save();
+      if (scene === 'farm' && y < 290) {
+        ctx.beginPath();
+        ctx.rect(-500, -500, FARM_W + 1000, FARM_H + 1000);
+        ctx.rect(FARM_W / 2 - 190, 40, 380, 228);
+        ctx.clip('evenodd');
+      }
+
+      drawShadow(x, y + 6 * dScale, 15 * dScale, 6 * dScale, 0.25);
+      drawStylizedChar(ctx, x, y, look, isPlayer ? player.facing : 1, isPlayer ? player.moving : false, isPlayer ? activeSlot : 0, dScale, isPlayer);
+      ctx.restore();
+
+      if (label) {
+        const displayName = (isPlayer && window.SCI_DISCORD_USER?.username) ? window.SCI_DISCORD_USER.username : label;
+        const img = getAvatarImg(isPlayer ? window.SCI_DISCORD_USER?.avatarUrl : null);
+        ctx.save(); ctx.translate(x, y); ctx.scale(dScale, dScale);
+        ctx.font = 'bold 11px Segoe UI'; const tw = ctx.measureText(displayName).width, bw = tw + 30, bx = -bw / 2, by = -82;
+        ctx.fillStyle = 'rgba(42,38,32,0.86)'; ctx.strokeStyle = 'rgba(247,232,200,0.4)'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.roundRect(bx, by, bw, 22, 11); ctx.fill(); ctx.stroke();
+        ctx.save(); ctx.beginPath(); ctx.arc(bx + 11, by + 11, 8.5, 0, Math.PI * 2); ctx.clip();
+        if (img) ctx.drawImage(img, bx + 2.5, by + 2.5, 17, 17); else { ctx.fillStyle = look.shirtColor || hat; ctx.fillRect(bx + 2, by + 2, 18, 18); ctx.fillStyle = '#fff'; ctx.font = 'bold 9px Segoe UI'; ctx.textAlign = 'center'; ctx.fillText(displayName[0].toUpperCase(), bx + 11, by + 14.5); }
+        ctx.restore();
+        ctx.fillStyle = '#fbf6eb'; ctx.font = 'bold 11px Segoe UI'; ctx.textAlign = 'left'; ctx.fillText(displayName, bx + 23, by + 15);
+        // Cozy parchment speech bubble above player when chat message is active
+        if (isPlayer && chatBubble.text && performance.now() < chatBubble.until) {
+          const leftMs = chatBubble.until - performance.now();
+          const alpha = Math.min(1, leftMs / 900);
+          const text = chatBubble.text;
+          ctx.font = '600 12px Segoe UI';
+          const maxLineW = 210;
+          const words = text.split(' ');
+          const lines = []; let cur = '';
+          for (const w of words) {
+            const test = cur ? `${cur} ${w}` : w;
+            if (ctx.measureText(test).width > maxLineW && cur) { lines.push(cur); cur = w; }
+            else cur = test;
+          }
+          if (cur) lines.push(cur);
+          const lw = Math.max(44, ...lines.map((ln) => ctx.measureText(ln).width));
+          const padX = 12, padY = 7, lineH = 16;
+          const spW = lw + padX * 2, spH = lines.length * lineH + padY * 2;
+          const spX = -spW / 2, spY = by - spH - 12;
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = 'rgba(255, 250, 238, 0.96)';
+          ctx.strokeStyle = 'rgba(104, 78, 52, 0.85)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.roundRect(spX, spY, spW, spH, 12); ctx.fill(); ctx.stroke();
+          // Speech bubble tail pointing down to character
+          ctx.beginPath();
+          ctx.moveTo(-6, spY + spH - 0.5); ctx.lineTo(0, spY + spH + 7); ctx.lineTo(6, spY + spH - 0.5);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#33281e'; ctx.textAlign = 'center';
+          lines.forEach((ln, idx) => ctx.fillText(ln, 0, spY + padY + 12 + idx * lineH));
+          ctx.textAlign = 'left';
+          ctx.globalAlpha = 1;
+        }
+        ctx.restore();
+      }
+    }
+
+    function drawBoat(x, y) {
+      const sailHex = (SAIL_COLORS.find((s) => s.id === state.sailId) || SAIL_COLORS[0]).hex;
+      const bob = Math.sin(t * 2.1) * 3.8;
+      const tilt = Math.sin(t * 1.55) * 0.032 + (player.inBoat && player.moving ? Math.sin(t * 5) * 0.015 : 0);
+      const wind = Math.sin(t * 2.8);
+      const ink = 'rgba(46, 32, 22, 0.72)';
+
+      // Expanding water ripples & wake beneath ship
+      if (player.inBoat && player.moving) {
+        const dir = player.facing || 1;
+        ctx.strokeStyle = 'rgba(248, 252, 255, 0.56)'; ctx.lineWidth = 3.2; ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x - dir * 56, y + 10); ctx.lineTo(x - dir * 150, y - 22);
+        ctx.moveTo(x - dir * 56, y + 18); ctx.lineTo(x - dir * 150, y + 44);
+        ctx.stroke();
+        // Motor foam bubbles at stern
+        if (state.hasMotor) {
+          for (let i = 0; i < 6; i++) {
+            const p = (t * 3.8 + i * 0.17) % 1;
+            ctx.fillStyle = `rgba(245, 253, 255, ${((1 - p) * 0.65).toFixed(3)})`;
+            ctx.beginPath(); ctx.arc(x - dir * (66 + p * 48), y + 14 + Math.sin(i * 2.1 + t * 8) * 6, 3 + p * 5, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+      } else {
+        // Soft idle lapping water rings around moored ship
+        for (let r = 0; r < 2; r++) {
+          const p = (t * 0.45 + r * 0.5) % 1;
+          ctx.strokeStyle = `rgba(240, 252, 255, ${((1 - p) * 0.34).toFixed(3)})`; ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.ellipse(x, y + 20, 62 + p * 34, 15 + p * 12, 0, 0, Math.PI * 2); ctx.stroke();
+        }
+      }
+      drawShadow(x, y + 26, 72, 19, 0.28);
+
+      ctx.save(); ctx.translate(x, y + bob); ctx.rotate(tilt);
+
+      // 1. Animated stern rudder (+ brass motor propeller if upgraded!)
+      ctx.save(); ctx.translate(-62, 6); ctx.rotate(Math.sin(t * 2.3) * 0.14);
+      ctx.fillStyle = '#5c3c24'; ctx.strokeStyle = ink; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(-12, -6); ctx.lineTo(-14, 14); ctx.lineTo(0, 12); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+      if (state.hasMotor) {
+        ctx.fillStyle = '#b08d57'; ctx.strokeStyle = ink; ctx.lineWidth = 1.1;
+        ctx.beginPath(); ctx.roundRect(-69, 4, 9, 14, 3); ctx.fill(); ctx.stroke();
+        const blade = Math.sin(t * (player.inBoat && player.moving ? 28 : 4)) * 6;
+        ctx.strokeStyle = '#f2c97d'; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.moveTo(-71, 16 - blade); ctx.lineTo(-71, 16 + blade); ctx.stroke();
+      }
+
+      // 2. Bowsprit spar & rigging lines
+      ctx.strokeStyle = '#5c3c24'; ctx.lineWidth = 4.2; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(46, -4); ctx.lineTo(84, -18); ctx.stroke();
+      ctx.strokeStyle = 'rgba(232, 214, 182, 0.65)'; ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-2, -96); ctx.lineTo(82, -17);
+      ctx.moveTo(-2, -94); ctx.lineTo(-54, -8);
+      ctx.moveTo(-2, -94); ctx.lineTo(44, -6);
+      ctx.stroke();
+
+      // 3. Hand-painted wooden mast & yardarm
+      ctx.fillStyle = '#5c3e26'; ctx.strokeStyle = ink; ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.roundRect(-4, -100, 8, 92, 3); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.roundRect(-2, -78, 46, 5, 2.5); ctx.fill(); ctx.stroke();
+
+      // 4. Independently billowing MAIN sail (stitched canvas panels)
+      const mainBillow = 44 + wind * 7.5 + (player.inBoat && player.moving ? 12 : 0);
+      const sg = ctx.createLinearGradient(0, -76, mainBillow, -18);
+      sg.addColorStop(0, sailHex); sg.addColorStop(0.75, '#fbf4e6'); sg.addColorStop(1, 'rgba(196, 178, 152, 0.92)');
+      ctx.fillStyle = sg; ctx.strokeStyle = ink; ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(3, -75);
+      ctx.quadraticCurveTo(mainBillow * 0.65, -72, mainBillow * 0.85, -52);
+      ctx.quadraticCurveTo(mainBillow + wind * 3, -34, 4, -22);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      // Sail stitch seams
+      ctx.strokeStyle = 'rgba(104, 82, 58, 0.25)'; ctx.lineWidth = 1;
+      for (let s = 1; s <= 2; s++) {
+        const sy = -75 + s * 18;
+        ctx.beginPath(); ctx.moveTo(4, sy); ctx.quadraticCurveTo(mainBillow * 0.58, sy + 2 + wind * 2, mainBillow * (s === 1 ? 0.72 : 0.45), sy - 2); ctx.stroke();
+      }
+
+      // 5. Independently fluttering front JIB sail
+      const jibWave = Math.sin(t * 3.4 + 1.1) * 5;
+      ctx.fillStyle = sailHex; ctx.strokeStyle = ink; ctx.lineWidth = 1.15;
+      ctx.beginPath();
+      ctx.moveTo(5, -88);
+      ctx.quadraticCurveTo(44 + jibWave, -48, 76, -16);
+      ctx.quadraticCurveTo(36 + jibWave * 0.5, -24, 5, -20);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+
+      // 6. Rippling crimson masthead pennant flag
+      ctx.fillStyle = '#c45247'; ctx.strokeStyle = ink; ctx.lineWidth = 1.0;
+      const fw = Math.sin(t * 6.2) * 4.5, fw2 = Math.cos(t * 6.2) * 3.5;
+      ctx.beginPath();
+      ctx.moveTo(-2, -100);
+      ctx.quadraticCurveTo(-18, -104 + fw, -34, -97 + fw2);
+      ctx.quadraticCurveTo(-18, -92 + fw, -2, -91);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+
+      // 7. Layered clinker oak hull with trim rail, portholes & cozy cabin
+      // Tiny aft deck cabin
+      ctx.fillStyle = '#8f6541'; ctx.strokeStyle = ink; ctx.lineWidth = 1.25;
+      ctx.beginPath(); ctx.roundRect(-48, -22, 34, 22, [6, 6, 2, 2]); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#5c3c24'; ctx.beginPath(); ctx.roundRect(-51, -26, 40, 7, 3); ctx.fill(); ctx.stroke();
+      // Warm glowing cabin porthole
+      ctx.fillStyle = '#fce5a2'; ctx.strokeStyle = '#6e4c32'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(-31, -11, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+      // Main curved ship hull
+      const hg = ctx.createLinearGradient(0, -14, 0, 28);
+      hg.addColorStop(0, state.hasBoat ? '#b58457' : '#858278');
+      hg.addColorStop(0.45, state.hasBoat ? '#875b36' : '#636058');
+      hg.addColorStop(1, state.hasBoat ? '#4d301a' : '#403e38');
+      ctx.fillStyle = hg; ctx.strokeStyle = ink; ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-62, -6);
+      ctx.quadraticCurveTo(0, -18, 66, -6);
+      ctx.quadraticCurveTo(54, 28, -44, 26);
+      ctx.quadraticCurveTo(-58, 16, -62, -6);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+
+      // Cream & gold trim gunwale stripe + curved oak plank seams
+      ctx.strokeStyle = state.hasBoat ? '#f2dfb8' : '#b8b2a6'; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.moveTo(-58, -3); ctx.quadraticCurveTo(0, -13, 61, -3); ctx.stroke();
+      ctx.strokeStyle = 'rgba(42, 26, 14, 0.35)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(-56, 7); ctx.quadraticCurveTo(0, -2, 56, 7); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-50, 16); ctx.quadraticCurveTo(0, 9, 46, 16); ctx.stroke();
+
+      // Side portholes on hull
+      [-14, 10, 32].forEach((px) => {
+        ctx.fillStyle = '#fbe3a4'; ctx.strokeStyle = '#5c3c24'; ctx.lineWidth = 1.1;
+        ctx.beginPath(); ctx.arc(px, 8, 3.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      });
+
+      // Coiled bow rope
+      ctx.strokeStyle = '#e0cca3'; ctx.lineWidth = 2.0;
+      ctx.beginPath(); ctx.arc(44, -2, 4.8, 0, Math.PI * 2); ctx.stroke();
+
+      // 8. Independently swinging warm hanging bow lantern!
+      ctx.save(); ctx.translate(78, -14); ctx.rotate(Math.sin(t * 3.1) * 0.16);
+      ctx.strokeStyle = '#3b281c'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 8); ctx.stroke();
+      const lRad = 32 + Math.sin(t * 4.8) * 5;
+      const lg = ctx.createRadialGradient(0, 11, 1, 0, 11, lRad);
+      lg.addColorStop(0, 'rgba(255, 224, 148, 0.62)'); lg.addColorStop(1, 'rgba(255, 224, 148, 0)');
+      ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(0, 11, lRad, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff2be'; ctx.strokeStyle = '#5c3c24'; ctx.lineWidth = 1.1;
+      ctx.beginPath(); ctx.roundRect(-3.5, 8, 7, 7, 2); ctx.fill(); ctx.stroke();
+      ctx.restore();
+
+      // Crew & player standing on deck
+      FRIENDS.filter((f) => state.crewIds.includes(f.id)).forEach((f, i) => drawChar(-16 + i * 24, -10, f.hat, f.shirt, f.name));
+      if (player.inBoat) drawChar(6, -14, '#79a8b8', '#444f5c', 'Sen');
+      ctx.restore();
+    }
+
+    // ==================== MODULAR PIECE-BY-PIECE ASSETS (TRUE TRANSPARENT PNGs) ====================
+    const loadImg = (src) => { const im = new Image(); im.src = src; return im; };
+    const BG_TOWN = loadImg('assets/town_ground.jpg');
+    const BG_FARM = loadImg('farm_bg.jpg');
+    const BG_MINE = loadImg('mine_bg.jpg');
+    const SPR_OAK = loadImg('assets/oak_tree.png');
+    const SPR_PINE = loadImg('assets/pine_tree.png');
+    const SPR_BUSH = loadImg('assets/bush.png');
+    const SPR_GRASS = loadImg('assets/grass.png');
+    const SPR_FOUNTAIN = loadImg('assets/fountain.png');
+    const SPR_PIER = loadImg('assets/pier.png');
+    const SPR_BLD = {
+      farmhouse: loadImg('assets/farmhouse.png'),
+      townhall: loadImg('assets/townhall.png'),
+      market: loadImg('assets/market.png'),
+      blacksmith: loadImg('assets/blacksmith.png'),
+      cafe: loadImg('assets/cafe.png'),
+    };
+
+    // Individual modular animated trees, bushes & meadow grass clumps placed on EMPTY town_ground.jpg!
+    const MOD_TREES = [
+      // Framing forest around village edges (every single tree sways independently from its root!)
+      { type: 'oak',  x: 120,  y: 300, s: 1.02, ph: 0.2 },
+      { type: 'pine', x: 255,  y: 180, s: 0.78, ph: 1.1 },
+      { type: 'oak',  x: 695,  y: 210, s: 0.76, ph: 2.0 },
+      { type: 'pine', x: 855,  y: 195, s: 0.72, ph: 2.8 },
+      { type: 'oak',  x: 960,  y: 315, s: 0.56, ph: 3.4 },
+      { type: 'oak',  x: 1455, y: 310, s: 0.58, ph: 4.1 },
+      { type: 'pine', x: 1585, y: 205, s: 0.74, ph: 4.9 },
+      { type: 'oak',  x: 2080, y: 245, s: 0.88, ph: 5.5 },
+      { type: 'pine', x: 2215, y: 295, s: 0.90, ph: 0.8 },
+      { type: 'pine', x: 2310, y: 420, s: 0.86, ph: 1.7 },
+      { type: 'oak',  x: 2255, y: 635, s: 0.92, ph: 2.4 },
+      { type: 'oak',  x: 145,  y: 650, s: 0.82, ph: 3.2 },
+      { type: 'oak',  x: 125,  y: 1030,s: 1.05, ph: 3.9 },
+      { type: 'pine', x: 250,  y: 1185,s: 0.76, ph: 4.6 },
+      { type: 'oak',  x: 2160, y: 880, s: 0.78, ph: 5.1 },
+    ];
+    const MOD_BUSHES = [
+      { x: 270, y: 495, s: 0.62, ph: 0.4 }, { x: 675, y: 485, s: 0.56, ph: 1.2 },
+      { x: 965, y: 425, s: 0.52, ph: 2.1 }, { x: 1435, y: 425, s: 0.52, ph: 2.9 },
+      { x: 1620, y: 450, s: 0.54, ph: 3.7 }, { x: 2075, y: 465, s: 0.66, ph: 4.3 },
+      { x: 275, y: 940, s: 0.62, ph: 5.0 }, { x: 755, y: 940, s: 0.52, ph: 5.6 },
+      { x: 2065, y: 965, s: 0.60, ph: 0.9 }, { x: 1020, y: 945, s: 0.48, ph: 1.8 },
+      { x: 1410, y: 945, s: 0.48, ph: 2.5 }, { x: 225, y: 1295, s: 0.68, ph: 3.4 },
+      { x: 545, y: 1265, s: 0.54, ph: 4.1 },
+    ];
+    // Lush scattered grass & daisy clumps waving individually in a sweeping Ghibli breeze!
+    const MOD_GRASS = [
+      [190,460],[310,555],[415,595],[615,575],[755,545],[845,480],[915,585],[880,685],
+      [925,795],[1055,895],[1185,935],[1330,895],[1460,795],[1495,685],[1485,570],[1565,510],
+      [1695,520],[1945,515],[2120,565],[2145,705],[2175,830],[2095,1035],[1970,1095],[1525,1075],
+      [1390,1065],[1245,1080],[1080,1065],[935,1085],[820,1045],[725,1095],[585,1125],[435,1075],
+      [345,1120],[235,1085],[175,865],[255,795],[295,685],[735,365],[825,310],[1055,215],
+      [1355,210],[1530,305],[1615,355],[1995,335],[745,1235],[625,1265],[455,1295],[355,1315],
+    ].map(([x, y], i) => ({ x, y, s: 0.34 + (i % 4) * 0.08, ph: i * 0.55, flip: i % 2 ? -1 : 1 }));
+
+    function drawSwaySprite(img, x, y, scale, amp, freq, ph, flip = 1) {
+      if (!img.complete || !img.naturalWidth) return;
+      const w = img.naturalWidth * scale, h = img.naturalHeight * scale;
+      // Traveling West -> East wind gust across the whole map!
+      const gust = 0.65 + 0.35 * Math.sin(t * 0.62 - x * 0.0016 + y * 0.0005);
+      const sway = (Math.sin(t * freq + ph - x * 0.0026) * 0.72 + Math.sin(t * freq * 1.9 + ph * 1.4) * 0.28) * amp * gust;
+      const stretch = 1 + Math.sin(t * freq * 0.9 + ph) * 0.015 * gust;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.transform(flip, 0, sway, stretch, 0, 0); // bottom-root pinned!
+      ctx.drawImage(img, -w / 2, -h, w, h);
+      ctx.restore();
+    }
+
+    function drawAnimatedOcean(img, worldW, worldH) {
+      const iw = img.naturalWidth, ih = img.naturalHeight;
+      ctx.save();
+      // Diagonal shoreline polygon traced to assets/town_ground.jpg foam edge
+      ctx.beginPath();
+      ctx.moveTo(960, worldH);
+      ctx.lineTo(1235, 1390);
+      ctx.lineTo(1520, 1315);
+      ctx.lineTo(1820, 1205);
+      ctx.lineTo(2075, 1085);
+      ctx.lineTo(2280, 980);
+      ctx.lineTo(worldW, 940);
+      ctx.lineTo(worldW, worldH);
+      ctx.closePath();
+      ctx.clip();
+
+      // Full-opacity 6px horizontal wave strips (zero ghosting!)
+      const stripH = 6;
+      for (let dy = 940; dy < worldH; dy += stripH) {
+        const depth = Math.max(0, Math.min(1, (dy - 980) / 460));
+        const srcY = (dy / worldH) * ih;
+        const srcH = ((stripH + 2) / worldH) * ih;
+        const wx = Math.sin(t * 1.9 + dy * 0.036) * (2.6 + depth * 4.4) + Math.sin(t * 3.2 - dy * 0.072) * (1.2 + depth * 1.7);
+        const wy = Math.sin(t * 2.3 + dy * 0.045) * (0.9 + depth * 1.3);
+        ctx.drawImage(img, 0, srcY, iw, srcH, wx - 6, dy + wy, worldW + 12, stripH + 2.5);
+      }
+      // Sunlit caustic crests
+      ctx.lineCap = 'round';
+      for (let w = 0; w < 20; w++) {
+        const baseX = ((w * 125 + t * (22 + (w % 3) * 8)) % (worldW - 920)) + 980;
+        const baseY = 1040 + ((w * 59) % 410) + Math.sin(t * 1.5 + w) * 6;
+        const len = 34 + (w % 4) * 18;
+        const alpha = 0.08 + 0.14 * Math.max(0, Math.sin(t * 2.3 + w * 1.3));
+        ctx.strokeStyle = `rgba(242, 252, 255, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = 2.1 + (w % 2);
+        ctx.beginPath();
+        ctx.moveTo(baseX, baseY);
+        ctx.quadraticCurveTo(baseX + len * 0.5, baseY - 5 - Math.sin(t * 2.6 + w) * 3, baseX + len, baseY + 1);
+        ctx.stroke();
+      }
+      // Washing shoreline foam ribbon
+      const foamPts = [[980, 1472], [1240, 1388], [1525, 1312], [1825, 1202], [2080, 1082], [2285, 978], [2400, 942]];
+      for (let layer = 0; layer < 2; layer++) {
+        const wash = Math.sin(t * 1.38 + layer * 2.0) * 7.5 + layer * 10;
+        const fa = layer === 0 ? (0.36 + 0.16 * Math.sin(t * 1.38)) : (0.18 + 0.1 * Math.sin(t * 1.38 + 1.8));
+        ctx.strokeStyle = `rgba(255, 253, 246, ${fa.toFixed(3)})`;
+        ctx.lineWidth = layer === 0 ? 7 : 4;
+        ctx.beginPath();
+        foamPts.forEach(([px, py], idx) => {
+          const yy = py + wash + Math.sin(t * 2.1 + idx * 1.1 + layer) * 3.5;
+          if (idx === 0) ctx.moveTo(px, yy); else ctx.lineTo(px, yy);
+        });
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawModularFountain() {
+      const fx = 1200, fy = 710, fw = 232, fh = 184;
+      drawShadow(fx, fy + 66, 112, 42, 0.24);
+      if (SPR_FOUNTAIN.complete && SPR_FOUNTAIN.naturalWidth > 0) {
+        ctx.drawImage(SPR_FOUNTAIN, fx - fw / 2, fy - fh / 2, fw, fh);
+      }
+      // Live expanding ripple rings & sparkling water spray droplets
+      for (let i = 0; i < 3; i++) {
+        const p = (t * 0.85 + i * 0.33) % 1;
+        ctx.strokeStyle = `rgba(240, 252, 255, ${((1 - p) * 0.52).toFixed(3)})`; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.ellipse(fx, fy + 16, 20 + p * 60, 9 + p * 27, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+      for (let d = 0; d < 8; d++) {
+        const ang = (d / 8) * Math.PI * 2, p = (t * 2.2 + d * 0.25) % 1;
+        const sx = fx + Math.cos(ang) * p * 28;
+        const sy = fy - 42 + Math.sin(ang) * p * 8 - Math.sin(p * Math.PI) * 16 + p * 46;
+        ctx.fillStyle = `rgba(248, 254, 255, ${((1 - p) * 0.72).toFixed(3)})`;
+        ctx.beginPath(); ctx.arc(sx, sy, 1.9, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    function drawModularPier() {
+      if (SPR_PIER.complete && SPR_PIER.naturalWidth > 0) {
+        ctx.drawImage(SPR_PIER, 1485, 1185, 295, 204);
+      }
+      [[1570, 1300], [1695, 1380], [1760, 1345]].forEach(([px, py], i) => {
+        const r = 10 + ((t * 18 + i * 9) % 22);
+        const a = Math.max(0, 1 - (r - 10) / 22) * 0.42;
+        ctx.strokeStyle = `rgba(245, 252, 255, ${a.toFixed(3)})`; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.ellipse(px, py, r, r * 0.45, 0, 0, Math.PI * 2); ctx.stroke();
+      });
+    }
+
+    // Farm pond animation (still uses farm_bg.jpg!)
+    function drawAnimatedFarmPond(img, worldW, worldH) {
+      const iw = img.naturalWidth, ih = img.naturalHeight;
+      ctx.save();
+      ctx.beginPath(); ctx.ellipse(1425, 680, 178, 108, 0, 0, Math.PI * 2); ctx.clip();
+      for (let dy = 572; dy < 788; dy += 5) {
+        const srcY = (dy / worldH) * ih, srcH = (6 / worldH) * ih;
+        const wx = Math.sin(t * 2.0 + dy * 0.065) * 2.6 + Math.sin(t * 3.4 - dy * 0.11) * 0.9;
+        ctx.drawImage(img, 0, srcY, iw, srcH, wx, dy, worldW, 5.5);
+      }
+      for (let i = 0; i < 6; i++) {
+        const rx = 1320 + ((i * 67 + t * 8) % 210), ry = 620 + (i % 3) * 42 + Math.sin(t * 1.8 + i) * 4;
+        const a = Math.max(0, Math.sin(t * 2.6 + i * 1.5)) * 0.32;
+        ctx.strokeStyle = `rgba(245, 253, 255, ${a.toFixed(3)})`; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(rx, ry); ctx.quadraticCurveTo(rx + 12, ry - 3, rx + 24, ry); ctx.stroke();
+      }
+      ctx.restore();
+      [[1375, 702], [1482, 650]].forEach(([px, py], i) => {
+        const p = (t * 0.5 + i * 0.45) % 1;
+        ctx.strokeStyle = `rgba(240, 252, 255, ${((1 - p) * 0.36).toFixed(3)})`; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.ellipse(px, py, 14 + p * 26, 7 + p * 12, 0, 0, Math.PI * 2); ctx.stroke();
+      });
+    }
+
+    function drawChimneySmoke(cx, cy, count = 4) {
+      for (let i = 0; i < count; i++) {
+        const p = (t * 0.28 + i / count) % 1;
+        const sx = cx + Math.sin(t * 1.2 + i * 1.7) * (8 + p * 24) + p * 28;
+        const sy = cy - p * 86;
+        const r = 7 + p * 20;
+        const a = Math.sin(p * Math.PI) * 0.26;
+        ctx.fillStyle = `rgba(250, 246, 236, ${a.toFixed(3)})`;
+        ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    function drawTown() {
+      if (inExpedition) {
+        // Wild uncharted coast — 10 unique biome variations, NO pier!
+        const gg = ctx.createLinearGradient(0, 0, 0, 900);
+        gg.addColorStop(0, currentBiome.grassA); gg.addColorStop(1, currentBiome.grassB);
+        ctx.fillStyle = gg; ctx.fillRect(0, 0, TOWN_W, 895);
+        ctx.fillStyle = currentBiome.sand || TEX_SAND; ctx.fillRect(0, 820, TOWN_W, 88);
+        ctx.fillStyle = 'rgba(255,250,240,0.16)'; ctx.fillRect(0, 820, TOWN_W, 88);
+        // Gentle animated shoreline foam washing onto the beach
+        const wash = Math.sin(t * 1.4) * 6;
+        ctx.strokeStyle = 'rgba(255,252,246,0.68)'; ctx.lineWidth = 6;
+        ctx.beginPath(); for (let x = 0; x <= TOWN_W; x += 28) { const fy = 906 + wash + Math.sin(x * 0.015 + t * 2.2) * 4; if (x === 0) ctx.moveTo(x, fy); else ctx.lineTo(x, fy); } ctx.stroke();
+        const og = ctx.createLinearGradient(0, 909, 0, TOWN_H);
+        og.addColorStop(0, currentBiome.seaTop); og.addColorStop(1, currentBiome.seaBot);
+        ctx.fillStyle = og; ctx.fillRect(0, 909, TOWN_W, TOWN_H - 909);
+        // Subtle animated sunlit sea ripples across the expedition ocean
+        for (let w = 0; w < 22; w++) {
+          const wx = ((w * 155 + t * (20 + (w % 3) * 7)) % (TOWN_W - 100)) + 50;
+          const wy = 965 + ((w * 67) % 460) + Math.sin(t * 1.6 + w) * 5;
+          ctx.strokeStyle = `rgba(240,252,255,${(0.08 + 0.12 * Math.max(0, Math.sin(t * 2.1 + w))).toFixed(3)})`;
+          ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(wx, wy); ctx.quadraticCurveTo(wx + 24, wy - 4, wx + 48, wy); ctx.stroke();
+        }
+        ctx.fillStyle = currentBiome.fog; ctx.fillRect(0, 0, TOWN_W, TOWN_H);
+      } else if (BG_TOWN.complete && BG_TOWN.naturalWidth > 0) {
+        // 1. Clean empty terrain ground + animated ocean
+        ctx.drawImage(BG_TOWN, 0, 0, TOWN_W, TOWN_H);
+        drawAnimatedOcean(BG_TOWN, TOWN_W, TOWN_H);
+        drawModularPier();
+        // 2. Flowing sunlit breeze sheen sweeping West -> East
+        for (let b = 0; b < 3; b++) {
+          const bx = ((b * 920 + t * 56) % (TOWN_W + 700)) - 350;
+          const bg = ctx.createLinearGradient(bx, 0, bx + 280, 0);
+          bg.addColorStop(0, 'rgba(255,248,210,0)');
+          bg.addColorStop(0.5, 'rgba(255,248,210,0.05)');
+          bg.addColorStop(1, 'rgba(255,248,210,0)');
+          ctx.fillStyle = bg; ctx.fillRect(bx, 0, 280, 1180);
+        }
+        // 3. Soft warm lantern glow halos
+        TOWN_LIGHTS.forEach(([lx, ly], idx) => {
+          const flicker = 0.2 + Math.sin(t * 4.2 + idx * 1.9) * 0.07;
+          const nightBoost = (timeOfDay > 0.72 || timeOfDay < 0.25) ? 0.3 : 0;
+          const rad = 84 + Math.sin(t * 3.1 + idx) * 8;
+          const lg = ctx.createRadialGradient(lx, ly, 4, lx, ly, rad);
+          lg.addColorStop(0, `rgba(255, 224, 148, ${(flicker + nightBoost).toFixed(2)})`);
+          lg.addColorStop(1, 'rgba(255, 224, 148, 0)');
+          ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(lx, ly, rad, 0, Math.PI * 2); ctx.fill();
+        });
+      } else {
+        ctx.fillStyle = TEX_GRASS; ctx.fillRect(0, 0, TOWN_W, 895);
+      }
+
+      // Soft drifting cloud shadows
+      for (let c = 0; c < 4; c++) {
+        const cx = ((c * 720 + t * 22) % (TOWN_W + 400)) - 200;
+        const cy = 220 + c * 155;
+        ctx.fillStyle = 'rgba(28, 36, 26, 0.05)';
+        ctx.beginPath(); ctx.ellipse(cx, cy, 210, 68, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      // Graceful gliding seagulls flapping gently above the coast
+      ctx.strokeStyle = 'rgba(255, 252, 245, 0.72)'; ctx.lineWidth = 2;
+      for (let g = 0; g < 5; g++) {
+        const gx = ((g * 520 + t * (34 + g * 5)) % (TOWN_W + 240)) - 120;
+        const gy = 980 + g * 72 + Math.sin(t * 2 + g) * 14;
+        const flap = Math.sin(t * 5.2 + g * 1.6) * 5;
+        ctx.beginPath();
+        ctx.moveTo(gx - 12, gy + flap); ctx.quadraticCurveTo(gx - 5, gy - 5, gx, gy);
+        ctx.quadraticCurveTo(gx + 5, gy - 5, gx + 12, gy + flap);
+        ctx.stroke();
+      }
+
+      // 4. TRUE Y-SORTED MODULAR WORLD: Walk behind EVERY tree, bush, grass tuft, fountain & building!
+      const list = [];
+      if (inExpedition) {
+        list.push({ y: expRegion.mine.y + expRegion.mine.h, fn: () => drawBuilding(expRegion.mine) });
+        expRegion.trees.forEach((tr) => list.push({ y: tr.y, fn: () => { drawShadow(tr.x, tr.y - 4, 72 * (tr.s || 0.75), 24 * (tr.s || 0.75), 0.22); drawSwaySprite(tr.pine ? SPR_PINE : SPR_OAK, tr.x, tr.y, tr.s || 0.75, 0.048, 1.2, tr.ph || 0); } }));
+        (expRegion.bushes || []).forEach((bs) => list.push({ y: bs.y, fn: () => { drawShadow(bs.x, bs.y - 2, 46 * bs.s, 15 * bs.s, 0.18); drawSwaySprite(SPR_BUSH, bs.x, bs.y, bs.s, 0.056, 1.85, bs.ph); } }));
+        (expRegion.grasses || []).forEach((gr) => list.push({ y: gr.y, fn: () => drawSwaySprite(SPR_GRASS, gr.x, gr.y, gr.s, 0.14, 2.4, gr.ph, gr.flip) }));
+        if (!expRegion.chest.opened) list.push({ y: expRegion.chest.y, fn: () => { ctx.fillStyle = '#8c5a2b'; ctx.beginPath(); ctx.roundRect(expRegion.chest.x - 18, expRegion.chest.y - 12, 36, 24, 6); ctx.fill(); ctx.fillStyle = '#f7dba0'; ctx.fillRect(expRegion.chest.x - 18, expRegion.chest.y - 2, 36, 5); } });
+      } else {
+        // Buildings
+        BUILDINGS.forEach((b) => {
+          list.push({
+            y: b.y + b.h - 24,
+            fn: () => {
+              drawShadow(b.x + b.w / 2, b.y + b.h - 16, b.w * 0.48, 28, 0.24);
+              const im = SPR_BLD[b.id];
+              if (im && im.complete && im.naturalWidth > 0) ctx.drawImage(im, b.x, b.y, b.w, b.h);
+              if (b.id === 'blacksmith') drawChimneySmoke(b.x + 235, b.y + 42, 4);
+              if (b.id === 'farmhouse') drawChimneySmoke(b.x + 215, b.y + 18, 3);
+            }
+          });
+        });
+        // Central stone fountain
+        list.push({ y: 745, fn: drawModularFountain });
+        // Individual swaying oak & pine trees
+        MOD_TREES.forEach((tr) => {
+          list.push({
+            y: tr.y,
+            fn: () => {
+              drawShadow(tr.x, tr.y - 4, 82 * tr.s, 28 * tr.s, 0.24);
+              drawSwaySprite(tr.type === 'pine' ? SPR_PINE : SPR_OAK, tr.x, tr.y, tr.s, tr.type === 'pine' ? 0.044 : 0.046, tr.type === 'pine' ? 1.25 : 1.12, tr.ph);
+            }
+          });
+        });
+        // Individual swaying flowering bushes
+        MOD_BUSHES.forEach((bs) => {
+          list.push({
+            y: bs.y,
+            fn: () => {
+              drawShadow(bs.x, bs.y - 2, 54 * bs.s, 18 * bs.s, 0.2);
+              drawSwaySprite(SPR_BUSH, bs.x, bs.y, bs.s, 0.056, 1.85, bs.ph);
+            }
+          });
+        });
+        // Individual waving meadow grass & daisy clumps
+        MOD_GRASS.forEach((gr) => {
+          list.push({
+            y: gr.y,
+            fn: () => drawSwaySprite(SPR_GRASS, gr.x, gr.y, gr.s, 0.145, 2.55, gr.ph, gr.flip)
+          });
+        });
+        FRIENDS.filter((f) => !state.crewIds.includes(f.id)).forEach((f) => list.push({ y: f.y, fn: () => drawChar(f.x, f.y, f.hat, f.shirt, f.name) }));
+      }
+      if (!player.inBoat) list.push({ y: player.y, fn: () => drawChar(player.x, player.y, '#79a8b8', '#444f5c', 'Sen', player.moving ? Math.abs(Math.sin(t * 11)) * 3.5 : 0) });
+      list.sort((a, b) => a.y - b.y).forEach((o) => o.fn());
+      drawBoat(boat.x, boat.y);
+
+      // Cozy floating name plaques (Demircilik reopened, Sahil Kafesi temporarily hidden)
+      if (!inExpedition) {
+        BUILDINGS.filter((b) => b.id !== 'cafe').forEach((b) => {
+          const sx = b.signX ?? b.doorX, sy = b.signY ?? b.y;
+          ctx.font = 'bold 13px Georgia';
+          const tw = ctx.measureText(b.sign).width;
+          ctx.fillStyle = 'rgba(42, 36, 30, 0.84)';
+          ctx.strokeStyle = 'rgba(247, 219, 160, 0.52)';
+          ctx.lineWidth = 1.3;
+          ctx.beginPath(); ctx.roundRect(sx - tw / 2 - 12, sy - 14, tw + 24, 28, 14); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#fbf6eb'; ctx.textAlign = 'center';
+          ctx.fillText(b.sign, sx, sy + 5); ctx.textAlign = 'left';
+        });
+      }
+
+      if (isCharging && activeSlot === 1 && fs.mode === 'idle') {
+        const tip = getRodTipWorld();
+        const { bx, by } = getCastTarget(castCharge);
+        const validSea = isSeaPoint(bx, by) && canCastNow();
+        ctx.strokeStyle = validSea ? 'rgba(247,219,160,0.88)' : 'rgba(235,115,105,0.85)';
+        ctx.setLineDash([6, 6]); ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(tip.x, tip.y); ctx.quadraticCurveTo((tip.x + bx) / 2, Math.min(tip.y, by) - 65, bx, by); ctx.stroke(); ctx.setLineDash([]);
+        ctx.strokeStyle = validSea ? '#f7dba0' : '#eb7369'; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.ellipse(bx, by, 14 + Math.sin(t * 12) * 3, 7, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = 'rgba(44,42,38,0.88)'; ctx.fillRect(player.x + 26, player.y - 62, 12, 54);
+        ctx.fillStyle = !validSea ? '#d96b62' : (castCharge > 0.78 ? '#8fbf88' : '#f2c97d');
+        ctx.fillRect(player.x + 28, player.y - 10 - 50 * castCharge, 8, 50 * castCharge);
+      }
+      if (fs.mode !== 'idle') {
+        const tip = getRodTipWorld();
+        const fx = fs.mode === 'reeling' ? fs.bx + fs.ox : fs.bx, fy = fs.by;
+        const bob = fs.mode === 'waiting' ? Math.sin(t * 4.5) * 2.5 : (fs.mode === 'bite' ? Math.sin(t * 22) * 5.5 : 0);
+        const jump = fs.mode === 'bite' ? Math.abs(Math.sin(t * 9.5)) * 18 : 0;
+        // Attach fishing line EXACTLY from rod tip -> bobber OR fish mouth!
+        const endX = fs.mode === 'reeling' ? (fx + fs.dir.vx * 16) : (fs.mode === 'bite' ? fx + 12 : fx);
+        const endY = fs.mode === 'reeling' ? fy : (fs.mode === 'bite' ? fy - jump : fy + bob);
+        ctx.strokeStyle = 'rgba(252, 248, 236, 0.92)'; ctx.lineWidth = 1.65;
+        ctx.beginPath();
+        ctx.moveTo(tip.x, tip.y);
+        const sag = fs.mode === 'reeling' ? Math.sin(t * 24) * 4 : 16;
+        ctx.quadraticCurveTo((tip.x + endX) / 2, (tip.y + endY) / 2 + sag, endX, endY);
+        ctx.stroke();
+
+        if (fs.mode === 'waiting') {
+          ctx.strokeStyle = 'rgba(240,252,255,0.42)'; ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.ellipse(fx, fy, 10 + (t * 14) % 16, 4.5 + (t * 6) % 7, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = '#d96b62'; ctx.beginPath(); ctx.arc(fx, fy + bob, 6, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#fbf6eb'; ctx.beginPath(); ctx.arc(fx, fy + bob - 2, 3.2, 0, Math.PI * 2); ctx.fill();
+        } else if (fs.mode === 'bite') {
+          // Dramatic bite splash + leaping fish animation!
+          for (let r = 0; r < 2; r++) {
+            const rp = (t * 2.8 + r * 0.5) % 1;
+            ctx.strokeStyle = `rgba(255, 253, 244, ${(1 - rp).toFixed(2)})`; ctx.lineWidth = 2.6;
+            ctx.beginPath(); ctx.ellipse(fx, fy, 12 + rp * 34, 5 + rp * 15, 0, 0, Math.PI * 2); ctx.stroke();
+          }
+          ctx.save(); ctx.translate(fx, fy - jump); ctx.rotate(Math.sin(t * 9.5) * 0.45);
+          ctx.fillStyle = fs.target?.color || '#8ec5d6'; ctx.strokeStyle = '#33281e'; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.ellipse(0, 0, 14, 6.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(-12, 0); ctx.lineTo(-21, -7); ctx.lineTo(-21, 7); ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.restore();
+          ctx.fillStyle = '#f7dba0'; ctx.font = 'bold 30px Georgia'; ctx.textAlign = 'center';
+          ctx.fillText('!', fx, fy - 34 - Math.sin(t * 14) * 5); ctx.textAlign = 'left';
+        } else {
+          // Lively thrashing fish during reeling + water spray droplets
+          for (let r = 0; r < 2; r++) {
+            const rp = (t * 2.4 + r * 0.5) % 1;
+            ctx.strokeStyle = `rgba(255, 253, 244, ${((1 - rp) * 0.85).toFixed(2)})`; ctx.lineWidth = 2.2;
+            ctx.beginPath(); ctx.ellipse(fx, fy, 12 + rp * 26, 6 + rp * 12, 0, 0, Math.PI * 2); ctx.stroke();
+          }
+          for (let s = 0; s < 5; s++) {
+            const ang = -Math.PI * (0.2 + (s / 4) * 0.6) + Math.sin(t * 18 + s) * 0.3;
+            const d = 10 + ((t * 48 + s * 7) % 18);
+            ctx.fillStyle = 'rgba(240,252,255,0.78)';
+            ctx.beginPath(); ctx.arc(fx + Math.cos(ang) * d, fy + Math.sin(ang) * d, 2.2, 0, Math.PI * 2); ctx.fill();
+          }
+          const wag = Math.sin(t * 26) * 0.25;
+          ctx.save(); ctx.translate(fx, fy); ctx.scale(fs.dir.vx, 1); ctx.rotate(wag);
+          ctx.fillStyle = fs.target?.color || '#8ec5d6'; ctx.strokeStyle = '#2b201b'; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.ellipse(0, 0, 17, 8.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(-25, -9); ctx.lineTo(-25, 9); ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#1b1714'; ctx.beginPath(); ctx.arc(9, -2, 1.8, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+      }
+      // Celebratory fish catch arc flying from water right to player!
+      if (catchAnim) {
+        const p = catchAnim.p;
+        const ease = 1 - Math.pow(1 - p, 2);
+        const ax = catchAnim.sx + (catchAnim.ex - catchAnim.sx) * ease;
+        const ay = catchAnim.sy + (catchAnim.ey - catchAnim.sy) * ease - Math.sin(p * Math.PI) * 115;
+        ctx.save(); ctx.globalAlpha = p > 0.78 ? (1 - p) / 0.22 : 1;
+        ctx.translate(ax, ay);
+        // Sparkling aura ring
+        ctx.fillStyle = 'rgba(247, 219, 160, 0.32)';
+        ctx.beginPath(); ctx.arc(0, 0, 22 + Math.sin(p * 18) * 3, 0, Math.PI * 2); ctx.fill();
+        ctx.save(); ctx.rotate(p * Math.PI * 2);
+        ctx.fillStyle = catchAnim.fish.color || '#8ec5d6'; ctx.strokeStyle = '#2b201b'; ctx.lineWidth = 1.3;
+        ctx.beginPath(); ctx.ellipse(0, 0, 18, 9, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-15, 0); ctx.lineTo(-26, -9); ctx.lineTo(-26, 9); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.restore();
+        ctx.font = 'bold 12px Georgia'; ctx.textAlign = 'center';
+        ctx.fillStyle = '#fbf6eb'; ctx.strokeStyle = 'rgba(34,26,18,0.85)'; ctx.lineWidth = 3;
+        const lbl = `${catchAnim.fish.name} (${catchAnim.kg.toFixed(1)} kg)`;
+        ctx.strokeText(lbl, 0, -24); ctx.fillText(lbl, 0, -24);
+        ctx.textAlign = 'left'; ctx.restore();
+      }
+    }
+
+    function drawFarm() {
+      if (BG_FARM.complete && BG_FARM.naturalWidth > 0) {
+        ctx.drawImage(BG_FARM, 0, 0, FARM_W, FARM_H);
+        drawAnimatedFarmPond(BG_FARM, FARM_W, FARM_H);
+        drawChimneySmoke(998, 72, 4);
+      } else {
+        ctx.fillStyle = TEX_GRASS; ctx.fillRect(0, 0, FARM_W, FARM_H);
+      }
+      const now = Date.now();
+      FARM_PLOTS.forEach((fp) => {
+        const p = state.plots[fp.idx];
+        // Tiny neat tilled soil plots (160 plots grounded in farm_bg.jpg grass!)
+        ctx.fillStyle = 'rgba(42, 30, 18, 0.2)';
+        ctx.beginPath(); ctx.ellipse(fp.x + fp.w / 2, fp.y + fp.h - 1, fp.w * 0.45, 5, 0, 0, Math.PI * 2); ctx.fill();
+        const sg = ctx.createLinearGradient(fp.x, fp.y, fp.x, fp.y + fp.h);
+        if (p && p.watered) { sg.addColorStop(0, '#573c26'); sg.addColorStop(1, '#3e2918'); }
+        else { sg.addColorStop(0, '#856142'); sg.addColorStop(1, '#664930'); }
+        ctx.fillStyle = sg;
+        ctx.beginPath(); ctx.roundRect(fp.x, fp.y, fp.w, fp.h, 7); ctx.fill();
+        ctx.strokeStyle = 'rgba(34, 22, 12, 0.25)'; ctx.lineWidth = 1.1;
+        for (let fy = 8; fy < fp.h - 5; fy += 7) {
+          ctx.beginPath(); ctx.moveTo(fp.x + 6, fp.y + fy); ctx.lineTo(fp.x + fp.w - 6, fp.y + fy); ctx.stroke();
+        }
+        if (p && now >= p.readyAt) {
+          ctx.strokeStyle = 'rgba(182, 232, 162, 0.9)'; ctx.lineWidth = 1.8;
+          ctx.beginPath(); ctx.roundRect(fp.x, fp.y, fp.w, fp.h, 7); ctx.stroke();
+        } else if (p && p.watered) {
+          ctx.strokeStyle = 'rgba(142, 197, 214, 0.55)'; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.roundRect(fp.x, fp.y, fp.w, fp.h, 7); ctx.stroke();
+        }
+        ctx.textAlign = 'center';
+        if (p) {
+          const c = CROP_MAP[p.cropId], left = (p.readyAt - now) / 1000;
+          if (left <= 0) {
+            ctx.font = '14px Segoe UI'; ctx.fillText(c.emoji, fp.x + fp.w / 2, fp.y + 18);
+            ctx.fillStyle = '#e0f5d8'; ctx.font = 'bold 6px Segoe UI'; ctx.fillText('HASAT', fp.x + fp.w / 2, fp.y + 26);
+          } else {
+            ctx.font = '12px Segoe UI'; ctx.fillText((1 - left / c.growSec) > 0.5 ? '🌿' : '🌱', fp.x + fp.w / 2, fp.y + 17);
+            ctx.fillStyle = '#f7dba0'; ctx.font = 'bold 6px Segoe UI'; ctx.fillText(fmtTime(left), fp.x + fp.w / 2, fp.y + 26);
+          }
+        }
+        ctx.textAlign = 'left';
+      });
+      drawChar(player.x, player.y, '#79a8b8', '#444f5c', 'Sen', player.moving ? Math.abs(Math.sin(t * 11)) * 3.5 : 0);
+    }
+
+    function drawMine() {
+      if (BG_MINE.complete && BG_MINE.naturalWidth > 0) {
+        ctx.drawImage(BG_MINE, 0, 0, MINE_W, MINE_H);
+      } else {
+        ctx.fillStyle = '#242320'; ctx.fillRect(0, 0, MINE_W, MINE_H);
+      }
+      ctx.fillStyle = 'rgba(42,38,32,0.84)'; ctx.beginPath(); ctx.roundRect(MINE_W / 2 - 48, 128, 96, 26, 13); ctx.fill();
+      ctx.fillStyle = '#f7dba0'; ctx.font = 'bold 12px Segoe UI'; ctx.textAlign = 'center'; ctx.fillText('ÇIKIŞ (Tıkla)', MINE_W / 2, 145); ctx.textAlign = 'left';
+      mine.nodes.forEach((n) => {
+        const sx = n.shake > 0 ? Math.sin(t * 70) * 4 : 0;
+        drawShadow(n.x + sx, n.y + 12, 26, 11, 0.35);
+        ctx.fillStyle = '#57534e'; ctx.beginPath(); ctx.ellipse(n.x + sx, n.y, 24, 18, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = n.ore.color; ctx.beginPath(); ctx.arc(n.x - 7 + sx, n.y - 5, 7, 0, Math.PI * 2); ctx.arc(n.x + 8 + sx, n.y - 2, 6, 0, Math.PI * 2); ctx.fill();
+      });
+      mine.particles.forEach((p) => { ctx.fillStyle = p.color; ctx.globalAlpha = Math.max(0, p.life * 2); ctx.beginPath(); ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2); ctx.fill(); }); ctx.globalAlpha = 1;
+      FRIENDS.filter((f) => state.crewIds.includes(f.id)).forEach((f, i) => drawChar(player.x - 58 + i * 48, player.y + 34, f.hat, f.shirt, f.name));
+      drawChar(player.x, player.y, '#79a8b8', '#444f5c', 'Sen', player.moving ? Math.abs(Math.sin(t * 11)) * 3.5 : 0);
+    }
+
+    function getClampedCam() {
+      const vw = window.innerWidth, vh = window.innerHeight;
+      const mapW = scene === 'farm' ? FARM_W : scene === 'mine' ? MINE_W : TOWN_W;
+      const mapH = scene === 'farm' ? FARM_H : scene === 'mine' ? MINE_H : TOWN_H;
+      const cx = vw >= mapW ? mapW / 2 : Math.max(vw / 2, Math.min(mapW - vw / 2, cam.x));
+      const cy = vh >= mapH ? mapH / 2 : Math.max(vh / 2, Math.min(mapH - vh / 2, cam.y));
+      return { cx, cy, vw, vh };
+    }
+
+    function draw() {
+      ctx.save(); ctx.scale(DPR, DPR);
+      const { cx, cy, vw, vh } = getClampedCam();
+      ctx.fillStyle = scene === 'mine' ? '#1c1a17' : '#2d4732'; ctx.fillRect(0, 0, vw, vh);
+      ctx.translate(vw / 2 - cx, vh / 2 - cy);
+      if (scene === 'farm') drawFarm(); else if (scene === 'mine') drawMine(); else drawTown();
+      ctx.restore();
+
+      ctx.save(); ctx.scale(DPR, DPR);
+      if (scene !== 'mine' && weather === 'rain') { ctx.strokeStyle = 'rgba(210,232,242,0.34)'; ctx.lineWidth = 1.2; for (const d of RAINDROPS) { const rx = (d.x - t * 60 + vw) % vw, ry = (d.y + t * d.sp) % vh; ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx - 4, ry + 14); ctx.stroke(); } }
+      const vig = ctx.createRadialGradient(vw / 2, vh / 2, Math.min(vw, vh) * 0.36, vw / 2, vh / 2, Math.max(vw, vh) * 0.74);
+      vig.addColorStop(0, 'rgba(255,244,214,0.04)'); vig.addColorStop(1, 'rgba(20,18,14,0.28)'); ctx.fillStyle = vig; ctx.fillRect(0, 0, vw, vh);
+      // Circular Brass-Rimmed Compass Minimap (Top-Left, STRICTLY CLAMPED — zero out-of-bounds!)
+      const mmx = 78, mmy = 78, mmr = 58;
+      const mapW = scene === 'farm' ? FARM_W : scene === 'mine' ? MINE_W : TOWN_W;
+      const mapH = scene === 'farm' ? FARM_H : scene === 'mine' ? MINE_H : TOWN_H;
+      const mmScale = Math.max(0.088, (mmr * 2) / mapW, (mmr * 2) / mapH);
+      const halfSpan = mmr / mmScale;
+      const mcx = Math.max(halfSpan, Math.min(mapW - halfSpan, player.x));
+      const mcy = Math.max(halfSpan, Math.min(mapH - halfSpan, player.y));
+      const mmToX = (wx) => mmx + (wx - mcx) * mmScale;
+      const mmToY = (wy) => mmy + (wy - mcy) * mmScale;
+      ctx.save();
+      // Drop shadow & outer walnut bezel
+      ctx.fillStyle = 'rgba(12, 10, 7, 0.48)';
+      ctx.beginPath(); ctx.arc(mmx, mmy + 3, mmr + 9, 0, Math.PI * 2); ctx.fill();
+      const bezel = ctx.createLinearGradient(mmx - mmr, mmy - mmr, mmx + mmr, mmy + mmr);
+      bezel.addColorStop(0, '#f2d38a'); bezel.addColorStop(0.5, '#8f6b36'); bezel.addColorStop(1, '#473620');
+      ctx.fillStyle = bezel;
+      ctx.beginPath(); ctx.arc(mmx, mmy, mmr + 6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#241e17';
+      ctx.beginPath(); ctx.arc(mmx, mmy, mmr + 2.5, 0, Math.PI * 2); ctx.fill();
+
+      // Clipped circular map view using ACTUAL painted backdrops!
+      ctx.save();
+      ctx.beginPath(); ctx.arc(mmx, mmy, mmr, 0, Math.PI * 2); ctx.clip();
+      ctx.fillStyle = scene === 'mine' ? '#1e1b18' : inExpedition ? currentBiome.seaBot : '#2a5d73';
+      ctx.fillRect(mmx - mmr, mmy - mmr, mmr * 2, mmr * 2);
+
+      const drawX = mmx - mcx * mmScale, drawY = mmy - mcy * mmScale;
+      const drawW = mapW * mmScale, drawH = mapH * mmScale;
+      if (scene === 'mine') {
+        if (BG_MINE.complete && BG_MINE.naturalWidth > 0) ctx.drawImage(BG_MINE, drawX, drawY, drawW, drawH);
+        mine.nodes.forEach((n) => {
+          ctx.fillStyle = n.ore.color;
+          ctx.beginPath(); ctx.arc(mmToX(n.x), mmToY(n.y), 2.2, 0, Math.PI * 2); ctx.fill();
+        });
+      } else if (scene === 'farm') {
+        if (BG_FARM.complete && BG_FARM.naturalWidth > 0) ctx.drawImage(BG_FARM, drawX, drawY, drawW, drawH);
+        FARM_PLOTS.forEach((fp) => {
+          const p = state.plots[fp.idx];
+          ctx.fillStyle = p ? (Date.now() >= p.readyAt ? '#9ee08c' : '#6fa868') : 'rgba(138, 92, 58, 0.85)';
+          ctx.fillRect(mmToX(fp.x), mmToY(fp.y), fp.w * mmScale, fp.h * mmScale);
+        });
+      } else if (inExpedition) {
+        ctx.fillStyle = currentBiome.grassA; ctx.fillRect(drawX, drawY, drawW, 900 * mmScale);
+        ctx.fillStyle = currentBiome.seaBot; ctx.fillRect(drawX, drawY + 900 * mmScale, drawW, (mapH - 900) * mmScale);
+        const ex = mmToX(expRegion.mine.doorX), ey = mmToY(expRegion.mine.y + 40);
+        ctx.fillStyle = '#e7e5e4'; ctx.strokeStyle = '#1c1917'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(ex, ey - 5); ctx.lineTo(ex + 5, ey); ctx.lineTo(ex, ey + 5); ctx.lineTo(ex - 5, ey); ctx.closePath(); ctx.fill(); ctx.stroke();
+        if (!expRegion.chest.opened) { ctx.fillStyle = '#f2c97d'; ctx.beginPath(); ctx.arc(mmToX(expRegion.chest.x), mmToY(expRegion.chest.y), 3, 0, Math.PI * 2); ctx.fill(); }
+        ctx.fillStyle = '#fbf6eb'; ctx.beginPath(); ctx.arc(mmToX(boat.x), mmToY(boat.y), 3.2, 0, Math.PI * 2); ctx.fill();
+      } else {
+        if (BG_TOWN.complete && BG_TOWN.naturalWidth > 0) ctx.drawImage(BG_TOWN, drawX, drawY, drawW, drawH);
+        BUILDINGS.forEach((b) => {
+          ctx.fillStyle = b.roof; ctx.strokeStyle = 'rgba(255,248,230,0.7)'; ctx.lineWidth = 0.8;
+          ctx.beginPath(); ctx.arc(mmToX(b.doorX), mmToY(b.y + b.h * 0.55), 3.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        });
+        ctx.fillStyle = '#fbf6eb'; ctx.strokeStyle = '#5c3c24'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(mmToX(boat.x), mmToY(boat.y), 3.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+
+      // Soft inner glass vignette
+      const mvig = ctx.createRadialGradient(mmx, mmy, mmr * 0.62, mmx, mmy, mmr);
+      mvig.addColorStop(0, 'rgba(0,0,0,0)'); mvig.addColorStop(1, 'rgba(18,14,10,0.52)');
+      ctx.fillStyle = mvig; ctx.fillRect(mmx - mmr, mmy - mmr, mmr * 2, mmr * 2);
+
+      // Subtle compass cross ticks inside edge
+      ctx.strokeStyle = 'rgba(247, 219, 160, 0.38)'; ctx.lineWidth = 1;
+      for (let i = 0; i < 12; i++) {
+        const ang = (i * Math.PI) / 6;
+        ctx.beginPath();
+        ctx.moveTo(mmx + Math.cos(ang) * (mmr - (i % 3 === 0 ? 7 : 4)), mmy + Math.sin(ang) * (mmr - (i % 3 === 0 ? 7 : 4)));
+        ctx.lineTo(mmx + Math.cos(ang) * (mmr - 1), mmy + Math.sin(ang) * (mmr - 1));
+        ctx.stroke();
+      }
+
+      // Pulsing golden player dot at exact clamped map coordinate
+      const pmx = mmToX(player.x), pmy = mmToY(player.y);
+      const pulse = 5 + Math.sin(t * 4.5) * 2.2;
+      ctx.strokeStyle = 'rgba(247, 219, 160, 0.48)'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(pmx, pmy, pulse, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#f7dba0'; ctx.strokeStyle = '#3b281c'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(pmx, pmy, 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.restore();
+
+      // Cardinal compass letters (K / D / G / B) around the brass bezel
+      ctx.font = 'bold 9px Georgia'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      [['K', 0, -mmr - 1], ['G', 0, mmr + 1], ['D', mmr + 1, 0], ['B', -mmr - 1, 0]].forEach(([ch, ox, oy]) => {
+        ctx.fillStyle = '#241e17'; ctx.beginPath(); ctx.arc(mmx + ox, mmy + oy, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = ch === 'K' ? '#e88b76' : '#f7dba0'; ctx.fillText(ch, mmx + ox, mmy + oy + 0.5);
+      });
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      ctx.restore();
+
+      ctx.restore();
+    }
+
+    let last = performance.now();
+    function loop(now) { const dt = Math.min(0.05, (now - last) / 1000); last = now; update(dt); draw(); requestAnimationFrame(loop); }
+    updateHud(); requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
