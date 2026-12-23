@@ -307,15 +307,15 @@
     </div>
   </div>
 
-  <!-- DISCORD ACCOUNT / WALLET SYNC MODAL -->
+  <!-- DISCORD AUTO-AUTH INFO MODAL (no manual ID picking for security) -->
   <div id="sync-modal" class="modal">
-    <div class="card" style="width:420px; max-width:94vw;">
-      <h2><span>🔗 Discord Hesap Eşle</span><button id="btn-close-sync">✕</button></h2>
-      <p style="font-size:12.5px; color:#cfc6b4; margin-bottom:10px;">Bakiye ve adını botla eşitlemek için hesabına tıkla:</p>
-      <div id="sync-list" style="display:flex; flex-direction:column; gap:6px; max-height:240px; overflow-y:auto; margin-bottom:10px;"></div>
-      <div style="display:flex; gap:6px;">
-        <input id="sync-id-input" placeholder="veya Discord ID yapıştır..." style="flex:1; background:rgba(20,17,13,0.75); border:1px solid rgba(242,201,125,0.35); color:#fbf6eb; border-radius:10px; padding:7px 10px; font-size:12px;" />
-        <button id="btn-sync-id" class="warm" style="padding:7px 12px; font-size:12px;">Bağla</button>
+    <div class="card" style="width:400px; max-width:94vw;">
+      <h2><span>🔒 Otomatik Discord Girişi</span><button id="btn-close-sync">✕</button></h2>
+      <p id="sync-status-text" style="font-size:13px; color:#cfc6b4; line-height:1.5; margin-bottom:12px;">
+        Güvenlik için hesaplar artık manuel seçilmiyor. Discord içinden girdiğinde hesabın otomatik ve güvenli şekilde bağlanır.
+      </p>
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button id="btn-retry-auth" class="warm" style="padding:7px 14px; font-size:12.5px;">Tekrar Dene</button>
       </div>
     </div>
   </div>
@@ -4139,13 +4139,110 @@
     }
 
     function getMpIdentity() {
-      const saved = JSON.parse(localStorage.getItem(MP_KEY_USER) || 'null') || {};
-      const userId = MP_PARAMS.get('userId') || window.SCI_DISCORD_USER?.id || saved.userId || '';
-      const username = MP_PARAMS.get('username') || window.SCI_DISCORD_USER?.username || saved.username || 'Sen';
-      const avatarUrl = MP_PARAMS.get('avatar') || window.SCI_DISCORD_USER?.avatarUrl || saved.avatarUrl || null;
       const guildId = MP_PARAMS.get('guild_id') || MP_PARAMS.get('guildId') || '1069194545847357530';
       const room = MP_PARAMS.get('channel_id') || MP_PARAMS.get('room') || guildId;
-      return { guildId, room, userId, username, avatarUrl };
+      return {
+        guildId,
+        room,
+        sessionToken: window.SCI_SESSION_TOKEN || sessionStorage.getItem('sci_session_token') || '',
+        username: window.SCI_DISCORD_USER?.username || 'Oyuncu',
+      };
+    }
+
+    const DISCORD_CLIENT_ID = '1584511897086988383';
+    const discordRpcPending = new Map();
+    let discordAuthBusy = false;
+    let discordAuthError = '';
+
+    window.addEventListener('message', (ev) => {
+      const payload = Array.isArray(ev.data) ? ev.data[1] : ev.data;
+      if (!payload || typeof payload !== 'object') return;
+      if (payload.nonce && discordRpcPending.has(payload.nonce)) {
+        const entry = discordRpcPending.get(payload.nonce);
+        discordRpcPending.delete(payload.nonce);
+        clearTimeout(entry.timer);
+        if (payload.evt === 'ERROR') entry.reject(new Error(payload.data?.message || 'discord_rpc_error'));
+        else entry.resolve(payload.data);
+      }
+    });
+
+    function discordRpc(cmd, args = {}) {
+      return new Promise((resolve, reject) => {
+        const nonce = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()));
+        const timer = setTimeout(() => {
+          discordRpcPending.delete(nonce);
+          reject(new Error('rpc_timeout'));
+        }, 15000);
+        discordRpcPending.set(nonce, { resolve, reject, timer });
+        try {
+          window.parent.postMessage([1, { cmd, args, nonce }], '*');
+        } catch (err) {
+          clearTimeout(timer);
+          discordRpcPending.delete(nonce);
+          reject(err);
+        }
+      });
+    }
+
+    function isInsideDiscordActivity() {
+      return location.hostname.endsWith('.discordsays.com') || MP_PARAMS.has('frame_id');
+    }
+
+    async function autoAuthDiscord(force = false) {
+      if (discordAuthBusy) return false;
+      if (!force && (window.SCI_SESSION_TOKEN || sessionStorage.getItem('sci_session_token'))) {
+        window.SCI_SESSION_TOKEN = window.SCI_SESSION_TOKEN || sessionStorage.getItem('sci_session_token');
+        return true;
+      }
+      if (!isInsideDiscordActivity()) {
+        discordAuthError = 'Otomatik giriş yalnızca Discord etkinliği içinde çalışır.';
+        return false;
+      }
+      discordAuthBusy = true;
+      discordAuthError = '';
+      try {
+        try {
+          window.parent.postMessage([0, { v: 1, client_id: DISCORD_CLIENT_ID }], '*');
+        } catch {}
+        const authRes = await discordRpc('AUTHORIZE', {
+          client_id: DISCORD_CLIENT_ID,
+          response_type: 'code',
+          state: '',
+          prompt: 'none',
+          scope: ['identify'],
+        });
+        const code = authRes?.code;
+        if (!code) throw new Error('missing_code');
+        const wsUrl = resolveServerWsUrl();
+        const httpBase = wsUrl.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:').replace(/\/$/, '');
+        const tokenResp = await fetch(`${httpBase}/api/discord/token`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code }),
+        });
+        const tokenData = await tokenResp.json().catch(() => ({}));
+        if (!tokenResp.ok || !tokenData.sessionToken || !tokenData.user) {
+          if (tokenData.error === 'client_secret_missing') {
+            discordAuthError = 'Sunucuda DISCORD_CLIENT_SECRET henüz tanımlı değil. Yönetici eklediğinde otomatik bağlanacak.';
+          } else {
+            discordAuthError = `Discord doğrulaması başarısız (${tokenData.error || tokenResp.status}).`;
+          }
+          return false;
+        }
+        try {
+          await discordRpc('AUTHENTICATE', { access_token: tokenData.access_token });
+        } catch {}
+        window.SCI_SESSION_TOKEN = tokenData.sessionToken;
+        window.SCI_DISCORD_USER = tokenData.user;
+        sessionStorage.setItem('sci_session_token', tokenData.sessionToken);
+        toast(`🔒 ${tokenData.user.username} otomatik doğrulandı!`, '#8fbf88');
+        return true;
+      } catch (err) {
+        discordAuthError = `Discord otomatik giriş tamamlanamadı (${err?.message || 'hata'}).`;
+        return false;
+      } finally {
+        discordAuthBusy = false;
+      }
     }
 
     function updateNetHud() {
@@ -4239,9 +4336,8 @@
           type: 'join',
           room: idn.room,
           guildId: idn.guildId,
-          userId: idn.userId,
+          sessionToken: idn.sessionToken,
           username: idn.username,
-          avatarUrl: idn.avatarUrl,
           x: player.x, y: player.y, scene, inExpedition,
           facing: player.facing, moving: player.moving, inBoat: player.inBoat,
           look: state.look, equipSlot: activeSlot,
@@ -4253,13 +4349,13 @@
           if (mpWs !== ws) return;
           mpSelfId = msg.id;
           mpSyncedWallet = !!msg.syncedWallet;
-          if (Array.isArray(msg.accounts) && msg.accounts.length) window.SCI_ACCOUNTS = msg.accounts;
-          if (msg.username && (!window.SCI_DISCORD_USER || mpSyncedWallet)) window.SCI_DISCORD_USER = { id: msg.userId, username: msg.username, avatarUrl: msg.avatarUrl };
+          if (msg.syncedWallet && msg.username) {
+            window.SCI_DISCORD_USER = { id: msg.userId, username: msg.username, avatarUrl: msg.avatarUrl };
+          }
           if (mpSyncedWallet && typeof msg.balance === 'number') {
             state.balance = msg.balance; save(); updateHud();
-          } else if (!mpSyncedWallet) {
+          } else {
             updateHud();
-            setTimeout(() => { if (!mpSyncedWallet && !anyModal()) openSyncModal(); }, 250);
           }
           remotePlayers.clear();
           (msg.players || []).forEach((p) => { if (p.id !== mpSelfId) remotePlayers.set(p.id, p); });
@@ -4290,54 +4386,27 @@
       ws.onerror = () => { if (mpWs === ws) { try { ws.close(); } catch {} } };
     }
 
-    function linkDiscordUser(userId, username, avatarUrl) {
-      const clean = String(userId || '').trim();
-      if (!/^\d{15,22}$/.test(clean)) return toast('⚠️ Geçerli bir Discord ID gir (15-22 haneli sayı).', '#eb7369');
-      localStorage.setItem(MP_KEY_USER, JSON.stringify({ userId: clean, username: username || 'Sen', avatarUrl: avatarUrl || null }));
-      window.SCI_DISCORD_USER = { id: clean, username: username || 'Sen', avatarUrl: avatarUrl || null };
-      if (syncModal) syncModal.classList.remove('open');
-      toast(`✅ ${username || clean} bağlandı! Bakiye eşitleniyor...`, '#8fbf88');
-      connectMultiplayer();
-    }
-    async function openSyncModal() {
+    function openSyncModal() {
       if (!syncModal) return;
       closeAll();
       syncModal.classList.add('open');
-      const list = document.getElementById('sync-list');
-      const renderRows = (rows) => {
-        if (!list) return;
-        list.innerHTML = '';
-        rows.forEach((r) => {
-          const btn = document.createElement('button');
-          btn.style.cssText = 'display:flex; align-items:center; justify-content:space-between; width:100%; padding:7px 10px; border-radius:10px; text-align:left;';
-          btn.innerHTML = `<span style="display:flex;align-items:center;gap:8px;">${r.avatarUrl ? `<img src="${r.avatarUrl}" style="width:24px;height:24px;border-radius:50%;">` : '👤'}<b>${r.username}</b></span><span style="color:#f7dba0;font-size:12px;">${fmt(r.balance)}</span>`;
-          btn.onclick = () => linkDiscordUser(r.userId, r.username, r.avatarUrl);
-          list.appendChild(btn);
-        });
-      };
-      if (Array.isArray(window.SCI_ACCOUNTS) && window.SCI_ACCOUNTS.length) {
-        renderRows(window.SCI_ACCOUNTS);
-        return;
-      }
-      if (list) list.innerHTML = '<div style="color:#cfc6b4;font-size:12px;">Hesaplar yükleniyor...</div>';
-      try {
-        const wsUrl = resolveServerWsUrl();
-        const httpBase = wsUrl.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:').replace(/\/$/, '');
-        const resp = await fetch(`${httpBase}/api/leaderboard`);
-        const data = await resp.json();
-        if (Array.isArray(data.rows)) renderRows(data.rows);
-      } catch {
-        if (list) list.innerHTML = '<div style="color:#eb7369;font-size:12px;">Sunucuya ulaşılamadı, aşağıya ID yapıştırabilirsin.</div>';
+      const txt = document.getElementById('sync-status-text');
+      if (txt) {
+        txt.textContent = discordAuthError || 'Güvenlik için hesaplar artık manuel seçilmiyor. Discord içinden girdiğinde hesabın otomatik ve güvenli şekilde doğrulanır.';
       }
     }
     document.getElementById('btn-close-sync')?.addEventListener('click', () => syncModal.classList.remove('open'));
-    document.getElementById('btn-sync-id')?.addEventListener('click', () => {
-      linkDiscordUser(document.getElementById('sync-id-input')?.value || '', null, null);
+    document.getElementById('btn-retry-auth')?.addEventListener('click', async () => {
+      syncModal.classList.remove('open');
+      const ok = await autoAuthDiscord(true);
+      if (ok) connectMultiplayer();
+      else openSyncModal();
     });
-    function syncBalanceFromBot(forcePrompt = false) {
-      const idn = getMpIdentity();
-      if (forcePrompt || !/^\d{15,22}$/.test(idn.userId)) {
-        openSyncModal();
+    async function syncBalanceFromBot(forcePrompt = false) {
+      if (!mpSyncedWallet) {
+        const ok = await autoAuthDiscord(forcePrompt);
+        if (ok) connectMultiplayer();
+        else openSyncModal();
         return;
       }
       if (mpWs && mpWs.readyState === 1) {
@@ -4367,7 +4436,13 @@
 
     let last = performance.now();
     function loop(now) { const dt = Math.min(0.05, (now - last) / 1000); last = now; update(dt); sendMpMove(false); draw(); requestAnimationFrame(loop); }
-    updateHud(); connectMultiplayer(); requestAnimationFrame(loop);
+    updateHud();
+    if (isInsideDiscordActivity()) {
+      autoAuthDiscord(false).finally(() => connectMultiplayer());
+    } else {
+      connectMultiplayer();
+    }
+    requestAnimationFrame(loop);
   </script>
 </body>
 </html>
