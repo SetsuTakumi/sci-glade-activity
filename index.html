@@ -877,7 +877,7 @@
       const shieldActive = state.shieldUntil > Date.now();
       const mapTag = state.treasureMaps > 0 ? ` · 🗺️${state.treasureMaps}` : '';
       const shieldTag = shieldActive ? ' · 🛡️' : '';
-      document.getElementById('hud-bal').textContent = `💰 ${fmt(state.balance)}`;
+      document.getElementById('hud-bal').textContent = `💰 ${fmt(state.balance)}${mpSyncedWallet ? '' : ' ⚠️'}`;
       const curSeason = SEASONS[(state.seasonIdx || 0) % SEASONS.length];
       document.getElementById('hud-weather').textContent = `${curSeason.ico} ${curSeason.name} · ${weather === 'rain' ? '🌧️' : (timeOfDay > 0.78 || timeOfDay < 0.22 ? '🌙' : '☀️')} ${formatClock()}${shieldTag}${mapTag}`;
       document.getElementById('btn-scene-back').style.display = scene !== 'town' ? 'inline-block' : 'none';
@@ -1270,7 +1270,7 @@
         const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
         const el = document.createElement('div'); el.className = 'row';
         if (r.me) el.style.borderColor = 'rgba(247,219,160,0.65)';
-        el.innerHTML = `<div class="row-main"><div class="item-ico" style="font-weight:800;font-size:14px;">${r.avatarUrl ? `<img src="${r.avatarUrl}" style="width:100%;height:100%;border-radius:9px;object-fit:cover;">` : medal}</div><div><b>${medal} ${r.username}${r.me ? ' (Sen)' : ''}</b><small>SCI Kasabası Ekonomi</small></div></div><span class="qty-pill" style="color:#f7dba0;font-weight:700;">${fmt(r.balance)}</span>`;
+        el.innerHTML = `<div class="row-main"><div class="item-ico" style="font-weight:800;font-size:14px;">${r.avatarUrl ? `<img src="${r.avatarUrl}" style="width:100%;height:100%;border-radius:9px;object-fit:cover;">` : medal}</div><div><b>${medal} ${r.username}${r.me ? ' (Sen)' : ''}</b></div></div><span class="qty-pill" style="color:#f7dba0;font-weight:700;">${fmt(r.balance)}</span>`;
         list.appendChild(el);
       });
     }
@@ -4246,7 +4246,7 @@
           mpSyncedWallet = !!msg.syncedWallet;
           if (msg.username && !window.SCI_DISCORD_USER) window.SCI_DISCORD_USER = { id: msg.userId, username: msg.username, avatarUrl: msg.avatarUrl };
           if (mpSyncedWallet && typeof msg.balance === 'number') { state.balance = msg.balance; save(); updateHud(); }
-          else if (!mpSyncedWallet && !localStorage.getItem(MP_KEY_USER)) { setTimeout(() => { if (!mpSyncedWallet && !anyModal()) openSyncModal(); }, 600); }
+          else if (!mpSyncedWallet) { setTimeout(() => { if (!mpSyncedWallet && !anyModal()) openSyncModal(); }, 450); }
           remotePlayers.clear();
           (msg.players || []).forEach((p) => { if (p.id !== mpSelfId) remotePlayers.set(p.id, p); });
           updateNetHud();
