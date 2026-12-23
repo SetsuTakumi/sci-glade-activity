@@ -354,6 +354,15 @@
     </div>
   </div>
 
+  <!-- LEADERBOARD (Belediye Binası — Para Sıralaması) -->
+  <div id="leaderboard-modal" class="modal">
+    <div class="card" style="width:520px; max-width:94vw;">
+      <h2><span>🏛️ Belediye — Para Sıralaması</span><div style="display:flex;gap:8px;"><button id="btn-lb-discord" class="sky">💬 Discord</button><button id="btn-close-lb">✕</button></div></h2>
+      <div id="lb-summary" class="inv-stats"></div>
+      <div id="lb-list" class="box" style="max-height:360px; overflow:auto;"></div>
+    </div>
+  </div>
+
   <!-- CREW -->
   <div id="invite-modal" class="modal">
     <div class="card" style="width:460px;">
@@ -460,7 +469,7 @@
     const TOWN_W = 2400, TOWN_H = 1480;
     const FARM_W = 1760, FARM_H = 1220;
     const MINE_W = 1400, MINE_H = 980;
-    let scene = 'town', inExpedition = false, selectedSeed = 'havuc', activeSlot = 1;
+    let scene = 'town', inExpedition = false, selectedSeed = 'havuc', activeSlot = 0;
     let currentBiome = BIOMES[0];
 
     const player = { x: 1200, y: 865, speed: 235, inBoat: false, facing: 1, moving: false };
@@ -473,7 +482,7 @@
     // Exact pixel-mapped Home Town buildings in town_bg.jpg (2400x1480 — matches activity_cover.png!)
     const BUILDINGS = [
       { id: 'farmhouse',  x: 295,  y: 190, w: 380, h: 335, roof: '#b56357', wall: '#f2e9d8', sign: '🌾 Çiftliğim',    signX: 485,  signY: 185, doorX: 525,  doorY: 530, prompt: 'Tıkla: Kendi Tarlana Gir', draw: false },
-      { id: 'townhall',   x: 1015, y: 80,  w: 370, h: 420, roof: '#7c5c8a', wall: '#f5efe2', sign: '🏛️ Belediye',     signX: 1200, signY: 92,  doorX: 1200, doorY: 500, prompt: 'Tıkla: Discord Sunucusuna Katıl', draw: false },
+      { id: 'townhall',   x: 1015, y: 80,  w: 370, h: 420, roof: '#7c5c8a', wall: '#f5efe2', sign: '🏛️ Belediye',     signX: 1200, signY: 92,  doorX: 1200, doorY: 500, prompt: 'Tıkla: Sıralama Tablosu', draw: false },
       { id: 'market',     x: 1620, y: 225, w: 470, h: 350, roof: '#5b7d94', wall: '#f2ede2', sign: '🛒 Pazar',        signX: 1855, signY: 220, doorX: 1805, doorY: 575, prompt: 'Tıkla: Pazarı Aç', draw: false },
       { id: 'blacksmith', x: 345,  y: 720, w: 400, h: 355, roof: '#6b645c', wall: '#e6dfd2', sign: '🔨 Demircilik',   signX: 545,  signY: 715, doorX: 635,  doorY: 1075, prompt: 'Tıkla: Demircilik Atölyesi', draw: false },
       { id: 'cafe',       x: 1555, y: 630, w: 555, h: 455, roof: '#b8845a', wall: '#f5ecd9', sign: '☕ Sahil Kafesi', signX: 1835, signY: 625, doorX: 1805, doorY: 1085, prompt: 'Tıkla: Sahil Kafesi (Yakında)', draw: false },
@@ -775,7 +784,7 @@
       fs.mode = 'idle'; isCharging = false; castCharge = 0; player.inBoat = false; seedMenuOpen = false; scene = next;
       if (next === 'farm') { activeSlot = 2; player.x = FARM_W / 2; player.y = FARM_H - 130; toast('🌾 Kişisel tarlana geldin. (Göletten kova doldurabilirsin)'); }
       else if (next === 'mine') { activeSlot = 5; generateFreshMine(); player.x = MINE_W / 2; player.y = 180; toast(`⛏️ Gizli Maden Kat ${mine.depth} sıfırdan oluştu!`); }
-      else { activeSlot = 1; player.x = inExpedition ? expRegion.mine.doorX : 1200; player.y = inExpedition ? expRegion.mine.doorY + 60 : 865; }
+      else { activeSlot = 0; player.x = inExpedition ? expRegion.mine.doorX : 1200; player.y = inExpedition ? expRegion.mine.doorY + 60 : 865; }
       cam.x = player.x; cam.y = player.y; updateHud();
     }
 
@@ -791,7 +800,7 @@
       if (b.id === 'market') openMarket();
       else if (b.id === 'blacksmith') openSmith();
       else if (b.id === 'farmhouse') enterScene('farm');
-      else if (b.id === 'townhall') { window.open('https://discord.gg/82MGufYdnq', '_blank'); toast('🏛️ Scife Discord daveti açılıyor!'); }
+      else if (b.id === 'townhall') openLeaderboard();
       else toast(`✨ ${b.sign} yakında açılacak!`);
     }
 
@@ -900,14 +909,61 @@
     }
 
     // Modals
-    const marketModal = document.getElementById('market-modal'), smithModal = document.getElementById('smith-modal'), mapModal = document.getElementById('map-modal'), inviteModal = document.getElementById('invite-modal'), invModal = document.getElementById('inv-modal'), bookModal = document.getElementById('book-modal'), charModal = document.getElementById('char-modal'), playersModal = document.getElementById('players-modal'), settingsModal = document.getElementById('settings-modal'), farmModal = document.getElementById('farm-modal');
-    const ALL_MODALS = [marketModal, smithModal, mapModal, inviteModal, invModal, bookModal, charModal, playersModal, settingsModal, farmModal];
+    const marketModal = document.getElementById('market-modal'), smithModal = document.getElementById('smith-modal'), mapModal = document.getElementById('map-modal'), inviteModal = document.getElementById('invite-modal'), invModal = document.getElementById('inv-modal'), bookModal = document.getElementById('book-modal'), charModal = document.getElementById('char-modal'), playersModal = document.getElementById('players-modal'), settingsModal = document.getElementById('settings-modal'), farmModal = document.getElementById('farm-modal'), lbModal = document.getElementById('leaderboard-modal');
+    const ALL_MODALS = [marketModal, smithModal, mapModal, inviteModal, invModal, bookModal, charModal, playersModal, settingsModal, farmModal, lbModal];
     const anyModal = () => ALL_MODALS.some((m) => m && m.classList.contains('open'));
     const closeAll = () => { ALL_MODALS.forEach((m) => m && m.classList.remove('open')); renderHotbar(); renderSeedHud(); };
     const openMarket = () => { closeAll(); renderMarket(); marketModal.classList.add('open'); renderHotbar(); renderSeedHud(); };
     const openSmith = () => { closeAll(); renderSmith(); smithModal.classList.add('open'); renderHotbar(); renderSeedHud(); };
     const openMap = () => { closeAll(); renderFullMap(); mapModal.classList.add('open'); renderHotbar(); renderSeedHud(); };
     const openPlayers = () => { closeAll(); renderPlayers(); playersModal.classList.add('open'); renderHotbar(); renderSeedHud(); };
+    const openLeaderboard = () => { closeAll(); if (lbModal) lbModal.classList.add('open'); renderLeaderboard(); renderHotbar(); renderSeedHud(); };
+    const lbCloseBtn = document.getElementById('btn-close-lb');
+    if (lbCloseBtn) lbCloseBtn.onclick = closeAll;
+    const lbDiscordBtn = document.getElementById('btn-lb-discord');
+    if (lbDiscordBtn) lbDiscordBtn.onclick = () => { window.open('https://discord.gg/82MGufYdnq', '_blank'); toast('💬 Scife Discord daveti açılıyor!'); };
+    async function renderLeaderboard() {
+      const sum = document.getElementById('lb-summary');
+      const list = document.getElementById('lb-list');
+      if (!sum || !list) return;
+      const myName = window.SCI_DISCORD_USER?.username || 'Sen';
+      const myAvatar = window.SCI_DISCORD_USER?.avatarUrl || null;
+      const myId = window.SCI_DISCORD_USER?.id || 'local';
+      let rows = [{ userId: myId, username: myName, avatarUrl: myAvatar, balance: Math.round(state.balance || 0), me: true }];
+      remotePlayers.forEach((rp) => {
+        if (rp.userId === myId) return;
+        if (typeof rp.balance === 'number') rows.push({ userId: rp.userId || rp.id, username: rp.username || 'Oyuncu', avatarUrl: rp.avatarUrl || null, balance: Math.round(rp.balance) });
+      });
+      // Try fetching full Discord server economy leaderboard if bot server is reachable
+      try {
+        const wsUrl = (typeof resolveServerWsUrl === 'function' ? resolveServerWsUrl() : '');
+        if (wsUrl) {
+          const httpBase = wsUrl.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:').replace(/\/ws.*$/, '').replace(/\/$/, '');
+          const gid = new URLSearchParams(location.search).get('guild_id') || '';
+          const resp = await fetch(`${httpBase}/api/leaderboard${gid ? `?guildId=${encodeURIComponent(gid)}` : ''}`);
+          if (resp.ok) {
+            const data = await resp.json();
+            if (Array.isArray(data.rows) && data.rows.length) {
+              rows = data.rows.map((r) => ({ ...r, me: r.userId === myId }));
+            }
+          }
+        }
+      } catch {}
+      rows.sort((a, b) => (b.balance || 0) - (a.balance || 0));
+      const myRank = rows.findIndex((r) => r.me) + 1;
+      sum.innerHTML =
+        `<span class="stat-pill">💰 Senin Paran: <b>${fmt(state.balance)}</b></span>` +
+        `<span class="stat-pill">🏆 Sıralaman: <b>${myRank > 0 ? `#${myRank}` : '—'}</b></span>` +
+        `<span class="stat-pill">👥 Toplam: <b>${rows.length}</b></span>`;
+      list.innerHTML = '';
+      rows.slice(0, 15).forEach((r, idx) => {
+        const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
+        const el = document.createElement('div'); el.className = 'row';
+        if (r.me) el.style.borderColor = 'rgba(247,219,160,0.65)';
+        el.innerHTML = `<div class="row-main"><div class="item-ico" style="font-weight:800;font-size:14px;">${r.avatarUrl ? `<img src="${r.avatarUrl}" style="width:100%;height:100%;border-radius:9px;object-fit:cover;">` : medal}</div><div><b>${medal} ${r.username}${r.me ? ' (Sen)' : ''}</b><small>SCI Kasabası Ekonomi</small></div></div><span class="qty-pill" style="color:#f7dba0;font-weight:700;">${fmt(r.balance)}</span>`;
+        list.appendChild(el);
+      });
+    }
     const openFarmModal = () => { closeAll(); renderFarmModal(); if (farmModal) farmModal.classList.add('open'); renderHotbar(); renderSeedHud(); };
     const fdBtnEl = document.getElementById('btn-farm-defense');
     if (fdBtnEl) fdBtnEl.onclick = openFarmModal;
