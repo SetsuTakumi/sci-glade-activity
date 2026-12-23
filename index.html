@@ -1841,67 +1841,101 @@
     }
 
     function renderSmith() {
-      const rod = RODS[Math.max(0, (state.rodLevel || 1) - 1)] || RODS[0];
-      const pick = PICKAXES[(state.pickaxeLevel || 1) - 1];
-      const sword = SWORDS[(state.swordLevel || 1) - 1] || SWORDS[0];
-      const gun = GUNS[state.gunLevel || 0] || GUNS[0];
+      const rodLv = state.rodLevel || 0;
+      const pickLv = state.pickaxeLevel || 0;
+      const swordLv = state.swordLevel || 0;
+      const gunLv = state.gunLevel || 0;
+      const lureIdx = Math.max(0, LURES.findIndex((l) => l.id === state.lureId));
+      const rod = RODS[Math.max(0, rodLv - 1)] || { name: 'Yok' };
+      const pick = PICKAXES[Math.max(0, pickLv - 1)] || { name: 'Yok' };
+      const sword = SWORDS[Math.max(0, swordLv - 1)] || { name: 'Yok' };
+      const gun = GUNS[gunLv] || GUNS[0];
       document.getElementById('smith-summary').innerHTML =
         `<span class="stat-pill">💰 Bakiye: <b>${fmt(state.balance)}</b></span>` +
-        `<span class="stat-pill">🎣 <b>${rod.name}</b></span>` +
-        `<span class="stat-pill">⛏️ <b>${pick.name}</b></span>` +
-        `<span class="stat-pill">⚔️ <b>${sword.name}</b></span>` +
+        `<span class="stat-pill">🎣 <b>${rodLv > 0 ? rod.name : 'Yok'}</b></span>` +
+        `<span class="stat-pill">⛏️ <b>${pickLv > 0 ? pick.name : 'Yok'}</b></span>` +
+        `<span class="stat-pill">⚔️ <b>${swordLv > 0 ? sword.name : 'Yok'}</b></span>` +
         `<span class="stat-pill">🔫 <b>${gun.name}</b></span>`;
 
       const tools = document.getElementById('smith-tools'); tools.innerHTML = '';
-      RODS.filter((r) => r.level > 1).forEach((r) => {
-        const own = state.rodLevel >= r.level;
+      const addUpgradeRow = (ico, title, curLabel, nextObj, nextDesc, accentColor, onBuy, btnClass = 'warm') => {
         const row = document.createElement('div'); row.className = 'row';
-        row.innerHTML = `<div class="row-main"><div class="item-ico">🎣</div><div><b>${r.name}</b><small>Mesafe: ${r.maxDist}m · +%${Math.round(r.luck*100)} şans</small></div></div>`;
-        const b = document.createElement('button'); b.textContent = own ? '✓ Geliştirildi' : fmt(r.price); b.disabled = own || state.balance < r.price; if (!own) b.className = 'warm';
-        b.onclick = () => { applyBalanceDelta(-r.price); state.rodLevel = r.level; playSfx('upgrade'); save(); updateHud(); renderSmith(); toast(`🔨 ${r.name} geliştirildi!`); };
-        row.appendChild(b); tools.appendChild(row);
-      });
-      PICKAXES.filter((p) => p.level > 1).forEach((p) => {
-        const own = (state.pickaxeLevel || 1) >= p.level;
-        const row = document.createElement('div'); row.className = 'row';
-        row.innerHTML = `<div class="row-main"><div class="item-ico">⛏️</div><div><b>${p.name}</b><small>Kırma Gücü: ${p.power}x</small></div></div>`;
-        const b = document.createElement('button'); b.textContent = own ? '✓ Geliştirildi' : fmt(p.price); b.disabled = own || state.balance < p.price; if (!own) b.className = 'warm';
-        b.onclick = () => { applyBalanceDelta(-p.price); state.pickaxeLevel = p.level; playSfx('upgrade'); save(); updateHud(); renderSmith(); toast(`⛏️ ${p.name} geliştirildi!`); };
-        row.appendChild(b); tools.appendChild(row);
-      });
-      LURES.filter((l) => l.id !== 'none').forEach((l) => {
-        const own = (state.ownedLures || []).includes(l.id);
-        const eq = state.lureId === l.id;
-        const row = document.createElement('div'); row.className = 'row';
-        row.innerHTML = `<div class="row-main"><div class="item-ico">${l.ico}</div><div><b>${l.name}</b><small>${l.desc}</small></div></div>`;
+        const icoStyle = accentColor ? ` style="border-color:${accentColor};color:${accentColor}"` : '';
+        const sub = nextObj
+          ? `${curLabel} ➜ <b>${nextObj.name}</b> · ${nextDesc}`
+          : `${curLabel} · Tüm seviyeler tamamlandı`;
+        row.innerHTML = `<div class="row-main"><div class="item-ico"${icoStyle}>${ico}</div><div><b>${title}</b><small>${sub}</small></div></div>`;
         const b = document.createElement('button');
-        b.textContent = eq ? '✓ Takılı' : (own ? 'Tak' : fmt(l.price));
-        b.disabled = eq || (!own && state.balance < l.price);
-        if (!own) b.className = 'warm'; else if (!eq) b.className = 'sky';
-        b.onclick = () => {
-          if (!own) { applyBalanceDelta(-l.price); state.ownedLures = [...(state.ownedLures || ['none']), l.id]; playSfx('upgrade'); }
-          state.lureId = l.id; save(); updateHud(); renderSmith();
-          toast(`${l.ico} ${l.name} oltaya takıldı!`);
-        };
+        if (!nextObj) {
+          b.textContent = '✓ Maks';
+          b.disabled = true;
+        } else {
+          b.textContent = `Geliştir · ${fmt(nextObj.price)}`;
+          b.disabled = state.balance < nextObj.price;
+          b.className = btnClass;
+          b.onclick = () => {
+            applyBalanceDelta(-nextObj.price);
+            onBuy(nextObj);
+            playSfx('upgrade'); save(); updateHud(); renderSmith();
+          };
+        }
         row.appendChild(b); tools.appendChild(row);
-      });
-      SWORDS.filter((s) => s.level > 1).forEach((s) => {
-        const own = (state.swordLevel || 1) >= s.level;
-        const row = document.createElement('div'); row.className = 'row';
-        row.innerHTML = `<div class="row-main"><div class="item-ico" style="border-color:${s.blade};color:${s.blade}">⚔️</div><div><b>${s.name}</b><small>Hasar: ${s.dmg} · Menzil: ${s.range}px</small></div></div>`;
-        const b = document.createElement('button'); b.textContent = own ? '✓ Geliştirildi' : fmt(s.price); b.disabled = own || state.balance < s.price; if (!own) b.className = 'warm';
-        b.onclick = () => { applyBalanceDelta(-s.price); state.swordLevel = s.level; playSfx('upgrade'); save(); updateHud(); renderSmith(); toast(`⚔️ ${s.name} dövüldü!`); };
-        row.appendChild(b); tools.appendChild(row);
-      });
-      GUNS.filter((g) => g.level > 0).forEach((g) => {
-        const own = (state.gunLevel || 0) >= g.level;
-        const row = document.createElement('div'); row.className = 'row';
-        const info = g.pellets > 1 ? `Hasar: ${g.dmg}×${g.pellets} · Saçmalı` : `Hasar: ${g.dmg} · Hız: ${Math.round(1 / g.rate)}/sn`;
-        row.innerHTML = `<div class="row-main"><div class="item-ico" style="border-color:${g.color};color:${g.color}">${g.plasma ? '🟣' : '🔫'}</div><div><b>${g.name}</b><small>${info}</small></div></div>`;
-        const b = document.createElement('button'); b.textContent = own ? '✓ Geliştirildi' : fmt(g.price); b.disabled = own || state.balance < g.price; if (!own) b.className = 'sky';
-        b.onclick = () => { applyBalanceDelta(-g.price); state.gunLevel = g.level; playSfx('upgrade'); save(); updateHud(); renderSmith(); toast(`🔫 ${g.name} satın alındı!`); };
-        row.appendChild(b); tools.appendChild(row);
-      });
+      };
+
+      const nextRod = RODS.find((r) => r.level === rodLv + 1);
+      addUpgradeRow(
+        '🎣', 'Olta',
+        rodLv > 0 ? `Lv.${rodLv} (${rod.name})` : 'Alınmadı',
+        nextRod ? { ...nextRod, price: rodLv === 0 ? 1200 : nextRod.price } : null,
+        nextRod ? `Mesafe: ${nextRod.maxDist}m · +%${Math.round(nextRod.luck * 100)} şans` : '',
+        null,
+        (n) => { state.rodLevel = n.level; toast(`🎣 ${n.name} seviyesine yükseltildi!`); }
+      );
+
+      const nextPick = PICKAXES.find((p) => p.level === pickLv + 1);
+      addUpgradeRow(
+        '⛏️', 'Kazma',
+        pickLv > 0 ? `Lv.${pickLv} (${pick.name})` : 'Alınmadı',
+        nextPick ? { ...nextPick, price: pickLv === 0 ? 1500 : nextPick.price } : null,
+        nextPick ? `Kırma Gücü: ${nextPick.power}x` : '',
+        null,
+        (n) => { state.pickaxeLevel = n.level; toast(`⛏️ ${n.name} seviyesine yükseltildi!`); }
+      );
+
+      const nextSword = SWORDS.find((s) => s.level === swordLv + 1);
+      addUpgradeRow(
+        '⚔️', 'Kılıç',
+        swordLv > 0 ? `Lv.${swordLv} (${sword.name})` : 'Alınmadı',
+        nextSword ? { ...nextSword, price: swordLv === 0 ? 1800 : nextSword.price } : null,
+        nextSword ? `Hasar: ${nextSword.dmg} · Menzil: ${nextSword.range}px` : '',
+        nextSword?.blade || sword?.blade || null,
+        (n) => { state.swordLevel = n.level; toast(`⚔️ ${n.name} dövüldü!`); }
+      );
+
+      const nextGun = GUNS.find((g) => g.level === gunLv + 1);
+      addUpgradeRow(
+        nextGun?.plasma ? '🟣' : '🔫', 'Silah',
+        gunLv > 0 ? `Lv.${gunLv} (${gun.name})` : 'Alınmadı',
+        nextGun || null,
+        nextGun ? (nextGun.pellets > 1 ? `Hasar: ${nextGun.dmg}×${nextGun.pellets} · Saçmalı` : `Hasar: ${nextGun.dmg} · ${Math.round(1 / nextGun.rate)}/sn`) : '',
+        nextGun?.color || gun?.color || null,
+        (n) => { state.gunLevel = n.level; toast(`🔫 ${n.name} geliştirildi!`); },
+        'sky'
+      );
+
+      const nextLure = LURES[lureIdx + 1] || null;
+      addUpgradeRow(
+        nextLure?.ico || LURES[lureIdx].ico, 'Olta Ucu (Takım)',
+        LURES[lureIdx].name,
+        nextLure,
+        nextLure ? nextLure.desc : '',
+        null,
+        (n) => {
+          state.ownedLures = [...new Set([...(state.ownedLures || ['none']), n.id])];
+          state.lureId = n.id;
+          toast(`${n.ico} ${n.name} oltaya takıldı!`);
+        }
+      );
 
       const boatBox = document.getElementById('smith-boat'); boatBox.innerHTML = '';
       // Mystery Geode Cracker inside Demircilik!
