@@ -2397,13 +2397,23 @@
       }
 
       drawShadow(x, y + 6 * dScale, 15 * dScale, 6 * dScale, 0.25);
-      drawStylizedChar(ctx, x, y, look, isPlayer ? player.facing : 1, isPlayer ? player.moving : false, isPlayer ? activeSlot : 0, dScale, isPlayer);
+      const charMoving = isPlayer ? (player.moving && !player.inBoat) : false;
+      drawStylizedChar(ctx, x, y, look, isPlayer ? player.facing : 1, charMoving, isPlayer ? activeSlot : 0, dScale, isPlayer);
       ctx.restore();
 
       if (label) {
         const displayName = (isPlayer && window.SCI_DISCORD_USER?.username) ? window.SCI_DISCORD_USER.username : label;
         const img = getAvatarImg(isPlayer ? window.SCI_DISCORD_USER?.avatarUrl : null);
         ctx.save(); ctx.translate(x, y); ctx.scale(dScale, dScale);
+        // Always show player's own HP bar above name while on the right expedition island!
+        if (isPlayer && inExpedition && scene === 'town') {
+          const hpPct = Math.max(0, Math.min(1, playerHp / 100));
+          const hbw = 56, hbh = 7, hby = -94;
+          ctx.fillStyle = 'rgba(20, 16, 13, 0.82)'; ctx.strokeStyle = 'rgba(247, 232, 200, 0.45)'; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.roundRect(-hbw / 2, hby, hbw, hbh, 4); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = hpPct > 0.5 ? '#52c47c' : (hpPct > 0.25 ? '#f2c97d' : '#ef4444');
+          ctx.beginPath(); ctx.roundRect(-hbw / 2 + 1, hby + 1, Math.max(0, (hbw - 2) * hpPct), hbh - 2, 3); ctx.fill();
+        }
         ctx.font = 'bold 11px Segoe UI'; const tw = ctx.measureText(displayName).width, bw = tw + 30, bx = -bw / 2, by = -82;
         ctx.fillStyle = 'rgba(42,38,32,0.86)'; ctx.strokeStyle = 'rgba(247,232,200,0.4)'; ctx.lineWidth = 1.2;
         ctx.beginPath(); ctx.roundRect(bx, by, bw, 22, 11); ctx.fill(); ctx.stroke();
