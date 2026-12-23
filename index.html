@@ -350,11 +350,17 @@
 
   <!-- COLLECTION BOOK -->
   <div id="book-modal" class="modal">
-    <div class="card" style="width:680px;">
+    <div class="card" style="width:720px; max-width:95vw; background:linear-gradient(180deg, rgba(64,46,32,0.96), rgba(44,32,22,0.97)); border:2px solid #b58d58;">
       <h2><span>📖 Balık Koleksiyon Kitabı</span><button id="btn-close-book">✕</button></h2>
       <div id="book-progress" class="inv-stats"></div>
       <div class="book-bar"><div id="book-bar-fill" style="width:0%"></div></div>
-      <div id="book-list" class="cols"></div>
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin:10px 0 8px;">
+        <button id="btn-book-prev" type="button" style="padding:6px 12px; font-size:12px;">◀ Önceki</button>
+        <div id="book-page-title" style="font-weight:700; color:#f7dba0; font-size:14px; text-align:center;"></div>
+        <button id="btn-book-next" type="button" style="padding:6px 12px; font-size:12px;">Sonraki ▶</button>
+      </div>
+      <div id="book-list" class="cols" style="min-height:220px; max-height:310px; overflow-y:auto; padding:12px; border-radius:14px; background:linear-gradient(90deg, rgba(247,236,210,0.09) 0%, rgba(247,236,210,0.03) 49%, rgba(20,14,10,0.35) 50%, rgba(247,236,210,0.03) 51%, rgba(247,236,210,0.09) 100%); border:1px solid rgba(242,201,125,0.28);"></div>
+      <div id="book-page-dots" style="display:flex; justify-content:center; gap:6px; margin-top:10px; flex-wrap:wrap;"></div>
     </div>
   </div>
 
@@ -1570,17 +1576,16 @@
     };
 
     const CHAR_CATS = [
-      { id: 'hairStyle',  side: 'left',  label: '💇 Saç Modeli',  kind: 'opt' },
-      { id: 'hairColor',  side: 'left',  label: '🎨 Saç Rengi',   kind: 'col' },
-      { id: 'hatStyle',   side: 'left',  label: '🧢 Şapka',       kind: 'opt' },
-      { id: 'eyeColor',   side: 'left',  label: '👁️ Göz Rengi',   kind: 'col' },
-      { id: 'shirtColor', side: 'right', label: '👕 Giysi Rengi', kind: 'col' },
-      { id: 'skinColor',  side: 'right', label: '🧴 Ten Rengi',   kind: 'col' },
-      { id: 'scarfColor', side: 'right', label: '🧣 Atkı Rengi',  kind: 'col' },
-      { id: 'accessory',  side: 'right', label: '✨ Aksesuar',    kind: 'opt' },
-      { id: 'bagStyle',   side: 'right', label: '🎒 Çanta',       kind: 'opt' },
+      { id: 'hairStyle',  side: 'left',  label: '💇 Saç',        kind: 'opt', colorKey: 'hairColor' },
+      { id: 'hatStyle',   side: 'left',  label: '🧢 Şapka',      kind: 'opt' },
+      { id: 'eyeColor',   side: 'left',  label: '👁️ Göz',        kind: 'col' },
+      { id: 'skinColor',  side: 'left',  label: '🧴 Ten',        kind: 'col' },
+      { id: 'shirtColor', side: 'right', label: '👕 Giysi',      kind: 'col' },
+      { id: 'scarfColor', side: 'right', label: '🧣 Atkı',       kind: 'col' },
+      { id: 'accessory',  side: 'right', label: '✨ Aksesuar',   kind: 'opt' },
+      { id: 'bagStyle',   side: 'right', label: '🎒 Çanta',      kind: 'opt' },
     ];
-    let activeCharCat = null;
+    let activeCharCat = 'hairStyle';
     function renderCharModal() {
       const leftEl = document.getElementById('char-cats-left');
       const rightEl = document.getElementById('char-cats-right');
@@ -1596,8 +1601,7 @@
           const ico = c.label.split(' ')[0];
           const mid = (total - 1) / 2;
           const dist = Math.abs(idx - mid) / Math.max(1, mid);
-          // Subtle arc curve around the center circle preview (never overflows!)
-          const curveX = Math.round(dist * 18) * (side === 'left' ? 1 : -1);
+          const curveX = Math.round(dist * 14) * (side === 'left' ? 1 : -1);
           b.textContent = ico;
           b.title = c.label;
           b.style.cssText = `width:38px; height:38px; padding:0; border-radius:50%; font-size:16px; display:flex; align-items:center; justify-content:center; transform:translateX(${curveX}px); flex-shrink:0;`;
@@ -1622,23 +1626,48 @@
           tray.style.display = 'block';
           title.textContent = cat.label;
           body.innerHTML = '';
+          body.style.cssText = 'display:flex; flex-direction:column; gap:8px; align-items:center;';
           if (cat.kind === 'opt') {
+            const optRow = document.createElement('div');
+            optRow.style.cssText = 'display:flex; flex-wrap:nowrap; gap:6px; justify-content:center; align-items:center; overflow-x:auto; max-width:100%; padding:2px;';
             LOOK_OPTS[cat.id].forEach((o) => {
-              const b = document.createElement('button');
-              b.textContent = o.label;
-              if (state.look[cat.id] === o.id) b.className = 'sage';
-              b.onclick = () => { state.look[cat.id] = o.id; save(); renderCharModal(); };
-              body.appendChild(b);
+              const btn = document.createElement('button');
+              btn.title = o.label;
+              const isSel = state.look[cat.id] === o.id;
+              btn.style.cssText = `width:44px; height:44px; padding:0; border-radius:12px; display:flex; align-items:center; justify-content:center; flex-shrink:0; background:${isSel ? 'rgba(242,201,125,0.28)' : 'rgba(24,20,16,0.55)'}; border:${isSel ? '2px solid #f7dba0' : '1px solid rgba(255,255,255,0.22)'}; box-shadow:none;`;
+              const mc = document.createElement('canvas');
+              mc.width = 40; mc.height = 40;
+              mc.style.cssText = 'width:36px !important; height:36px !important; image-rendering:pixelated; filter:none; pointer-events:none;';
+              const mg = mc.getContext('2d');
+              mg.imageSmoothingEnabled = false;
+              const mock = { ...state.look, [cat.id]: o.id };
+              drawStylizedChar(mg, 20, cat.id === 'bagStyle' ? 32 : 38, mock, 1, false, 0, cat.id === 'hatStyle' ? 0.62 : 0.68);
+              btn.appendChild(mc);
+              btn.onclick = () => { state.look[cat.id] = o.id; save(); renderCharModal(); };
+              optRow.appendChild(btn);
             });
+            body.appendChild(optRow);
+            if (cat.colorKey && LOOK_OPTS[cat.colorKey]) {
+              const colRow = document.createElement('div');
+              colRow.style.cssText = 'display:flex; flex-wrap:nowrap; gap:6px; justify-content:center; align-items:center; overflow-x:auto; max-width:100%; padding:2px;';
+              LOOK_OPTS[cat.colorKey].forEach((hex) => {
+                const sw = document.createElement('button');
+                sw.style.cssText = `width:24px; height:24px; padding:0; border-radius:50%; flex-shrink:0; background:${hex}; border:${state.look[cat.colorKey] === hex ? '2.5px solid #f7dba0' : '1px solid rgba(255,255,255,0.35)'}; box-shadow:none;`;
+                sw.onclick = () => { state.look[cat.colorKey] = hex; save(); renderCharModal(); };
+                colRow.appendChild(sw);
+              });
+              body.appendChild(colRow);
+            }
           } else {
+            const colRow = document.createElement('div');
+            colRow.style.cssText = 'display:flex; flex-wrap:nowrap; gap:7px; justify-content:center; align-items:center; overflow-x:auto; max-width:100%; padding:2px;';
             LOOK_OPTS[cat.id].forEach((hex) => {
               const sw = document.createElement('button');
-              sw.style.width = '30px'; sw.style.height = '30px'; sw.style.padding = '0'; sw.style.borderRadius = '999px';
-              sw.style.background = hex;
-              sw.style.border = state.look[cat.id] === hex ? '3px solid #f7dba0' : '1.5px solid rgba(255,255,255,0.35)';
+              sw.style.cssText = `width:28px; height:28px; padding:0; border-radius:50%; flex-shrink:0; background:${hex}; border:${state.look[cat.id] === hex ? '3px solid #f7dba0' : '1.5px solid rgba(255,255,255,0.35)'}; box-shadow:none;`;
               sw.onclick = () => { state.look[cat.id] = hex; save(); renderCharModal(); };
-              body.appendChild(sw);
+              colRow.appendChild(sw);
             });
+            body.appendChild(colRow);
           }
         }
       }
@@ -1652,7 +1681,7 @@
       g.imageSmoothingEnabled = false;
       g.clearRect(0, 0, pc.width, pc.height);
       g.save();
-      drawStylizedChar(g, 120, 188, state.look, 1, false, 0, 2.0);
+      drawStylizedChar(g, 120, 200, state.look, 1, false, 0, 2.35);
       g.restore();
     }
     document.getElementById('btn-close-market').onclick = closeAll;
@@ -1718,6 +1747,16 @@
       });
       if (!oEl.children.length) oEl.innerHTML = '<div class="empty-msg">Maden cevheri yok.</div>';
     }
+    const BOOK_PAGES = [
+      { title: '🌸 İlkbahar Balıkları', filter: (f) => f.seasons && f.seasons.includes('spring') },
+      { title: '🌻 Yaz Balıkları', filter: (f) => f.seasons && f.seasons.includes('summer') },
+      { title: '🍂 Sonbahar Balıkları', filter: (f) => f.seasons && f.seasons.includes('autumn') },
+      { title: '❄️ Kış Balıkları', filter: (f) => f.seasons && f.seasons.includes('winter') },
+      { title: '🌙 Gece Türleri', filter: (f) => f.time === 'night' },
+      { title: '⭐ Efsanevi & Destansı', filter: (f) => f.rarity === 'Efsanevi' || f.rarity === 'Destansı' },
+      { title: '🌊 Tüm Mevsim Balıkları', filter: (f) => !f.seasons },
+    ];
+    let bookPageIdx = 0;
     function renderBook() {
       const d = FISH.filter((f) => state.fishBook[f.id]).length;
       const pct = Math.round((d / FISH.length) * 100);
@@ -1726,8 +1765,19 @@
         `<span class="stat-pill">📖 Keşfedilen: <b>${d} / ${FISH.length}</b> (${pct}%)</span>` +
         `<span class="stat-pill">🎣 Toplam Av: <b>${totalCaught}</b></span>`;
       const fill = document.getElementById('book-bar-fill'); if (fill) fill.style.width = `${pct}%`;
+
+      bookPageIdx = (bookPageIdx + BOOK_PAGES.length) % BOOK_PAGES.length;
+      const page = BOOK_PAGES[bookPageIdx];
+      const pageTitle = document.getElementById('book-page-title');
+      if (pageTitle) pageTitle.textContent = `${page.title} (${bookPageIdx + 1}/${BOOK_PAGES.length})`;
+      const prevBtn = document.getElementById('btn-book-prev');
+      const nextBtn = document.getElementById('btn-book-next');
+      if (prevBtn) prevBtn.onclick = () => { bookPageIdx = (bookPageIdx - 1 + BOOK_PAGES.length) % BOOK_PAGES.length; renderBook(); };
+      if (nextBtn) nextBtn.onclick = () => { bookPageIdx = (bookPageIdx + 1) % BOOK_PAGES.length; renderBook(); };
+
+      const list = FISH.filter(page.filter);
       const el = document.getElementById('book-list'); el.innerHTML = '';
-      FISH.forEach((f) => {
+      list.forEach((f) => {
         const e = state.fishBook[f.id];
         const r = document.createElement('div'); r.className = 'row book-card' + (e ? '' : ' locked');
         r.innerHTML = e
@@ -1735,6 +1785,19 @@
           : `<div class="row-main"><div class="item-ico">❔</div><div><b style="color:#8b8375">Keşfedilmedi</b><small><span class="badge" style="color:${f.color}">${f.rarity}</span></small></div></div><span class="qty-pill" style="opacity:0.45">—</span>`;
         el.appendChild(r);
       });
+
+      const dots = document.getElementById('book-page-dots');
+      if (dots) {
+        dots.innerHTML = '';
+        BOOK_PAGES.forEach((pg, i) => {
+          const b = document.createElement('button');
+          b.textContent = pg.title.split(' ')[0];
+          b.title = pg.title;
+          b.style.cssText = `width:32px; height:32px; padding:0; border-radius:50%; font-size:14px; display:flex; align-items:center; justify-content:center; box-shadow:none; ${i === bookPageIdx ? 'border:2px solid #f7dba0; background:rgba(242,201,125,0.28);' : 'opacity:0.65;'}`;
+          b.onclick = () => { bookPageIdx = i; renderBook(); };
+          dots.appendChild(b);
+        });
+      }
     }
     let mktBuyQty = 1;
     function renderMarket() {
