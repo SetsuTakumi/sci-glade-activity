@@ -146,6 +146,10 @@
     .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
     .cols3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
     @media (max-width: 720px) { .cols, .cols3 { grid-template-columns: 1fr; } }
+    .scroll-cat { overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; max-height: calc(100vh - 220px); }
+    .scroll-cat::-webkit-scrollbar { width: 6px; }
+    .scroll-cat::-webkit-scrollbar-track { background: rgba(0,0,0,0.18); border-radius: 6px; }
+    .scroll-cat::-webkit-scrollbar-thumb { background: rgba(242, 201, 125, 0.35); border-radius: 6px; }
     .box {
       background: linear-gradient(180deg, rgba(255, 246, 224, 0.065), rgba(18, 15, 11, 0.22));
       border-radius: 16px; padding: 14px;
@@ -341,24 +345,24 @@
 
   <!-- MARKET (Satın Alımlar: İlk Aletler & Tohumlar) -->
   <div id="market-modal" class="modal">
-    <div class="card">
+    <div class="card" style="width:620px; display:flex; flex-direction:column; overflow:hidden; max-height:calc(100vh - 28px);">
       <h2><span>🛒 Kasaba Pazarı</span><div style="display:flex;gap:8px;"><button id="btn-sell-all" class="sage">💰 Hepsini Sat</button><button id="btn-close-market">✕</button></div></h2>
       <div id="mkt-summary" class="inv-stats"></div>
-      <div class="cols">
-        <div class="box"><h3>🧰 İlk Aletler & Tekne</h3><div id="mkt-gear"></div></div>
-        <div class="box"><h3>🌱 Tohumlar & Organik Gübre</h3><div id="mkt-seeds"></div></div>
+      <div class="cols" style="flex:1; min-height:0; overflow:hidden;">
+        <div class="box" style="display:flex; flex-direction:column; min-height:0;"><h3 style="flex-shrink:0;">🧰 İlk Aletler & Tekne</h3><div id="mkt-gear" class="scroll-cat" style="flex:1; min-height:0;"></div></div>
+        <div class="box" style="display:flex; flex-direction:column; min-height:0;"><h3 style="flex-shrink:0;">🌱 Tohumlar & Organik Gübre</h3><div id="mkt-seeds" class="scroll-cat" style="flex:1; min-height:0;"></div></div>
       </div>
     </div>
   </div>
 
   <!-- BLACKSMITH (Demircilik: Olta, Kazma & Tekne Geliştirme) -->
   <div id="smith-modal" class="modal">
-    <div class="card">
+    <div class="card" style="width:620px; display:flex; flex-direction:column; overflow:hidden; max-height:calc(100vh - 28px);">
       <h2><span>🔨 Demircilik Atölyesi</span><button id="btn-close-smith">✕</button></h2>
       <div id="smith-summary" class="inv-stats"></div>
-      <div class="cols">
-        <div class="box"><h3>🎣 Olta & ⛏️ Kazma Geliştirme</h3><div id="smith-tools"></div></div>
-        <div class="box"><h3>⛵ Tekne & Yelken Geliştirme</h3><div id="smith-boat"></div></div>
+      <div class="cols" style="flex:1; min-height:0; overflow:hidden;">
+        <div class="box" style="display:flex; flex-direction:column; min-height:0;"><h3 style="flex-shrink:0;">🎣 Olta & ⛏️ Kazma Geliştirme</h3><div id="smith-tools" class="scroll-cat" style="flex:1; min-height:0;"></div></div>
+        <div class="box" style="display:flex; flex-direction:column; min-height:0;"><h3 style="flex-shrink:0;">⛵ Tekne & Yelken Geliştirme</h3><div id="smith-boat" class="scroll-cat" style="flex:1; min-height:0;"></div></div>
       </div>
     </div>
   </div>
@@ -946,8 +950,15 @@
       if (!m) return;
       m.addEventListener('wheel', (e) => {
         e.stopPropagation();
-        const card = e.target.closest('.box[style*="overflow"], .card');
-        if (!card) e.preventDefault();
+        const scroller = e.target.closest('.scroll-cat, .box[style*="overflow"]');
+        if (scroller) {
+          const atTop = scroller.scrollTop <= 0 && e.deltaY < 0;
+          const atBot = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1 && e.deltaY > 0;
+          if (atTop || atBot) e.preventDefault();
+          return;
+        }
+        const card = e.target.closest('.card');
+        if (!card || card.style.overflow === 'hidden') e.preventDefault();
       }, { passive: false });
     });
     const anyModal = () => ALL_MODALS.some((m) => m && m.classList.contains('open'));
