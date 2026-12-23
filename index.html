@@ -205,7 +205,6 @@
 
   <div class="hud-top">
     <div class="pill">
-      <span id="hud-scene">🏡 SCI Kasabası</span>
       <span id="hud-bal" class="gold-txt">💰 28.075 ₺</span>
       <span id="hud-weather">☀️ 11:00</span>
     </div>
@@ -480,7 +479,7 @@
     const SAVE_KEY = 'sci_glade_2d_v4';
     const state = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null') || {
       balance: 28075, rodLevel: 1, hasBoat: false, hasMotor: false, sailId: 'cream',
-      basket: [], fishBook: {}, seeds: { havuc: 5, domates: 3, cilek: 1 },
+      basket: [], fishBook: {}, seeds: {},
       fertilizer: 3, crops: {}, ores: {}, plots: Array(24).fill(null), crewIds: [],
     };
     if (!Array.isArray(state.plots) || state.plots.length !== 24) state.plots = Array(24).fill(null);
@@ -738,9 +737,8 @@
       const shieldActive = state.shieldUntil > Date.now();
       const mapTag = state.treasureMaps > 0 ? ` · 🗺️${state.treasureMaps}` : '';
       const shieldTag = shieldActive ? ' · 🛡️' : '';
-      document.getElementById('hud-scene').textContent = (scene === 'farm' ? '🌾 Kişisel Tarlan' : scene === 'mine' ? `⛏️ Gizli Maden (Kat ${mine.depth})` : inExpedition ? `🧭 ${currentBiome.name}` : player.inBoat ? '⛵ Açık Deniz (Sağa → Keşif)' : '🏡 SCI Kasabası') + shieldTag + mapTag;
       document.getElementById('hud-bal').textContent = `💰 ${fmt(state.balance)}`;
-      document.getElementById('hud-weather').textContent = `${weather === 'rain' ? '🌧️' : (timeOfDay > 0.78 || timeOfDay < 0.22 ? '🌙' : '☀️')} ${formatClock()}`;
+      document.getElementById('hud-weather').textContent = `${weather === 'rain' ? '🌧️' : (timeOfDay > 0.78 || timeOfDay < 0.22 ? '🌙' : '☀️')} ${formatClock()}${shieldTag}${mapTag}`;
       document.getElementById('btn-scene-back').style.display = scene !== 'town' ? 'inline-block' : 'none';
       const fdBtn = document.getElementById('btn-farm-defense');
       if (fdBtn) fdBtn.style.display = scene === 'farm' ? 'inline-block' : 'none';
@@ -1376,8 +1374,9 @@
       }
       const fmEl = document.getElementById('inv-farm'); fmEl.innerHTML = '';
       CROPS.forEach((c) => {
-        const sq = state.seeds[c.id] || 0, cq = state.crops[c.id] || 0;
-        if (sq || cq) {
+        const sq = Math.max(0, Math.floor(Number(state.seeds?.[c.id]) || 0));
+        const cq = Math.max(0, Math.floor(Number(state.crops?.[c.id]) || 0));
+        if (sq > 0 || cq > 0) {
           const r = document.createElement('div'); r.className = 'row';
           r.innerHTML = `<div class="row-main"><div class="item-ico">${c.emoji}</div><div><b>${c.name}</b><small>Tohum: ${sq}x · Hasat: ${cq}x</small></div></div>${cq ? `<span class="qty-pill">${fmt(cq * c.sellPrice)}</span>` : ''}`;
           fmEl.appendChild(r);
