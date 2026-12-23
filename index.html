@@ -4014,6 +4014,10 @@
       if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
         return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;
       }
+      // Inside Discord Activity iframe, external WebSockets are blocked by CSP unless routed through /.proxy/
+      if (location.hostname.endsWith('.discordsays.com')) {
+        return `wss://${location.host}/.proxy/ws`;
+      }
       return 'wss://sci-glade-server.onrender.com';
     }
 
