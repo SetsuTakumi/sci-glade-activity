@@ -689,16 +689,27 @@
     if (typeof state.shieldUntil !== 'number') state.shieldUntil = 0;
     if (!state.farmTier) state.farmTier = 1;
     if (typeof state.treasureMaps !== 'number') state.treasureMaps = 0;
-    // Expand safely to 160 tiny compact plots (16x10) fitting the open left meadow in farm_bg.jpg!
-    if (!Array.isArray(state.plots) || state.plots.length !== 160) {
-      const old = Array.isArray(state.plots) ? state.plots : [];
-      state.plots = Array.from({ length: 160 }, (_, i) => old[i] || null);
+    // Smooth path-safe boundary staying strictly LEFT of the curved dirt road in farm_bg.jpg!
+    function farmPathLeftX(y) {
+      if (y < 490) return 865;
+      if (y < 590) return 865 + (y - 490) * 0.65;
+      if (y < 760) return 930 + (y - 590) * 0.45;
+      if (y < 930) return 1006 - (y - 760) * 0.35;
+      return 946 - Math.min(180, (y - 930) * 0.55);
     }
     const FARM_PLOTS = [];
-    for (let r = 0; r < 10; r++) {
-      for (let c = 0; c < 16; c++) {
-        FARM_PLOTS.push({ x: 212 + c * 40, y: 462 + r * 36, w: 32, h: 28, idx: r * 16 + c });
+    {
+      let idx = 0;
+      for (let y = 416; y <= 1110; y += 35) {
+        const maxRight = farmPathLeftX(y + 14) - 22;
+        for (let x = 116; x + 32 <= maxRight; x += 39) {
+          FARM_PLOTS.push({ x, y, w: 32, h: 26, idx: idx++ });
+        }
       }
+    }
+    if (!Array.isArray(state.plots) || state.plots.length !== FARM_PLOTS.length) {
+      const old = Array.isArray(state.plots) ? state.plots : [];
+      state.plots = Array.from({ length: FARM_PLOTS.length }, (_, i) => old[i] || null);
     }
     const FARM_TREES = [];
     for (let i = 0; i < 32; i++) {
@@ -3028,24 +3039,34 @@
       const now = Date.now();
       FARM_PLOTS.forEach((fp) => {
         const p = state.plots[fp.idx];
-        // Tiny neat tilled soil plots (160 plots grounded in farm_bg.jpg grass!)
-        ctx.fillStyle = 'rgba(42, 30, 18, 0.2)';
-        ctx.beginPath(); ctx.ellipse(fp.x + fp.w / 2, fp.y + fp.h - 1, fp.w * 0.45, 5, 0, 0, Math.PI * 2); ctx.fill();
-        const sg = ctx.createLinearGradient(fp.x, fp.y, fp.x, fp.y + fp.h);
-        if (p && p.watered) { sg.addColorStop(0, '#573c26'); sg.addColorStop(1, '#3e2918'); }
-        else { sg.addColorStop(0, '#856142'); sg.addColorStop(1, '#664930'); }
+        const cx = fp.x + fp.w / 2, cy = fp.y + fp.h / 2;
+        // Organic painted soil bed nestled softly into the meadow grass (no boxy stickers!)
+        ctx.fillStyle = 'rgba(54, 72, 34, 0.30)';
+        ctx.beginPath(); ctx.ellipse(cx, cy + 1.5, fp.w * 0.56, fp.h * 0.58, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(72, 54, 34, 0.28)';
+        ctx.beginPath(); ctx.ellipse(cx, cy + 1, fp.w * 0.51, fp.h * 0.52, 0, 0, Math.PI * 2); ctx.fill();
+        const sg = ctx.createRadialGradient(cx - 4, cy - 5, 2, cx, cy, fp.w * 0.62);
+        if (p && p.watered) { sg.addColorStop(0, '#5a3d27'); sg.addColorStop(0.72, '#432c1b'); sg.addColorStop(1, '#362315'); }
+        else { sg.addColorStop(0, '#8d6745'); sg.addColorStop(0.7, '#705034'); sg.addColorStop(1, '#583e27'); }
         ctx.fillStyle = sg;
-        ctx.beginPath(); ctx.roundRect(fp.x, fp.y, fp.w, fp.h, 7); ctx.fill();
-        ctx.strokeStyle = 'rgba(34, 22, 12, 0.25)'; ctx.lineWidth = 1.1;
-        for (let fy = 8; fy < fp.h - 5; fy += 7) {
-          ctx.beginPath(); ctx.moveTo(fp.x + 6, fp.y + fy); ctx.lineTo(fp.x + fp.w - 6, fp.y + fy); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(cx, cy, fp.w * 0.49, fp.h * 0.48, (fp.idx % 3 - 1) * 0.04, 0, Math.PI * 2); ctx.fill();
+        // Soft curved furrow lines + subtle sunlit ridge highlights
+        ctx.strokeStyle = 'rgba(32, 20, 11, 0.24)'; ctx.lineWidth = 1.05;
+        for (let fy = -5; fy <= 5; fy += 5) {
+          ctx.beginPath(); ctx.moveTo(cx - 10, cy + fy); ctx.quadraticCurveTo(cx, cy + fy + 1.2, cx + 10, cy + fy); ctx.stroke();
         }
+        ctx.strokeStyle = 'rgba(218, 186, 138, 0.14)'; ctx.lineWidth = 0.85;
+        ctx.beginPath(); ctx.ellipse(cx, cy - 2, fp.w * 0.38, fp.h * 0.3, 0, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+        // Tiny mossy grass blades peeking around the soil edge
+        ctx.fillStyle = 'rgba(116, 148, 72, 0.62)';
+        const gOff = (fp.idx % 2) ? 1 : -1;
+        ctx.beginPath(); ctx.arc(fp.x + 2, cy + gOff * 4, 2.0, 0, Math.PI * 2); ctx.arc(fp.x + fp.w - 2, cy - gOff * 4, 1.8, 0, Math.PI * 2); ctx.fill();
         if (p && now >= p.readyAt) {
-          ctx.strokeStyle = 'rgba(182, 232, 162, 0.9)'; ctx.lineWidth = 1.8;
-          ctx.beginPath(); ctx.roundRect(fp.x, fp.y, fp.w, fp.h, 7); ctx.stroke();
+          ctx.strokeStyle = 'rgba(190, 238, 168, 0.88)'; ctx.lineWidth = 1.7;
+          ctx.beginPath(); ctx.ellipse(cx, cy, fp.w * 0.51, fp.h * 0.5, 0, 0, Math.PI * 2); ctx.stroke();
         } else if (p && p.watered) {
-          ctx.strokeStyle = 'rgba(142, 197, 214, 0.55)'; ctx.lineWidth = 1.2;
-          ctx.beginPath(); ctx.roundRect(fp.x, fp.y, fp.w, fp.h, 7); ctx.stroke();
+          ctx.strokeStyle = 'rgba(142, 197, 214, 0.45)'; ctx.lineWidth = 1.1;
+          ctx.beginPath(); ctx.ellipse(cx, cy, fp.w * 0.5, fp.h * 0.49, 0, 0, Math.PI * 2); ctx.stroke();
         }
         ctx.textAlign = 'center';
         if (p) {
@@ -3053,28 +3074,27 @@
           const totalMs = Math.max(1000, c.growSec * 1000);
           const leftMs = Math.max(0, p.readyAt - now);
           const prog = Math.max(0, Math.min(1, 1 - leftMs / totalMs));
-          const cx = fp.x + fp.w / 2, cy = fp.y + fp.h / 2;
           // Pure visual growth stages — NO countdown text!
           if (leftMs <= 0) {
             const pop = Math.sin(t * 4.5 + fp.idx) * 1.8;
-            ctx.font = '18px Segoe UI';
-            ctx.fillText(c.emoji, cx, cy + 7 + pop);
+            ctx.font = '17px Segoe UI';
+            ctx.fillText(c.emoji, cx, cy + 6 + pop);
           } else if (prog < 0.28) {
             ctx.fillStyle = '#d4b483';
-            ctx.beginPath(); ctx.arc(cx - 4, cy + 1, 2.2, 0, Math.PI * 2); ctx.arc(cx + 4, cy + 2, 2.0, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(cx - 3.5, cy + 1, 2.0, 0, Math.PI * 2); ctx.arc(cx + 3.5, cy + 2, 1.8, 0, Math.PI * 2); ctx.fill();
           } else if (prog < 0.62) {
-            ctx.font = '13px Segoe UI';
-            ctx.fillText('🌱', cx, cy + 6);
+            ctx.font = '12px Segoe UI';
+            ctx.fillText('🌱', cx, cy + 5);
           } else {
-            ctx.font = '15px Segoe UI';
-            ctx.fillText('🌿', cx, cy + 6);
+            ctx.font = '14px Segoe UI';
+            ctx.fillText('🌿', cx, cy + 5);
           }
         }
         ctx.textAlign = 'left';
       });
       // Hand-painted Scarecrow beside the plots when purchased!
       if (state.hasScarecrow) {
-        const sx = 166, sy = 590;
+        const sx = 92, sy = 560;
         drawShadow(sx, sy + 6, 20, 8, 0.28);
         ctx.strokeStyle = '#5c3c22'; ctx.lineWidth = 6; ctx.lineCap = 'round';
         ctx.beginPath(); ctx.moveTo(sx, sy + 4); ctx.lineTo(sx, sy - 64); ctx.moveTo(sx - 26, sy - 42); ctx.lineTo(sx + 26, sy - 42); ctx.stroke();
