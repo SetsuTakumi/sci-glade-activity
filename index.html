@@ -409,17 +409,17 @@
 
     const RODS = [
       { level: 1, name: 'Bambu Olta', price: 0, luck: 0, maxDist: 120 },
-      { level: 2, name: 'Karbon Olta', price: 4500, luck: 0.12, maxDist: 175 },
-      { level: 3, name: 'Fiberglas Olta', price: 15000, luck: 0.25, maxDist: 235 },
-      { level: 4, name: 'Titanyum Olta', price: 45000, luck: 0.4, maxDist: 300 },
-      { level: 5, name: 'Ay Oltası', price: 120000, luck: 0.6, maxDist: 380 },
+      { level: 2, name: 'Karbon Olta', price: 18000, luck: 0.12, maxDist: 175 },
+      { level: 3, name: 'Fiberglas Olta', price: 48000, luck: 0.25, maxDist: 235 },
+      { level: 4, name: 'Titanyum Olta', price: 125000, luck: 0.4, maxDist: 300 },
+      { level: 5, name: 'Ay Oltası', price: 320000, luck: 0.6, maxDist: 380 },
     ];
-    const BOAT_PRICE = 25000, MOTOR_PRICE = 18000;
+    const BOAT_PRICE = 75000, MOTOR_PRICE = 55000;
     const SAIL_COLORS = [
       { id: 'cream', name: 'Keten Krem', hex: '#f5ebd6', price: 0 },
-      { id: 'sky',   name: 'Deniz Mavisi', hex: '#93c5d9', price: 3000 },
-      { id: 'peach', name: 'Şeftali', hex: '#e8a88b', price: 3000 },
-      { id: 'indigo',name: 'Gece İndigosu', hex: '#6376a8', price: 5000 },
+      { id: 'sky',   name: 'Deniz Mavisi', hex: '#93c5d9', price: 9000 },
+      { id: 'peach', name: 'Şeftali', hex: '#e8a88b', price: 9000 },
+      { id: 'indigo',name: 'Gece İndigosu', hex: '#6376a8', price: 16000 },
     ];
     const FISH = [
       { id: 'sardalya', name: 'Sardalya', rarity: 'Yaygın', color: '#cbd5e1', price: 140, zone: 'shore', minKg: 0.1, maxKg: 0.4 },
@@ -435,14 +435,14 @@
       { id: 'aybaligi', name: 'Kristal Ay Balığı', rarity: 'Efsanevi', color: '#f7dba0', price: 15000, zone: 'deep', minKg: 2.0, maxKg: 9.0 },
     ];
     const CROPS = [
-      { id: 'havuc', name: 'Havuç', emoji: '🥕', seedPrice: 120, sellPrice: 360, growSec: 120 },
-      { id: 'domates', name: 'Domates', emoji: '🍅', seedPrice: 200, sellPrice: 600, growSec: 240 },
-      { id: 'patates', name: 'Patates', emoji: '🥔', seedPrice: 320, sellPrice: 960, growSec: 360 },
-      { id: 'cilek', name: 'Çilek', emoji: '🍓', seedPrice: 600, sellPrice: 1850, growSec: 600 },
-      { id: 'karpuz', name: 'Karpuz', emoji: '🍉', seedPrice: 1100, sellPrice: 3400, growSec: 900 },
-      { id: 'balkabagi', name: 'Balkabağı', emoji: '🎃', seedPrice: 1800, sellPrice: 5600, growSec: 1320 },
-      { id: 'yabanmers', name: 'Yaban Mersini', emoji: '🫐', seedPrice: 2600, sellPrice: 8200, growSec: 1800 },
-      { id: 'altinelma', name: 'Altın Elma', emoji: '🍎', seedPrice: 5500, sellPrice: 18000, growSec: 2700 },
+      { id: 'havuc', name: 'Havuç', emoji: '🥕', seedPrice: 350, sellPrice: 680, growSec: 120 },
+      { id: 'domates', name: 'Domates', emoji: '🍅', seedPrice: 650, sellPrice: 1250, growSec: 240 },
+      { id: 'patates', name: 'Patates', emoji: '🥔', seedPrice: 1100, sellPrice: 2100, growSec: 360 },
+      { id: 'cilek', name: 'Çilek', emoji: '🍓', seedPrice: 2100, sellPrice: 4100, growSec: 600 },
+      { id: 'karpuz', name: 'Karpuz', emoji: '🍉', seedPrice: 3800, sellPrice: 7400, growSec: 900 },
+      { id: 'balkabagi', name: 'Balkabağı', emoji: '🎃', seedPrice: 6200, sellPrice: 12200, growSec: 1320 },
+      { id: 'yabanmers', name: 'Yaban Mersini', emoji: '🫐', seedPrice: 9500, sellPrice: 18500, growSec: 1800 },
+      { id: 'altinelma', name: 'Altın Elma', emoji: '🍎', seedPrice: 19500, sellPrice: 38000, growSec: 2700 },
     ];
     const CROP_MAP = Object.fromEntries(CROPS.map((c) => [c.id, c]));
     const ORES = [
@@ -682,10 +682,10 @@
 
     const PICKAXES = [
       { level: 1, name: 'Tahta Kazma', price: 0, power: 1 },
-      { level: 2, name: 'Bakır Kazma', price: 3500, power: 2 },
-      { level: 3, name: 'Gümüş Kazma', price: 11000, power: 3 },
-      { level: 4, name: 'Altın Kazma', price: 32000, power: 4 },
-      { level: 5, name: 'Kristal Kazma', price: 85000, power: 6 },
+      { level: 2, name: 'Bakır Kazma', price: 14000, power: 2 },
+      { level: 3, name: 'Gümüş Kazma', price: 38000, power: 3 },
+      { level: 4, name: 'Altın Kazma', price: 95000, power: 4 },
+      { level: 5, name: 'Kristal Kazma', price: 240000, power: 6 },
     ];
     if (!state.pickaxeLevel) state.pickaxeLevel = 1;
     if (typeof state.hasScarecrow !== 'boolean') state.hasScarecrow = false;
@@ -1035,28 +1035,28 @@
       const scRow = document.createElement('div'); scRow.className = 'row';
       scRow.innerHTML = `<div class="row-main"><div class="item-ico">🧸</div><div><b>Korkuluk</b><small>Karga sürüsü saldırılarını kalıcı olarak engeller</small></div></div>`;
       const scBtn = document.createElement('button');
-      scBtn.textContent = state.hasScarecrow ? '✓ Kurulu' : fmt(12000);
-      scBtn.disabled = state.hasScarecrow || state.balance < 12000;
+      scBtn.textContent = state.hasScarecrow ? '✓ Kurulu' : fmt(38000);
+      scBtn.disabled = state.hasScarecrow || state.balance < 38000;
       if (!state.hasScarecrow) scBtn.className = 'sage';
-      scBtn.onclick = () => { applyBalanceDelta(-12000); state.hasScarecrow = true; save(); updateHud(); renderFarmModal(); toast('🧸 Korkuluk tarlaya dikildi! Kargalar artık giremez.'); };
+      scBtn.onclick = () => { applyBalanceDelta(-38000); state.hasScarecrow = true; save(); updateHud(); renderFarmModal(); toast('🧸 Korkuluk tarlaya dikildi! Kargalar artık giremez.'); };
       scRow.appendChild(scBtn); list.appendChild(scRow);
       // 2. Hourly shield
       const hRow = document.createElement('div'); hRow.className = 'row';
       hRow.innerHTML = `<div class="row-main"><div class="item-ico">🛡️</div><div><b>Saatlik Koruma (1 Saat)</b><small>Tüm saldırılara ve hırsızlığa karşı korur</small></div></div>`;
       const hBtn = document.createElement('button');
-      hBtn.textContent = fmt(4000); hBtn.className = 'sky'; hBtn.disabled = state.balance < 4000;
-      hBtn.onclick = () => { applyBalanceDelta(-4000); state.shieldUntil = Math.max(now, state.shieldUntil || 0) + 3600000; save(); updateHud(); renderFarmModal(); toast('🛡️ 1 saatlik tarla koruması aktif!'); };
+      hBtn.textContent = fmt(12000); hBtn.className = 'sky'; hBtn.disabled = state.balance < 12000;
+      hBtn.onclick = () => { applyBalanceDelta(-12000); state.shieldUntil = Math.max(now, state.shieldUntil || 0) + 3600000; save(); updateHud(); renderFarmModal(); toast('🛡️ 1 saatlik tarla koruması aktif!'); };
       hRow.appendChild(hBtn); list.appendChild(hRow);
       // 3. Daily shield
       const dRow = document.createElement('div'); dRow.className = 'row';
       dRow.innerHTML = `<div class="row-main"><div class="item-ico">🏰</div><div><b>Günlük Koruma (24 Saat)</b><small>Tam gün boyunca saldırılardan muaf olursun</small></div></div>`;
       const dBtn = document.createElement('button');
-      dBtn.textContent = fmt(18000); dBtn.className = 'sky'; dBtn.disabled = state.balance < 18000;
-      dBtn.onclick = () => { applyBalanceDelta(-18000); state.shieldUntil = Math.max(now, state.shieldUntil || 0) + 86400000; save(); updateHud(); renderFarmModal(); toast('🏰 24 saatlik tam koruma aktif!'); };
+      dBtn.textContent = fmt(52000); dBtn.className = 'sky'; dBtn.disabled = state.balance < 52000;
+      dBtn.onclick = () => { applyBalanceDelta(-52000); state.shieldUntil = Math.max(now, state.shieldUntil || 0) + 86400000; save(); updateHud(); renderFarmModal(); toast('🏰 24 saatlik tam koruma aktif!'); };
       dRow.appendChild(dBtn); list.appendChild(dRow);
       // 4. Farm Tier upgrades (faster crop growth!)
       const nextTier = (state.farmTier || 1) + 1;
-      const tierPrice = nextTier === 2 ? 15000 : 35000;
+      const tierPrice = nextTier === 2 ? 45000 : 110000;
       const tRow = document.createElement('div'); tRow.className = 'row';
       tRow.innerHTML = `<div class="row-main"><div class="item-ico">🚜</div><div><b>Verimli Toprak Geliştirmesi</b><small>${nextTier > 3 ? 'Maksimum seviyede (%42 daha hızlı büyüme!)' : `Lv.${nextTier}: Ekinler çok daha hızlı büyür`}</small></div></div>`;
       const tBtn = document.createElement('button');
@@ -1164,9 +1164,9 @@
         const sc = rp.scene === 'farm' ? '🌾 Tarlada' : rp.scene === 'mine' ? '⛏️ Madende' : '🏡 Kasabada';
         r.innerHTML = `<div class="row-main"><div class="item-ico">${rp.avatarUrl ? `<img src="${rp.avatarUrl}" style="width:100%;height:100%;border-radius:9px;object-fit:cover;">` : '👤'}</div><div><b>${rp.username}</b><small>${sc}</small></div></div>`;
         const b = document.createElement('button');
-        b.textContent = '🐦 Karga (5.000 ₺)'; b.className = 'warm'; b.disabled = state.balance < 5000;
+        b.textContent = '🐦 Karga (15.000 ₺)'; b.className = 'warm'; b.disabled = state.balance < 15000;
         b.onclick = () => {
-          applyBalanceDelta(-5000);
+          applyBalanceDelta(-15000);
           toast(`🐦 ${rp.username} adlı oyuncunun tarlasına karga sürüsü gönderildi!`, '#f2c97d');
           renderPlayers();
         };
@@ -1450,8 +1450,8 @@
       const seeds = document.getElementById('mkt-seeds'); seeds.innerHTML = '';
       const frow = document.createElement('div'); frow.className = 'row';
       frow.innerHTML = `<div class="row-main"><div class="item-ico">🌿</div><div><b>Organik Gübre</b><small>Büyümeyi %40 hızlandırır · Elinde: ${state.fertilizer}x</small></div></div>`;
-      const fb = document.createElement('button'); fb.textContent = fmt(250); fb.className = 'sage'; fb.disabled = state.balance < 250;
-      fb.onclick = () => { applyBalanceDelta(-250); state.fertilizer++; save(); updateHud(); renderMarket(); };
+      const fb = document.createElement('button'); fb.textContent = fmt(1200); fb.className = 'sage'; fb.disabled = state.balance < 1200;
+      fb.onclick = () => { applyBalanceDelta(-1200); state.fertilizer++; save(); updateHud(); renderMarket(); };
       frow.appendChild(fb); seeds.appendChild(frow);
 
       CROPS.forEach((c) => {
