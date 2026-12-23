@@ -17,7 +17,7 @@
     }
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
     body { background: #1e241f; color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; width: 100vw; height: 100vh; overflow: hidden; }
-    canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
+    canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; filter: saturate(1.18) contrast(1.04) brightness(1.03); }
 
     .hud-top { position: fixed; top: 154px; left: 14px; display: flex; gap: 8px; pointer-events: none; z-index: 12; }
     .hud-icons {
@@ -55,18 +55,22 @@
     button.sky  { background: rgba(66, 116, 138, 0.9); border-color: rgba(182, 224, 240, 0.45); }
 
     .hotbar {
-      position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
-      display: flex; gap: 6px; padding: 6px; background: rgba(34, 31, 27, 0.86); backdrop-filter: blur(10px);
-      border: 1.5px solid rgba(247, 232, 200, 0.3); border-radius: 14px; box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45); z-index: 20;
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+      display: flex; gap: 8px; padding: 0; background: transparent;
+      border: none; box-shadow: none; z-index: 20; pointer-events: none;
     }
+    .hotbar.hidden { display: none; }
     .slot {
-      position: relative; width: 54px; height: 54px; background: rgba(58, 53, 45, 0.72);
-      border: 1.5px solid rgba(247, 232, 200, 0.16); border-radius: 10px;
+      pointer-events: auto;
+      position: relative; width: 58px; height: 58px;
+      background: rgba(34, 29, 23, 0.78); backdrop-filter: blur(8px);
+      border: 1.8px solid rgba(242, 201, 125, 0.42); border-radius: 13px;
       display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer;
-      transition: transform 0.12s, border-color 0.14s;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 248, 230, 0.16);
+      transition: transform 0.12s, border-color 0.14s, background 0.14s;
     }
-    .slot:hover { background: rgba(82, 75, 64, 0.86); }
-    .slot.active { border-color: #f7dba0; background: rgba(143, 191, 136, 0.28); transform: translateY(-3px); box-shadow: 0 0 14px rgba(247, 219, 160, 0.32); }
+    .slot:hover { background: rgba(58, 50, 40, 0.9); border-color: rgba(247, 219, 160, 0.7); }
+    .slot.active { border-color: #f7dba0; background: rgba(112, 152, 98, 0.42); transform: translateY(-4px); box-shadow: 0 0 16px rgba(247, 219, 160, 0.42); }
     .slot .s-key { position: absolute; top: 3px; left: 5px; font-size: 9px; font-weight: 700; color: var(--muted); }
     .slot .s-ico { font-size: 22px; line-height: 1; }
     .slot .s-lbl { font-size: 9px; color: #efe7d6; margin-top: 2px; font-weight: 600; }
@@ -205,13 +209,14 @@
     </div>
   </div>
 
-  <!-- Text-free Icon-Only Buttons (Top Right) -->
+  <!-- Text-free Icon-Only Buttons (Top Right — Market removed; visit Market building!) -->
   <div class="hud-icons">
     <button id="btn-open-char" class="icon-btn" title="Karakter">👤</button>
-    <button id="btn-open-market" class="icon-btn" title="Market">🛒</button>
     <button id="btn-open-inv" class="icon-btn" title="Envanter (I)">🎒</button>
     <button id="btn-book" class="icon-btn" title="Koleksiyon">📖</button>
+    <button id="btn-players" class="icon-btn" title="Oyuncular">👥</button>
     <button id="btn-invite" class="icon-btn" title="Mürettebat">🚤</button>
+    <button id="btn-settings" class="icon-btn" title="Ayarlar">⚙️</button>
   </div>
 
   <div id="toast" class="toast"></div>
@@ -225,7 +230,38 @@
   <div class="hud-bottom">
     <div></div>
     <div class="btn-row">
-      <button id="btn-scene-back" class="sage" style="display:none;">🏡 Kasaba</button>
+      <button id="btn-scene-back" class="sage" style="display:none; padding:10px 16px; font-size:13px;">🏡 Kasabaya Dön</button>
+    </div>
+  </div>
+
+  <!-- PLAYERS LIST & ATTACK MODAL -->
+  <div id="players-modal" class="modal">
+    <div class="card" style="width:520px;">
+      <h2><span>👥 Çevrimiçi Oyuncular</span><button id="btn-close-players">✕</button></h2>
+      <div class="card-sub">Aynı sunucudaki oyuncular. Saldırı seçenekleri ile arkadaşının tarlasına karga sürüsü yollayabilirsin.</div>
+      <div id="players-list"></div>
+    </div>
+  </div>
+
+  <!-- SETTINGS MODAL -->
+  <div id="settings-modal" class="modal">
+    <div class="card" style="width:480px;">
+      <h2><span>⚙️ Ayarlar & Discord Profili</span><button id="btn-close-settings">✕</button></h2>
+      <div class="box" style="margin-bottom:10px;">
+        <h3>👤 Discord Profil & Avatar</h3>
+        <div style="display:grid; gap:8px;">
+          <input id="set-username" placeholder="Discord Kullanıcı Adın" style="padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:rgba(18,15,11,0.75);color:#fbf6eb;user-select:text;" />
+          <input id="set-userid" placeholder="Discord User ID (Cüzdan senkronu için)" style="padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:rgba(18,15,11,0.75);color:#fbf6eb;user-select:text;" />
+          <input id="set-avatar" placeholder="Profil Fotoğrafı URL (https://...)" style="padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:rgba(18,15,11,0.75);color:#fbf6eb;user-select:text;" />
+        </div>
+      </div>
+      <div class="box" style="margin-bottom:12px;">
+        <h3>🌐 Multiplayer & Cüzdan Sunucusu</h3>
+        <input id="set-server" placeholder="wss://sunucun.com veya ws://localhost:3080" style="width:100%;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:rgba(18,15,11,0.75);color:#fbf6eb;user-select:text;" />
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button id="btn-save-settings" class="sage">💾 Kaydet ve Bağlan</button>
+      </div>
     </div>
   </div>
 
@@ -607,27 +643,75 @@
       document.getElementById('btn-scene-back').style.display = scene !== 'town' ? 'inline-block' : 'none';
       renderSeedHud(); renderHotbar();
     }
-    function renderHotbar() {
-      const el = document.getElementById('hotbar'), rod = RODS[state.rodLevel - 1], seedCnt = Object.values(state.seeds || {}).reduce((a, b) => a + b, 0);
-      const slots = [
-        { ico: '✋', lbl: 'El', cnt: '' }, { ico: '🎣', lbl: `Lv.${rod.level}`, cnt: `${rod.maxDist}m` },
-        { ico: CROP_MAP[selectedSeed]?.emoji || '🌱', lbl: 'Tohum', cnt: seedCnt ? `${seedCnt}` : '' },
-        { ico: '💧', lbl: 'Sulama', cnt: '' }, { ico: '🌿', lbl: 'Gübre', cnt: state.fertilizer ? `${state.fertilizer}` : '' }, { ico: '⛏️', lbl: `Lv.${state.pickaxeLevel || 1}`, cnt: '' },
-      ];
-      el.innerHTML = '';
-      slots.forEach((s, i) => { const d = document.createElement('div'); d.className = 'slot' + (activeSlot === i ? ' active' : ''); d.innerHTML = `<span class="s-key">${i+1}</span><span class="s-ico">${s.ico}</span><span class="s-lbl">${s.lbl}</span>${s.cnt?`<span class="s-cnt">${s.cnt}</span>`:''}`; d.onclick = () => selectSlot(i); el.appendChild(d); });
+    if (typeof state.waterCharges !== 'number') state.waterCharges = 10;
+    const WATER_MAX = 10;
+    let seedMenuOpen = false;
+    function getContextSlotIds() {
+      if (scene === 'farm') return [2, 3, 4]; // Only Tohum, Sulama Kovası, Gübre in farm!
+      if (scene === 'mine') return [0, 5];    // Only El, Kazma in mine!
+      return [0, 1];                          // Only El, Olta in town/sea!
     }
-    function selectSlot(i) { activeSlot = Math.max(0, Math.min(5, i)); if (activeSlot !== 1) { isCharging = false; castCharge = 0; } renderHotbar(); }
+    function renderHotbar() {
+      const el = document.getElementById('hotbar');
+      if (!el) return;
+      el.classList.toggle('hidden', anyModal());
+      const rod = RODS[state.rodLevel - 1], seedCnt = Object.values(state.seeds || {}).reduce((a, b) => a + b, 0);
+      const defs = {
+        0: { ico: '✋', lbl: 'El', cnt: '' },
+        1: { ico: '🎣', lbl: `Lv.${rod.level}`, cnt: `${rod.maxDist}m` },
+        2: { ico: CROP_MAP[selectedSeed]?.emoji || '🌱', lbl: 'Tohum', cnt: `${state.seeds[selectedSeed] || 0}` },
+        3: { ico: '🪣', lbl: 'Sulama', cnt: `${state.waterCharges}/${WATER_MAX}` },
+        4: { ico: '🌿', lbl: 'Gübre', cnt: state.fertilizer ? `${state.fertilizer}` : '0' },
+        5: { ico: '⛏️', lbl: `Lv.${state.pickaxeLevel || 1}`, cnt: '' },
+      };
+      const ids = getContextSlotIds();
+      if (!ids.includes(activeSlot)) activeSlot = ids[0];
+      el.innerHTML = '';
+      ids.forEach((slotId, idx) => {
+        const s = defs[slotId];
+        const d = document.createElement('div');
+        d.className = 'slot' + (activeSlot === slotId ? ' active' : '');
+        d.innerHTML = `<span class="s-key">${idx + 1}</span><span class="s-ico">${s.ico}</span><span class="s-lbl">${s.lbl}</span>${s.cnt ? `<span class="s-cnt">${s.cnt}</span>` : ''}`;
+        d.onclick = () => {
+          if (slotId === 2 && scene === 'farm') {
+            seedMenuOpen = activeSlot === 2 ? !seedMenuOpen : true;
+          } else {
+            seedMenuOpen = false;
+          }
+          selectSlot(slotId);
+          renderSeedHud();
+        };
+        el.appendChild(d);
+      });
+    }
+    function selectSlot(i) {
+      const ids = getContextSlotIds();
+      activeSlot = ids.includes(i) ? i : ids[0];
+      if (activeSlot !== 1) { isCharging = false; castCharge = 0; }
+      renderHotbar();
+    }
     function renderSeedHud() {
-      const el = document.getElementById('seed-hud'); el.classList.toggle('show', scene === 'farm'); if (scene !== 'farm') return;
-      el.innerHTML = ''; CROPS.forEach((c) => { const b = document.createElement('button'); b.className = 'seed-btn' + (selectedSeed === c.id ? ' sel' : ''); b.textContent = `${c.emoji} ${state.seeds[c.id]||0}x`; b.onclick = () => { selectedSeed = c.id; selectSlot(2); renderSeedHud(); }; el.appendChild(b); });
+      const el = document.getElementById('seed-hud');
+      const show = scene === 'farm' && seedMenuOpen && !anyModal();
+      el.classList.toggle('show', show);
+      if (!show) return;
+      el.innerHTML = '';
+      CROPS.forEach((c) => {
+        const qty = state.seeds[c.id] || 0;
+        const b = document.createElement('button');
+        b.className = 'seed-btn' + (selectedSeed === c.id ? ' sel' : '');
+        b.textContent = `${c.emoji} ${qty}x`;
+        b.disabled = qty <= 0 && selectedSeed !== c.id;
+        b.onclick = () => { selectedSeed = c.id; seedMenuOpen = false; activeSlot = 2; renderHotbar(); renderSeedHud(); };
+        el.appendChild(b);
+      });
     }
 
     function enterScene(next) {
-      fs.mode = 'idle'; isCharging = false; castCharge = 0; player.inBoat = false; scene = next;
-      if (next === 'farm') { player.x = FARM_W / 2; player.y = FARM_H - 130; toast('🌾 Kişisel tarlana geldin.'); }
-      else if (next === 'mine') { generateFreshMine(); player.x = MINE_W / 2; player.y = 180; toast(`⛏️ Gizli Maden Kat ${mine.depth} sıfırdan oluştu!`); }
-      else { player.x = inExpedition ? expRegion.mine.doorX : 1200; player.y = inExpedition ? expRegion.mine.doorY + 60 : 865; }
+      fs.mode = 'idle'; isCharging = false; castCharge = 0; player.inBoat = false; seedMenuOpen = false; scene = next;
+      if (next === 'farm') { activeSlot = 2; player.x = FARM_W / 2; player.y = FARM_H - 130; toast('🌾 Kişisel tarlana geldin. (Göletten kova doldurabilirsin)'); }
+      else if (next === 'mine') { activeSlot = 5; generateFreshMine(); player.x = MINE_W / 2; player.y = 180; toast(`⛏️ Gizli Maden Kat ${mine.depth} sıfırdan oluştu!`); }
+      else { activeSlot = 1; player.x = inExpedition ? expRegion.mine.doorX : 1200; player.y = inExpedition ? expRegion.mine.doorY + 60 : 865; }
       cam.x = player.x; cam.y = player.y; updateHud();
     }
 
@@ -721,14 +805,63 @@
     }
 
     // Modals
-    const marketModal = document.getElementById('market-modal'), smithModal = document.getElementById('smith-modal'), mapModal = document.getElementById('map-modal'), inviteModal = document.getElementById('invite-modal'), invModal = document.getElementById('inv-modal'), bookModal = document.getElementById('book-modal'), charModal = document.getElementById('char-modal');
-    const anyModal = () => [marketModal, smithModal, mapModal, inviteModal, invModal, bookModal, charModal].some((m) => m.classList.contains('open'));
-    const closeAll = () => [marketModal, smithModal, mapModal, inviteModal, invModal, bookModal, charModal].forEach((m) => m.classList.remove('open'));
-    const openMarket = () => { closeAll(); renderMarket(); marketModal.classList.add('open'); };
-    const openSmith = () => { closeAll(); renderSmith(); smithModal.classList.add('open'); };
-    const openMap = () => { closeAll(); renderFullMap(); mapModal.classList.add('open'); };
+    const marketModal = document.getElementById('market-modal'), smithModal = document.getElementById('smith-modal'), mapModal = document.getElementById('map-modal'), inviteModal = document.getElementById('invite-modal'), invModal = document.getElementById('inv-modal'), bookModal = document.getElementById('book-modal'), charModal = document.getElementById('char-modal'), playersModal = document.getElementById('players-modal'), settingsModal = document.getElementById('settings-modal');
+    const ALL_MODALS = [marketModal, smithModal, mapModal, inviteModal, invModal, bookModal, charModal, playersModal, settingsModal];
+    const anyModal = () => ALL_MODALS.some((m) => m && m.classList.contains('open'));
+    const closeAll = () => { ALL_MODALS.forEach((m) => m && m.classList.remove('open')); renderHotbar(); renderSeedHud(); };
+    const openMarket = () => { closeAll(); renderMarket(); marketModal.classList.add('open'); renderHotbar(); renderSeedHud(); };
+    const openSmith = () => { closeAll(); renderSmith(); smithModal.classList.add('open'); renderHotbar(); renderSeedHud(); };
+    const openMap = () => { closeAll(); renderFullMap(); mapModal.classList.add('open'); renderHotbar(); renderSeedHud(); };
+    const openPlayers = () => { closeAll(); renderPlayers(); playersModal.classList.add('open'); renderHotbar(); renderSeedHud(); };
+    const openSettings = () => {
+      closeAll();
+      const saved = JSON.parse(localStorage.getItem(MP_KEY_USER) || 'null') || {};
+      document.getElementById('set-username').value = saved.username || window.SCI_DISCORD_USER?.username || '';
+      document.getElementById('set-userid').value = saved.userId || window.SCI_DISCORD_USER?.id || '';
+      document.getElementById('set-avatar').value = saved.avatarUrl || window.SCI_DISCORD_USER?.avatarUrl || '';
+      document.getElementById('set-server').value = localStorage.getItem(MP_KEY_SERVER) || '';
+      settingsModal.classList.add('open'); renderHotbar(); renderSeedHud();
+    };
+    function renderPlayers() {
+      const el = document.getElementById('players-list'); if (!el) return;
+      el.innerHTML = '';
+      if (!remotePlayers.size) {
+        el.innerHTML = '<div class="empty-msg">Şu an başka çevrimiçi oyuncu yok.<br/>Ayarlar (⚙️) menüsünden sunucu bağlantısını kontrol edebilirsin.</div>';
+        return;
+      }
+      remotePlayers.forEach((rp) => {
+        const r = document.createElement('div'); r.className = 'row';
+        const sc = rp.scene === 'farm' ? '🌾 Tarlada' : rp.scene === 'mine' ? '⛏️ Madende' : '🏡 Kasabada';
+        r.innerHTML = `<div class="row-main"><div class="item-ico">${rp.avatarUrl ? `<img src="${rp.avatarUrl}" style="width:100%;height:100%;border-radius:9px;object-fit:cover;">` : '👤'}</div><div><b>${rp.username}</b><small>${sc}</small></div></div>`;
+        const b = document.createElement('button');
+        b.textContent = '🐦 Karga (5.000 ₺)'; b.className = 'warm'; b.disabled = state.balance < 5000;
+        b.onclick = () => {
+          applyBalanceDelta(-5000);
+          toast(`🐦 ${rp.username} adlı oyuncunun tarlasına karga sürüsü gönderildi!`, '#f2c97d');
+          renderPlayers();
+        };
+        r.appendChild(b); el.appendChild(r);
+      });
+    }
     document.getElementById('btn-close-smith').onclick = closeAll;
     document.getElementById('btn-close-map').onclick = closeAll;
+    document.getElementById('btn-close-players').onclick = closeAll;
+    document.getElementById('btn-close-settings').onclick = closeAll;
+    document.getElementById('btn-players').onclick = openPlayers;
+    document.getElementById('btn-settings').onclick = openSettings;
+    document.getElementById('btn-save-settings').onclick = () => {
+      const username = document.getElementById('set-username').value.trim();
+      const userId = document.getElementById('set-userid').value.trim();
+      const avatarUrl = document.getElementById('set-avatar').value.trim();
+      const srv = document.getElementById('set-server').value.trim();
+      localStorage.setItem(MP_KEY_USER, JSON.stringify({ username, userId, avatarUrl }));
+      window.SCI_DISCORD_USER = { id: userId, username: username || 'Sen', avatarUrl: avatarUrl || null };
+      if (srv) localStorage.setItem(MP_KEY_SERVER, srv);
+      else localStorage.removeItem(MP_KEY_SERVER);
+      closeAll();
+      connectMultiplayer();
+      toast('✅ Profil ve sunucu ayarları kaydedildi!');
+    };
 
     function renderFullMap() {
       const fc = document.getElementById('fullmap-canvas');
@@ -888,7 +1021,6 @@
       drawStylizedChar(g, 90, 146, state.look, 1, false, 0, 2.05);
       g.restore();
     }
-    document.getElementById('btn-open-market').onclick = openMarket;
     document.getElementById('btn-close-market').onclick = closeAll;
     document.getElementById('btn-open-inv').onclick = toggleInv;
     document.getElementById('btn-close-inv').onclick = closeAll;
@@ -1129,7 +1261,12 @@
       if (k === 'm' && !anyModal() && !e.repeat) { e.preventDefault(); openMap(); return; }
       if (k === 'escape') { closeAll(); return; }
       if (anyModal()) return;
-      if (['1','2','3','4','5','6'].includes(k)) { selectSlot(Number(k) - 1); return; }
+      if (['1','2','3','4','5','6'].includes(k)) {
+        const ids = getContextSlotIds();
+        const picked = ids[Number(k) - 1];
+        if (picked !== undefined) selectSlot(picked);
+        return;
+      }
       keys[k] = true;
       if (k === ' ' && !e.repeat) { e.preventDefault(); if (fs.mode === 'bite') { fs.mode = 'reeling'; fs.progress = 0.28; fs.tension = 0.1; fs.dir = H_DIRS[Math.floor(Math.random()*2)]; fs.ox = 0; } else if (fs.mode === 'idle' && scene === 'town' && activeSlot === 1 && (player.inBoat || player.y > 820)) { isCharging = true; castCharge = 0.08; chargeDir = 1; } else if (fs.mode === 'waiting') fs.mode = 'idle'; }
     });
@@ -1155,13 +1292,38 @@
         if (act) { mouseDown = false; act(); return; }
       }
       if (scene === 'farm') {
+        // Click lily-pad pond to refill watering bucket!
+        if (Math.hypot((wx - 1425) / 145, (wy - 680) / 88) < 1) {
+          state.waterCharges = WATER_MAX; save(); renderHotbar();
+          toast(`🪣 Sulama kovası dolduruldu! (${WATER_MAX}/${WATER_MAX})`, '#8ec5d6');
+          return;
+        }
         for (const fp of FARM_PLOTS) {
           if (wx >= fp.x && wx <= fp.x + fp.w && wy >= fp.y && wy <= fp.y + fp.h) {
             const p = state.plots[fp.idx];
-            if (!p) { if ((state.seeds[selectedSeed]||0)<=0) return toast('Tohum yok!'); const c = CROP_MAP[selectedSeed]; state.seeds[selectedSeed]--; state.plots[fp.idx] = { cropId: c.id, readyAt: Date.now() + c.growSec * (weather==='rain'?750:1000), watered: weather==='rain' }; save(); updateHud(); toast(`${c.emoji} ${c.name} ekildi!`); }
-            else if (Date.now() >= p.readyAt) { const c = CROP_MAP[p.cropId]; state.crops[c.id] = (state.crops[c.id]||0)+1; state.plots[fp.idx] = null; save(); updateHud(); toast(`${c.emoji} ${c.name} hasat edildi!`); }
-            else if (activeSlot === 3 && !p.watered) { p.watered = true; p.readyAt = Date.now() + Math.max(1000, (p.readyAt-Date.now())*0.72); save(); toast('💧 Sulandı!'); }
-            else if (activeSlot === 4 && !p.fertilized && state.fertilizer > 0) { state.fertilizer--; p.fertilized = true; p.readyAt = Date.now() + Math.max(1000, (p.readyAt-Date.now())*0.6); save(); updateHud(); toast('🌿 Gübrelendi!'); }
+            if (!p) {
+              const curSeeds = Number(state.seeds[selectedSeed] || 0);
+              if (curSeeds <= 0) return toast('Tohum yok! Tohum simgesine tıklayıp seç veya Pazardan al.');
+              const c = CROP_MAP[selectedSeed];
+              state.seeds[selectedSeed] = Math.max(0, curSeeds - 1);
+              state.plots[fp.idx] = { cropId: c.id, plantedAt: Date.now(), readyAt: Date.now() + c.growSec * (weather==='rain'?750:1000), watered: weather==='rain' };
+              save(); updateHud(); toast(`${c.emoji} ${c.name} ekildi!`);
+            } else if (Date.now() >= p.readyAt) {
+              const c = CROP_MAP[p.cropId];
+              state.crops[c.id] = (state.crops[c.id] || 0) + 1;
+              state.plots[fp.idx] = null;
+              save(); updateHud(); toast(`${c.emoji} ${c.name} hasat edildi!`);
+            } else if (activeSlot === 3 && !p.watered) {
+              if ((state.waterCharges || 0) <= 0) return toast('🪣 Kova boş! Gölete tıklayarak su doldur.');
+              state.waterCharges = Math.max(0, state.waterCharges - 1);
+              p.watered = true;
+              p.readyAt = Date.now() + Math.max(1000, (p.readyAt - Date.now()) * 0.72);
+              save(); renderHotbar(); toast('💧 Sulandı!');
+            } else if (activeSlot === 4 && !p.fertilized && state.fertilizer > 0) {
+              state.fertilizer--; p.fertilized = true;
+              p.readyAt = Date.now() + Math.max(1000, (p.readyAt - Date.now()) * 0.6);
+              save(); updateHud(); toast('🌿 Gübrelendi!');
+            }
             return;
           }
         }
@@ -2159,27 +2321,27 @@
       }
     }
 
-    // Farm pond animation (still uses farm_bg.jpg!)
+    // Farm pond water-only animation (tight inner ellipse — surrounding rocks stay 100% still!)
     function drawAnimatedFarmPond(img, worldW, worldH) {
       const iw = img.naturalWidth, ih = img.naturalHeight;
       ctx.save();
-      ctx.beginPath(); ctx.ellipse(1425, 680, 178, 108, 0, 0, Math.PI * 2); ctx.clip();
-      for (let dy = 572; dy < 788; dy += 5) {
+      ctx.beginPath(); ctx.ellipse(1425, 680, 126, 68, 0, 0, Math.PI * 2); ctx.clip();
+      for (let dy = 612; dy < 748; dy += 5) {
         const srcY = (dy / worldH) * ih, srcH = (6 / worldH) * ih;
-        const wx = Math.sin(t * 2.0 + dy * 0.065) * 2.6 + Math.sin(t * 3.4 - dy * 0.11) * 0.9;
+        const wx = Math.sin(t * 2.0 + dy * 0.065) * 2.0 + Math.sin(t * 3.4 - dy * 0.11) * 0.7;
         ctx.drawImage(img, 0, srcY, iw, srcH, wx, dy, worldW, 5.5);
       }
-      for (let i = 0; i < 6; i++) {
-        const rx = 1320 + ((i * 67 + t * 8) % 210), ry = 620 + (i % 3) * 42 + Math.sin(t * 1.8 + i) * 4;
-        const a = Math.max(0, Math.sin(t * 2.6 + i * 1.5)) * 0.32;
-        ctx.strokeStyle = `rgba(245, 253, 255, ${a.toFixed(3)})`; ctx.lineWidth = 1.6;
-        ctx.beginPath(); ctx.moveTo(rx, ry); ctx.quadraticCurveTo(rx + 12, ry - 3, rx + 24, ry); ctx.stroke();
+      for (let i = 0; i < 5; i++) {
+        const rx = 1345 + ((i * 53 + t * 8) % 150), ry = 638 + (i % 3) * 28 + Math.sin(t * 1.8 + i) * 3;
+        const a = Math.max(0, Math.sin(t * 2.6 + i * 1.5)) * 0.30;
+        ctx.strokeStyle = `rgba(245, 253, 255, ${a.toFixed(3)})`; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(rx, ry); ctx.quadraticCurveTo(rx + 10, ry - 2.5, rx + 20, ry); ctx.stroke();
       }
       ctx.restore();
-      [[1375, 702], [1482, 650]].forEach(([px, py], i) => {
+      [[1388, 694], [1468, 660]].forEach(([px, py], i) => {
         const p = (t * 0.5 + i * 0.45) % 1;
-        ctx.strokeStyle = `rgba(240, 252, 255, ${((1 - p) * 0.36).toFixed(3)})`; ctx.lineWidth = 1.2;
-        ctx.beginPath(); ctx.ellipse(px, py, 14 + p * 26, 7 + p * 12, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = `rgba(240, 252, 255, ${((1 - p) * 0.34).toFixed(3)})`; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.ellipse(px, py, 12 + p * 20, 6 + p * 10, 0, 0, Math.PI * 2); ctx.stroke();
       });
     }
 
@@ -2428,13 +2590,25 @@
         }
         ctx.textAlign = 'center';
         if (p) {
-          const c = CROP_MAP[p.cropId], left = (p.readyAt - now) / 1000;
-          if (left <= 0) {
-            ctx.font = '14px Segoe UI'; ctx.fillText(c.emoji, fp.x + fp.w / 2, fp.y + 18);
-            ctx.fillStyle = '#e0f5d8'; ctx.font = 'bold 6px Segoe UI'; ctx.fillText('HASAT', fp.x + fp.w / 2, fp.y + 26);
+          const c = CROP_MAP[p.cropId];
+          const totalMs = Math.max(1000, c.growSec * 1000);
+          const leftMs = Math.max(0, p.readyAt - now);
+          const prog = Math.max(0, Math.min(1, 1 - leftMs / totalMs));
+          const cx = fp.x + fp.w / 2, cy = fp.y + fp.h / 2;
+          // Pure visual growth stages — NO countdown text!
+          if (leftMs <= 0) {
+            const pop = Math.sin(t * 4.5 + fp.idx) * 1.8;
+            ctx.font = '18px Segoe UI';
+            ctx.fillText(c.emoji, cx, cy + 7 + pop);
+          } else if (prog < 0.28) {
+            ctx.fillStyle = '#d4b483';
+            ctx.beginPath(); ctx.arc(cx - 4, cy + 1, 2.2, 0, Math.PI * 2); ctx.arc(cx + 4, cy + 2, 2.0, 0, Math.PI * 2); ctx.fill();
+          } else if (prog < 0.62) {
+            ctx.font = '13px Segoe UI';
+            ctx.fillText('🌱', cx, cy + 6);
           } else {
-            ctx.font = '12px Segoe UI'; ctx.fillText((1 - left / c.growSec) > 0.5 ? '🌿' : '🌱', fp.x + fp.w / 2, fp.y + 17);
-            ctx.fillStyle = '#f7dba0'; ctx.font = 'bold 6px Segoe UI'; ctx.fillText(fmtTime(left), fp.x + fp.w / 2, fp.y + 26);
+            ctx.font = '15px Segoe UI';
+            ctx.fillText('🌿', cx, cy + 6);
           }
         }
         ctx.textAlign = 'left';
