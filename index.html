@@ -411,26 +411,32 @@
     let mouseDown = false, isCharging = false, castCharge = 0, chargeDir = 1;
     let timeOfDay = 0.36, weather = 'sunny', weatherTimer = 90, t = 0;
 
-    // Modular piece-by-piece village buildings (separate transparent PNG sprites!)
+    // Exact pixel-mapped Home Town buildings in town_bg.jpg (2400x1480 — matches activity_cover.png!)
     const BUILDINGS = [
-      { id: 'farmhouse',  x: 310,  y: 175, w: 340, h: 310, roof: '#b56357', wall: '#f2e9d8', sign: '🌾 Çiftliğim',    signX: 480,  signY: 162, doorX: 500,  doorY: 472, prompt: 'Tıkla: Kendi Tarlana Gir', draw: false },
-      { id: 'townhall',   x: 1030, y: 78,  w: 340, h: 332, roof: '#7c5c8a', wall: '#f5efe2', sign: '🏛️ Belediye',     signX: 1200, signY: 66,  doorX: 1200, doorY: 398, prompt: 'Tıkla: Discord Sunucusuna Katıl', draw: false },
-      { id: 'market',     x: 1660, y: 178, w: 390, h: 264, roof: '#5b7d94', wall: '#f2ede2', sign: '🛒 Pazar',        signX: 1855, signY: 166, doorX: 1835, doorY: 432, prompt: 'Tıkla: Pazarı Aç', draw: false },
-      { id: 'blacksmith', x: 345,  y: 675, w: 360, h: 286, roof: '#6b645c', wall: '#e6dfd2', sign: '🔨 Demircilik',   signX: 525,  signY: 660, doorX: 525,  doorY: 948, prompt: 'Tıkla: Demircilik Atölyesi', draw: false },
-      { id: 'cafe',       x: 1625, y: 585, w: 390, h: 406, roof: '#b8845a', wall: '#f5ecd9', sign: '☕ Sahil Kafesi', signX: 1820, signY: 572, doorX: 1835, doorY: 968, prompt: 'Tıkla: Sahil Kafesi (Yakında)', draw: false },
+      { id: 'farmhouse',  x: 295,  y: 190, w: 380, h: 335, roof: '#b56357', wall: '#f2e9d8', sign: '🌾 Çiftliğim',    signX: 485,  signY: 185, doorX: 525,  doorY: 530, prompt: 'Tıkla: Kendi Tarlana Gir', draw: false },
+      { id: 'townhall',   x: 1015, y: 80,  w: 370, h: 420, roof: '#7c5c8a', wall: '#f5efe2', sign: '🏛️ Belediye',     signX: 1200, signY: 92,  doorX: 1200, doorY: 500, prompt: 'Tıkla: Discord Sunucusuna Katıl', draw: false },
+      { id: 'market',     x: 1620, y: 225, w: 470, h: 350, roof: '#5b7d94', wall: '#f2ede2', sign: '🛒 Pazar',        signX: 1855, signY: 220, doorX: 1805, doorY: 575, prompt: 'Tıkla: Pazarı Aç', draw: false },
+      { id: 'blacksmith', x: 345,  y: 720, w: 400, h: 355, roof: '#6b645c', wall: '#e6dfd2', sign: '🔨 Demircilik',   signX: 545,  signY: 715, doorX: 635,  doorY: 1075, prompt: 'Tıkla: Demircilik Atölyesi', draw: false },
+      { id: 'cafe',       x: 1555, y: 630, w: 555, h: 455, roof: '#b8845a', wall: '#f5ecd9', sign: '☕ Sahil Kafesi', signX: 1835, signY: 625, doorX: 1805, doorY: 1085, prompt: 'Tıkla: Sahil Kafesi (Yakında)', draw: false },
     ];
-    // No invisible baked stone walls — empty town_ground.jpg has open walkable meadows & paths!
-    const STONE_WALLS = [];
-    // Diagonal coastline matching assets/town_ground.jpg (sand everywhere north of this line!)
+    // Stone walls painted into town_bg.jpg (solid collision!)
+    const STONE_WALLS = [
+      { x: 1070, y: 970, w: 260, h: 55 },  // lower plaza curved wall
+      { x: 910,  y: 150, w: 155, h: 65 },  // top-left wall
+      { x: 1420, y: 135, w: 155, h: 75 },  // top-right wall
+      { x: 0,    y: 635, w: 240, h: 100 }, // left field wall
+      { x: 2145, y: 540, w: 255, h: 110 }, // right cliff wall
+    ];
+    // Diagonal coastline matching town_bg.jpg (sand everywhere north of this line!)
     function coastWaterY(x) {
       if (inExpedition) return 1015;
-      if (x < 980) return 1480;
-      if (x < 1480) return 1480 - (x - 980) * (150 / 500);
-      if (x < 1860) return 1330 - (x - 1480) * (140 / 380);
-      if (x < 2180) return 1190 - (x - 1860) * (160 / 320);
-      return 1030 - (x - 2180) * (80 / 220);
+      if (x < 640) return 1480;
+      if (x < 1150) return 1480 - (x - 640) * (140 / 510);
+      if (x < 1680) return 1340 - (x - 1150) * (65 / 530);
+      if (x < 2150) return 1275 - (x - 1680) * (210 / 470);
+      return 1065 - (x - 2150) * (50 / 250);
     }
-    // Exact diagonal wooden pier deck geometry matching assets/pier.png (1485,1185 295x204)
+    // Exact diagonal wooden pier deck geometry matching town_bg.jpg
     const PIER_AX = 1522, PIER_AY = 1222; // land-side entrance center
     const PIER_BX = 1726, PIER_BY = 1348; // sea-side tip center
     const PIER_HW = 34;                   // half-width of walkable planks
@@ -1693,9 +1699,16 @@
       const dScale = scene === 'town' ? Math.max(0.82, Math.min(1.16, 0.8 + (y / TOWN_H) * 0.36)) : 1;
       const look = isPlayer ? state.look : { hairStyle: 'short', hairColor: '#4a3525', eyeColor: '#2d4a5e', hatStyle: 'angler', shirtColor: shirt };
 
-      // Real Y-sorting handles town buildings, trees, bushes & fountain cleanly!
+      // Smooth partial roof/wall occlusion using even-odd clipping against town_bg.jpg buildings!
       ctx.save();
-      if (scene === 'farm' && y < 290) {
+      if (scene === 'town' && !inExpedition) {
+        ctx.beginPath();
+        ctx.rect(-500, -500, TOWN_W + 1000, TOWN_H + 1000);
+        for (const b of BUILDINGS) {
+          if (y < b.y + b.h * 0.62) ctx.rect(b.x + 12, b.y + 8, b.w - 24, b.h * 0.56);
+        }
+        ctx.clip('evenodd');
+      } else if (scene === 'farm' && y < 290) {
         ctx.beginPath();
         ctx.rect(-500, -500, FARM_W + 1000, FARM_H + 1000);
         ctx.rect(FARM_W / 2 - 190, 40, 380, 228);
@@ -1910,7 +1923,7 @@
 
     // ==================== MODULAR PIECE-BY-PIECE ASSETS (TRUE TRANSPARENT PNGs) ====================
     const loadImg = (src) => { const im = new Image(); im.src = src; return im; };
-    const BG_TOWN = loadImg('assets/town_ground.jpg');
+    const BG_TOWN = loadImg('town_bg.jpg');
     const BG_FARM = loadImg('farm_bg.jpg');
     const BG_MINE = loadImg('mine_bg.jpg');
     const SPR_OAK = loadImg('assets/oak_tree.png');
@@ -1979,48 +1992,118 @@
       ctx.restore();
     }
 
+    // Soft feathered offscreen cutouts directly from town_bg.jpg so EVERY tree, bush & grass tuft moves seamlessly!
+    function buildSwaySprite(img, worldW, worldH, cx, cy, rx, ry, amp, freq, ph, mode = 'canopy') {
+      const iw = img.naturalWidth, ih = img.naturalHeight;
+      if (!iw || !ih) return null;
+      const sx = ((cx - rx) / worldW) * iw, sy = ((cy - ry) / worldH) * ih;
+      const sw = ((rx * 2) / worldW) * iw, sh = ((ry * 2) / worldH) * ih;
+      const dw = Math.max(8, Math.round(rx * 2)), dh = Math.max(8, Math.round(ry * 2));
+      const c = document.createElement('canvas'); c.width = dw; c.height = dh;
+      const g = c.getContext('2d');
+      g.drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh);
+      g.globalCompositeOperation = 'destination-in';
+      const mg = g.createRadialGradient(dw / 2, dh * (mode === 'grass' ? 0.56 : 0.48), Math.min(dw, dh) * 0.16, dw / 2, dh * 0.5, Math.max(dw, dh) * 0.49);
+      mg.addColorStop(0, 'rgba(0,0,0,1)');
+      mg.addColorStop(0.58, 'rgba(0,0,0,0.88)');
+      mg.addColorStop(0.84, 'rgba(0,0,0,0.34)');
+      mg.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = mg; g.fillRect(0, 0, dw, dh);
+      g.globalCompositeOperation = 'source-over';
+      return { canvas: c, cx, cy, rx, ry, dw, dh, amp, freq, ph, mode };
+    }
+
+    const TOWN_SWAY_DEFS = [
+      { cx: 135,  cy: 200,  rx: 128, ry: 148, amp: 0.048, freq: 1.15, ph: 0.2, mode: 'canopy' },
+      { cx: 350,  cy: 95,   rx: 112, ry: 112, amp: 0.044, freq: 1.22, ph: 1.1, mode: 'canopy' },
+      { cx: 525,  cy: 125,  rx: 96,  ry: 98,  amp: 0.042, freq: 1.32, ph: 2.0, mode: 'canopy' },
+      { cx: 838,  cy: 105,  rx: 122, ry: 112, amp: 0.046, freq: 1.18, ph: 2.8, mode: 'canopy' },
+      { cx: 1022, cy: 292,  rx: 74,  ry: 82,  amp: 0.040, freq: 1.40, ph: 3.4, mode: 'canopy' },
+      { cx: 1388, cy: 288,  rx: 76,  ry: 82,  amp: 0.040, freq: 1.36, ph: 4.1, mode: 'canopy' },
+      { cx: 1815, cy: 105,  rx: 122, ry: 112, amp: 0.046, freq: 1.20, ph: 4.9, mode: 'canopy' },
+      { cx: 2015, cy: 175,  rx: 98,  ry: 122, amp: 0.045, freq: 1.26, ph: 5.5, mode: 'canopy' },
+      { cx: 2170, cy: 202,  rx: 108, ry: 132, amp: 0.048, freq: 1.14, ph: 0.8, mode: 'canopy' },
+      { cx: 2295, cy: 315,  rx: 118, ry: 142, amp: 0.048, freq: 1.18, ph: 1.7, mode: 'canopy' },
+      { cx: 120,  cy: 965,  rx: 132, ry: 148, amp: 0.050, freq: 1.12, ph: 2.4, mode: 'canopy' },
+      { cx: 235,  cy: 1090, rx: 98,  ry: 104, amp: 0.042, freq: 1.30, ph: 3.2, mode: 'canopy' },
+      { cx: 175,  cy: 420,  rx: 82,  ry: 68,  amp: 0.058, freq: 1.9,  ph: 0.6, mode: 'grass' },
+      { cx: 655,  cy: 175,  rx: 86,  ry: 58,  amp: 0.055, freq: 2.0,  ph: 1.4, mode: 'grass' },
+      { cx: 1555, cy: 172,  rx: 88,  ry: 58,  amp: 0.055, freq: 2.05, ph: 2.2, mode: 'grass' },
+      { cx: 292,  cy: 648,  rx: 88,  ry: 64,  amp: 0.058, freq: 2.1,  ph: 2.9, mode: 'grass' },
+      { cx: 505,  cy: 622,  rx: 86,  ry: 62,  amp: 0.052, freq: 2.2,  ph: 3.7, mode: 'grass' },
+      { cx: 718,  cy: 518,  rx: 86,  ry: 62,  amp: 0.052, freq: 2.15, ph: 4.3, mode: 'grass' },
+      { cx: 945,  cy: 588,  rx: 72,  ry: 58,  amp: 0.062, freq: 2.3,  ph: 5.0, mode: 'grass' },
+      { cx: 1462, cy: 582,  rx: 74,  ry: 58,  amp: 0.062, freq: 2.25, ph: 5.7, mode: 'grass' },
+      { cx: 1582, cy: 605,  rx: 78,  ry: 56,  amp: 0.058, freq: 2.15, ph: 0.9, mode: 'grass' },
+      { cx: 2195, cy: 585,  rx: 96,  ry: 76,  amp: 0.056, freq: 1.85, ph: 1.8, mode: 'grass' },
+      { cx: 2282, cy: 725,  rx: 88,  ry: 74,  amp: 0.056, freq: 1.9,  ph: 2.6, mode: 'grass' },
+      { cx: 1200, cy: 888,  rx: 96,  ry: 54,  amp: 0.064, freq: 2.35, ph: 3.5, mode: 'grass' },
+      { cx: 1062, cy: 1085, rx: 72,  ry: 48,  amp: 0.065, freq: 2.4,  ph: 4.4, mode: 'grass' },
+      { cx: 1358, cy: 1018, rx: 76,  ry: 50,  amp: 0.062, freq: 2.3,  ph: 5.2, mode: 'grass' },
+      { cx: 845,  cy: 1185, rx: 98,  ry: 52,  amp: 0.072, freq: 2.45, ph: 0.4, mode: 'grass' },
+      { cx: 615,  cy: 1215, rx: 78,  ry: 48,  amp: 0.072, freq: 2.5,  ph: 1.6, mode: 'grass' },
+      { cx: 285,  cy: 1230, rx: 88,  ry: 56,  amp: 0.068, freq: 2.35, ph: 2.5, mode: 'grass' },
+      { cx: 185,  cy: 1345, rx: 82,  ry: 56,  amp: 0.068, freq: 2.3,  ph: 3.9, mode: 'grass' },
+    ];
+    let TOWN_SWAY = null;
+    function drawSwayingTownFoliage() {
+      if (!TOWN_SWAY && BG_TOWN.complete && BG_TOWN.naturalWidth > 0) {
+        TOWN_SWAY = TOWN_SWAY_DEFS.map((d) => buildSwaySprite(BG_TOWN, TOWN_W, TOWN_H, d.cx, d.cy, d.rx, d.ry, d.amp, d.freq, d.ph, d.mode)).filter(Boolean);
+      }
+      if (!TOWN_SWAY) return;
+      for (let i = 0; i < TOWN_SWAY.length; i++) {
+        const s = TOWN_SWAY[i];
+        const gust = 0.65 + 0.35 * Math.sin(t * 0.58 - s.cx * 0.0014 + s.cy * 0.0006);
+        const wave = Math.sin(t * s.freq + s.ph - s.cx * 0.0022) * 0.72 + Math.sin(t * s.freq * 1.9 + s.ph * 1.3) * 0.28;
+        const skew = wave * s.amp * gust;
+        const lift = 1 + Math.sin(t * s.freq * 0.8 + s.ph) * 0.012 * gust;
+        ctx.save();
+        ctx.translate(s.cx, s.cy + s.ry * 0.72);
+        ctx.transform(1, 0, skew, lift, 0, 0);
+        ctx.drawImage(s.canvas, -s.dw / 2, -s.dh * 0.86);
+        ctx.restore();
+      }
+    }
+
     function drawAnimatedOcean(img, worldW, worldH) {
       const iw = img.naturalWidth, ih = img.naturalHeight;
       ctx.save();
-      // Diagonal shoreline polygon traced to assets/town_ground.jpg foam edge
+      // Exact diagonal shoreline polygon traced along town_bg.jpg foam line
       ctx.beginPath();
-      ctx.moveTo(960, worldH);
-      ctx.lineTo(1235, 1390);
-      ctx.lineTo(1520, 1315);
-      ctx.lineTo(1820, 1205);
-      ctx.lineTo(2075, 1085);
-      ctx.lineTo(2280, 980);
-      ctx.lineTo(worldW, 940);
+      ctx.moveTo(620, worldH);
+      ctx.lineTo(845, 1410);
+      ctx.lineTo(1065, 1345);
+      ctx.lineTo(1320, 1318);
+      ctx.lineTo(1560, 1280);
+      ctx.lineTo(1760, 1235);
+      ctx.lineTo(1990, 1145);
+      ctx.lineTo(2225, 1025);
+      ctx.lineTo(worldW, 995);
       ctx.lineTo(worldW, worldH);
       ctx.closePath();
       ctx.clip();
 
-      // Full-opacity 6px horizontal wave strips (zero ghosting!)
       const stripH = 6;
-      for (let dy = 940; dy < worldH; dy += stripH) {
-        const depth = Math.max(0, Math.min(1, (dy - 980) / 460));
-        const srcY = (dy / worldH) * ih;
-        const srcH = ((stripH + 2) / worldH) * ih;
+      for (let dy = 995; dy < worldH; dy += stripH) {
+        const depth = Math.max(0, Math.min(1, (dy - 1020) / 420));
+        const srcY = (dy / worldH) * ih, srcH = ((stripH + 2) / worldH) * ih;
         const wx = Math.sin(t * 1.9 + dy * 0.036) * (2.6 + depth * 4.4) + Math.sin(t * 3.2 - dy * 0.072) * (1.2 + depth * 1.7);
         const wy = Math.sin(t * 2.3 + dy * 0.045) * (0.9 + depth * 1.3);
         ctx.drawImage(img, 0, srcY, iw, srcH, wx - 6, dy + wy, worldW + 12, stripH + 2.5);
       }
-      // Sunlit caustic crests
       ctx.lineCap = 'round';
-      for (let w = 0; w < 20; w++) {
-        const baseX = ((w * 125 + t * (22 + (w % 3) * 8)) % (worldW - 920)) + 980;
-        const baseY = 1040 + ((w * 59) % 410) + Math.sin(t * 1.5 + w) * 6;
+      for (let w = 0; w < 22; w++) {
+        const baseX = ((w * 145 + t * (20 + (w % 3) * 7)) % (worldW - 560)) + 610;
+        const baseY = 1090 + ((w * 53) % 360) + Math.sin(t * 1.4 + w) * 6;
         const len = 34 + (w % 4) * 18;
-        const alpha = 0.08 + 0.14 * Math.max(0, Math.sin(t * 2.3 + w * 1.3));
+        const alpha = 0.08 + 0.14 * Math.max(0, Math.sin(t * 2.2 + w * 1.3));
         ctx.strokeStyle = `rgba(242, 252, 255, ${alpha.toFixed(3)})`;
-        ctx.lineWidth = 2.1 + (w % 2);
-        ctx.beginPath();
-        ctx.moveTo(baseX, baseY);
+        ctx.lineWidth = 2.0 + (w % 2);
+        ctx.beginPath(); ctx.moveTo(baseX, baseY);
         ctx.quadraticCurveTo(baseX + len * 0.5, baseY - 5 - Math.sin(t * 2.6 + w) * 3, baseX + len, baseY + 1);
         ctx.stroke();
       }
-      // Washing shoreline foam ribbon
-      const foamPts = [[980, 1472], [1240, 1388], [1525, 1312], [1825, 1202], [2080, 1082], [2285, 978], [2400, 942]];
+      const foamPts = [[640, 1468], [860, 1406], [1085, 1344], [1325, 1318], [1565, 1280], [1780, 1228], [2005, 1142], [2230, 1028], [2400, 1002]];
       for (let layer = 0; layer < 2; layer++) {
         const wash = Math.sin(t * 1.38 + layer * 2.0) * 7.5 + layer * 10;
         const fa = layer === 0 ? (0.36 + 0.16 * Math.sin(t * 1.38)) : (0.18 + 0.1 * Math.sin(t * 1.38 + 1.8));
@@ -2034,39 +2117,46 @@
         ctx.stroke();
       }
       ctx.restore();
-    }
 
-    function drawModularFountain() {
-      const fx = 1200, fy = 710, fw = 232, fh = 184;
-      drawShadow(fx, fy + 66, 112, 42, 0.24);
-      if (SPR_FOUNTAIN.complete && SPR_FOUNTAIN.naturalWidth > 0) {
-        ctx.drawImage(SPR_FOUNTAIN, fx - fw / 2, fy - fh / 2, fw, fh);
-      }
-      // Live expanding ripple rings & sparkling water spray droplets
-      for (let i = 0; i < 3; i++) {
-        const p = (t * 0.85 + i * 0.33) % 1;
-        ctx.strokeStyle = `rgba(240, 252, 255, ${((1 - p) * 0.52).toFixed(3)})`; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.ellipse(fx, fy + 16, 20 + p * 60, 9 + p * 27, 0, 0, Math.PI * 2); ctx.stroke();
-      }
-      for (let d = 0; d < 8; d++) {
-        const ang = (d / 8) * Math.PI * 2, p = (t * 2.2 + d * 0.25) % 1;
-        const sx = fx + Math.cos(ang) * p * 28;
-        const sy = fy - 42 + Math.sin(ang) * p * 8 - Math.sin(p * Math.PI) * 16 + p * 46;
-        ctx.fillStyle = `rgba(248, 254, 255, ${((1 - p) * 0.72).toFixed(3)})`;
-        ctx.beginPath(); ctx.arc(sx, sy, 1.9, 0, Math.PI * 2); ctx.fill();
-      }
-    }
+      // Re-stamp the painted wooden pier RIGIDLY on top so planks never ripple!
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(1480, 1185); ctx.lineTo(1570, 1148); ctx.lineTo(1796, 1308);
+      ctx.lineTo(1796, 1384); ctx.lineTo(1708, 1418); ctx.lineTo(1480, 1252);
+      ctx.closePath(); ctx.clip();
+      ctx.drawImage(img, 0, 0, worldW, worldH);
+      ctx.restore();
 
-    function drawModularPier() {
-      if (SPR_PIER.complete && SPR_PIER.naturalWidth > 0) {
-        ctx.drawImage(SPR_PIER, 1485, 1185, 295, 204);
-      }
-      [[1570, 1300], [1695, 1380], [1760, 1345]].forEach(([px, py], i) => {
-        const r = 10 + ((t * 18 + i * 9) % 22);
-        const a = Math.max(0, 1 - (r - 10) / 22) * 0.42;
-        ctx.strokeStyle = `rgba(245, 252, 255, ${a.toFixed(3)})`; ctx.lineWidth = 1.5;
+      [[1562, 1314], [1690, 1404], [1768, 1362]].forEach(([px, py], i) => {
+        const r = 10 + ((t * 18 + i * 9) % 24);
+        const a = Math.max(0, 1 - (r - 10) / 24) * 0.42;
+        ctx.strokeStyle = `rgba(245, 252, 255, ${a.toFixed(3)})`; ctx.lineWidth = 1.6;
         ctx.beginPath(); ctx.ellipse(px, py, r, r * 0.45, 0, 0, Math.PI * 2); ctx.stroke();
       });
+    }
+
+    function drawAnimatedFountain(img, worldW, worldH) {
+      const iw = img.naturalWidth, ih = img.naturalHeight;
+      ctx.save();
+      ctx.beginPath(); ctx.ellipse(1200, 704, 82, 42, 0, 0, Math.PI * 2); ctx.clip();
+      for (let dy = 662; dy < 746; dy += 4) {
+        const srcY = (dy / worldH) * ih, srcH = (5 / worldH) * ih;
+        const wx = Math.sin(t * 3.2 + dy * 0.14) * 1.8;
+        ctx.drawImage(img, 0, srcY, iw, srcH, wx, dy, worldW, 4.5);
+      }
+      ctx.restore();
+      for (let i = 0; i < 3; i++) {
+        const p = (t * 0.85 + i * 0.33) % 1;
+        ctx.strokeStyle = `rgba(240, 252, 255, ${((1 - p) * 0.55).toFixed(3)})`; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.ellipse(1200, 705, 18 + p * 60, 9 + p * 29, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+      for (let d = 0; d < 8; d++) {
+        const ang = (d / 8) * Math.PI * 2, p = (t * 2.1 + d * 0.25) % 1;
+        const sx = 1200 + Math.cos(ang) * p * 32;
+        const sy = 640 + Math.sin(ang) * p * 10 - Math.sin(p * Math.PI) * 18 + p * 42;
+        ctx.fillStyle = `rgba(245, 253, 255, ${((1 - p) * 0.72).toFixed(3)})`;
+        ctx.beginPath(); ctx.arc(sx, sy, 2.0, 0, Math.PI * 2); ctx.fill();
+      }
     }
 
     // Farm pond animation (still uses farm_bg.jpg!)
@@ -2129,10 +2219,12 @@
         }
         ctx.fillStyle = currentBiome.fog; ctx.fillRect(0, 0, TOWN_W, TOWN_H);
       } else if (BG_TOWN.complete && BG_TOWN.naturalWidth > 0) {
-        // 1. Clean empty terrain ground + animated ocean
+        // 1. Exact activity_cover.png / town_bg.jpg artwork + animated sea, fountain, foliage & smoke!
         ctx.drawImage(BG_TOWN, 0, 0, TOWN_W, TOWN_H);
         drawAnimatedOcean(BG_TOWN, TOWN_W, TOWN_H);
-        drawModularPier();
+        drawAnimatedFountain(BG_TOWN, TOWN_W, TOWN_H);
+        drawSwayingTownFoliage();
+        drawChimneySmoke(466, 760, 4);
         // 2. Flowing sunlit breeze sheen sweeping West -> East
         for (let b = 0; b < 3; b++) {
           const bx = ((b * 920 + t * 56) % (TOWN_W + 700)) - 350;
@@ -2183,49 +2275,6 @@
         (expRegion.bushes || []).forEach((bs) => list.push({ y: bs.y, fn: () => { drawShadow(bs.x, bs.y - 2, 46 * bs.s, 15 * bs.s, 0.18); drawSwaySprite(SPR_BUSH, bs.x, bs.y, bs.s, 0.056, 1.85, bs.ph); } }));
         (expRegion.grasses || []).forEach((gr) => list.push({ y: gr.y, fn: () => drawSwaySprite(SPR_GRASS, gr.x, gr.y, gr.s, 0.14, 2.4, gr.ph, gr.flip) }));
         if (!expRegion.chest.opened) list.push({ y: expRegion.chest.y, fn: () => { ctx.fillStyle = '#8c5a2b'; ctx.beginPath(); ctx.roundRect(expRegion.chest.x - 18, expRegion.chest.y - 12, 36, 24, 6); ctx.fill(); ctx.fillStyle = '#f7dba0'; ctx.fillRect(expRegion.chest.x - 18, expRegion.chest.y - 2, 36, 5); } });
-      } else {
-        // Buildings
-        BUILDINGS.forEach((b) => {
-          list.push({
-            y: b.y + b.h - 24,
-            fn: () => {
-              drawShadow(b.x + b.w / 2, b.y + b.h - 16, b.w * 0.48, 28, 0.24);
-              const im = SPR_BLD[b.id];
-              if (im && im.complete && im.naturalWidth > 0) ctx.drawImage(im, b.x, b.y, b.w, b.h);
-              if (b.id === 'blacksmith') drawChimneySmoke(b.x + 235, b.y + 42, 4);
-              if (b.id === 'farmhouse') drawChimneySmoke(b.x + 215, b.y + 18, 3);
-            }
-          });
-        });
-        // Central stone fountain
-        list.push({ y: 745, fn: drawModularFountain });
-        // Individual swaying oak & pine trees
-        MOD_TREES.forEach((tr) => {
-          list.push({
-            y: tr.y,
-            fn: () => {
-              drawShadow(tr.x, tr.y - 4, 82 * tr.s, 28 * tr.s, 0.24);
-              drawSwaySprite(tr.type === 'pine' ? SPR_PINE : SPR_OAK, tr.x, tr.y, tr.s, tr.type === 'pine' ? 0.044 : 0.046, tr.type === 'pine' ? 1.25 : 1.12, tr.ph);
-            }
-          });
-        });
-        // Individual swaying flowering bushes
-        MOD_BUSHES.forEach((bs) => {
-          list.push({
-            y: bs.y,
-            fn: () => {
-              drawShadow(bs.x, bs.y - 2, 54 * bs.s, 18 * bs.s, 0.2);
-              drawSwaySprite(SPR_BUSH, bs.x, bs.y, bs.s, 0.056, 1.85, bs.ph);
-            }
-          });
-        });
-        // Individual waving meadow grass & daisy clumps
-        MOD_GRASS.forEach((gr) => {
-          list.push({
-            y: gr.y,
-            fn: () => drawSwaySprite(SPR_GRASS, gr.x, gr.y, gr.s, 0.145, 2.55, gr.ph, gr.flip)
-          });
-        });
       }
       // Remote multiplayer players in the same scene & room!
       if (!inExpedition) {
