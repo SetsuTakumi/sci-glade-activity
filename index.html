@@ -279,15 +279,6 @@
           </div>
         </div>
       </div>
-      <details class="box" style="margin-bottom:12px;">
-        <summary style="cursor:pointer; font-family:Georgia,serif; font-size:13px; color:#f7dba0; font-weight:700; list-style:none;">👤 Gelişmiş: Discord Profili & Sunucu ▾</summary>
-        <div style="display:grid; gap:8px; margin-top:10px;">
-          <input id="set-username" placeholder="Discord Kullanıcı Adın" style="padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:rgba(18,15,11,0.75);color:#fbf6eb;user-select:text;" />
-          <input id="set-userid" placeholder="Discord User ID (Cüzdan senkronu için)" style="padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:rgba(18,15,11,0.75);color:#fbf6eb;user-select:text;" />
-          <input id="set-avatar" placeholder="Profil Fotoğrafı URL (https://...)" style="padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:rgba(18,15,11,0.75);color:#fbf6eb;user-select:text;" />
-          <input id="set-server" placeholder="wss://sunucun.com veya ws://localhost:3080" style="width:100%;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:rgba(18,15,11,0.75);color:#fbf6eb;user-select:text;" />
-        </div>
-      </details>
       <div style="display:flex; justify-content:flex-end; gap:8px;">
         <button id="btn-save-settings" class="sage">💾 Ayarları Kaydet</button>
       </div>
@@ -1122,7 +1113,6 @@
 
     const openSettings = () => {
       closeAll();
-      const saved = JSON.parse(localStorage.getItem(MP_KEY_USER) || 'null') || {};
       const volEl = document.getElementById('set-vol');
       const volLbl = document.getElementById('set-vol-lbl');
       const sfxEl = document.getElementById('set-sfx');
@@ -1131,10 +1121,6 @@
       if (volLbl) volLbl.textContent = `${Math.round(audioCfg.vol * 100)}%`;
       if (sfxEl) sfxEl.checked = !!audioCfg.sfx;
       if (ambEl) ambEl.checked = !!audioCfg.amb;
-      document.getElementById('set-username').value = saved.username || window.SCI_DISCORD_USER?.username || '';
-      document.getElementById('set-userid').value = saved.userId || window.SCI_DISCORD_USER?.id || '';
-      document.getElementById('set-avatar').value = saved.avatarUrl || window.SCI_DISCORD_USER?.avatarUrl || '';
-      document.getElementById('set-server').value = localStorage.getItem(MP_KEY_SERVER) || '';
       settingsModal.classList.add('open'); renderHotbar(); renderSeedHud();
     };
     document.getElementById('set-vol')?.addEventListener('input', (e) => {
@@ -1150,7 +1136,7 @@
       const el = document.getElementById('players-list'); if (!el) return;
       el.innerHTML = '';
       if (!remotePlayers.size) {
-        el.innerHTML = '<div class="empty-msg">Şu an başka çevrimiçi oyuncu yok.<br/>Ayarlar (⚙️) menüsünden sunucu bağlantısını kontrol edebilirsin.</div>';
+        el.innerHTML = '<div class="empty-msg">Şu an ses kanalında başka çevrimiçi oyuncu yok.<br/>Aynı ses kanalındaki herkes otomatik olarak burada görünür!</div>';
         return;
       }
       remotePlayers.forEach((rp) => {
@@ -1174,18 +1160,9 @@
     document.getElementById('btn-players').onclick = openPlayers;
     document.getElementById('btn-settings').onclick = openSettings;
     document.getElementById('btn-save-settings').onclick = () => {
-      const username = document.getElementById('set-username').value.trim();
-      const userId = document.getElementById('set-userid').value.trim();
-      const avatarUrl = document.getElementById('set-avatar').value.trim();
-      const srv = document.getElementById('set-server').value.trim();
-      localStorage.setItem(MP_KEY_USER, JSON.stringify({ username, userId, avatarUrl }));
-      window.SCI_DISCORD_USER = { id: userId, username: username || 'Sen', avatarUrl: avatarUrl || null };
-      if (srv) localStorage.setItem(MP_KEY_SERVER, srv);
-      else localStorage.removeItem(MP_KEY_SERVER);
       closeAll();
       saveAudioCfg(); updateAmbient();
-      connectMultiplayer();
-      toast('✅ Ayarlar kaydedildi!');
+      toast('✅ Ses ayarları kaydedildi!');
     };
 
     function renderFullMap() {
