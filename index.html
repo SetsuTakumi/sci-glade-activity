@@ -4242,11 +4242,17 @@
       ws.onmessage = (ev) => {
         let msg; try { msg = JSON.parse(ev.data); } catch { return; }
         if (msg.type === 'welcome') {
+          if (mpWs !== ws) return;
           mpSelfId = msg.id;
           mpSyncedWallet = !!msg.syncedWallet;
-          if (msg.username && !window.SCI_DISCORD_USER) window.SCI_DISCORD_USER = { id: msg.userId, username: msg.username, avatarUrl: msg.avatarUrl };
-          if (mpSyncedWallet && typeof msg.balance === 'number') { state.balance = msg.balance; save(); updateHud(); }
-          else if (!mpSyncedWallet) { setTimeout(() => { if (!mpSyncedWallet && !anyModal()) openSyncModal(); }, 450); }
+          if (Array.isArray(msg.accounts) && msg.accounts.length) window.SCI_ACCOUNTS = msg.accounts;
+          if (msg.username && (!window.SCI_DISCORD_USER || mpSyncedWallet)) window.SCI_DISCORD_USER = { id: msg.userId, username: msg.username, avatarUrl: msg.avatarUrl };
+          if (mpSyncedWallet && typeof msg.balance === 'number') {
+            state.balance = msg.balance; save(); updateHud();
+          } else if (!mpSyncedWallet) {
+            updateHud();
+            setTimeout(() => { if (!mpSyncedWallet && !anyModal()) openSyncModal(); }, 250);
+          }
           remotePlayers.clear();
           (msg.players || []).forEach((p) => { if (p.id !== mpSelfId) remotePlayers.set(p.id, p); });
           updateNetHud();
@@ -4268,11 +4274,12 @@
         }
       };
       ws.onclose = () => {
+        if (mpWs !== ws) return;
         mpSyncedWallet = false;
         updateNetHud();
         setTimeout(() => { if (mpWs === ws) connectMultiplayer(); }, 4500);
       };
-      ws.onerror = () => { try { ws.close(); } catch {} };
+      ws.onerror = () => { if (mpWs === ws) { try { ws.close(); } catch {} } };
     }
 
     function linkDiscordUser(userId, username, avatarUrl) {
@@ -4289,22 +4296,28 @@
       closeAll();
       syncModal.classList.add('open');
       const list = document.getElementById('sync-list');
+      const renderRows = (rows) => {
+        if (!list) return;
+        list.innerHTML = '';
+        rows.forEach((r) => {
+          const btn = document.createElement('button');
+          btn.style.cssText = 'display:flex; align-items:center; justify-content:space-between; width:100%; padding:7px 10px; border-radius:10px; text-align:left;';
+          btn.innerHTML = `<span style="display:flex;align-items:center;gap:8px;">${r.avatarUrl ? `<img src="${r.avatarUrl}" style="width:24px;height:24px;border-radius:50%;">` : '👤'}<b>${r.username}</b></span><span style="color:#f7dba0;font-size:12px;">${fmt(r.balance)}</span>`;
+          btn.onclick = () => linkDiscordUser(r.userId, r.username, r.avatarUrl);
+          list.appendChild(btn);
+        });
+      };
+      if (Array.isArray(window.SCI_ACCOUNTS) && window.SCI_ACCOUNTS.length) {
+        renderRows(window.SCI_ACCOUNTS);
+        return;
+      }
       if (list) list.innerHTML = '<div style="color:#cfc6b4;font-size:12px;">Hesaplar yükleniyor...</div>';
       try {
         const wsUrl = resolveServerWsUrl();
         const httpBase = wsUrl.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:').replace(/\/$/, '');
         const resp = await fetch(`${httpBase}/api/leaderboard`);
         const data = await resp.json();
-        if (list && Array.isArray(data.rows)) {
-          list.innerHTML = '';
-          data.rows.forEach((r) => {
-            const btn = document.createElement('button');
-            btn.style.cssText = 'display:flex; align-items:center; justify-content:space-between; width:100%; padding:7px 10px; border-radius:10px; text-align:left;';
-            btn.innerHTML = `<span style="display:flex;align-items:center;gap:8px;">${r.avatarUrl ? `<img src="${r.avatarUrl}" style="width:24px;height:24px;border-radius:50%;">` : '👤'}<b>${r.username}</b></span><span style="color:#f7dba0;font-size:12px;">${fmt(r.balance)}</span>`;
-            btn.onclick = () => linkDiscordUser(r.userId, r.username, r.avatarUrl);
-            list.appendChild(btn);
-          });
-        }
+        if (Array.isArray(data.rows)) renderRows(data.rows);
       } catch {
         if (list) list.innerHTML = '<div style="color:#eb7369;font-size:12px;">Sunucuya ulaşılamadı, aşağıya ID yapıştırabilirsin.</div>';
       }
