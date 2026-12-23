@@ -704,21 +704,21 @@
     if (typeof state.shieldUntil !== 'number') state.shieldUntil = 0;
     if (!state.farmTier) state.farmTier = 1;
     if (typeof state.treasureMaps !== 'number') state.treasureMaps = 0;
-    // Smooth path-safe boundary hugging the curved grassy bulge RIGHT up to the dirt road (clean grassy buffer!)
+    // Smooth path-safe boundary filling the entire right grassy bulge up to the dirt road with comfortable spacing!
     function farmPathLeftX(y) {
-      if (y < 495) return 855;
-      if (y < 590) return 855 + (y - 495) * 1.1;   // 855 -> 960
-      if (y < 760) return 960 + (y - 590) * 0.42;  // 960 -> 1031 (fills the bulge!)
-      if (y < 915) return 1031 - (y - 760) * 0.55; // 1031 -> 946
-      return 946 - Math.min(210, (y - 915) * 0.68);
+      if (y < 495) return 870;
+      if (y < 590) return 870 + (y - 495) * 1.45;  // 870 -> 1008
+      if (y < 765) return 1008 + (y - 590) * 0.48; // 1008 -> 1092 (deep right bulge!)
+      if (y < 915) return 1092 - (y - 765) * 0.72; // 1092 -> 984
+      return 984 - Math.min(220, (y - 915) * 0.72);
     }
     const FARM_PLOTS = [];
     {
       let idx = 0;
-      const pw = 62, ph = 48; // ~2x larger, fewer, cleaner & easier-to-click plots!
-      for (let y = 468; y <= 1020; y += 60) {
-        const maxRight = farmPathLeftX(y + ph * 0.5) - 38;
-        for (let x = 158; x + pw <= maxRight; x += 74) {
+      const pw = 58, ph = 46; // Large, clean plots with comfortable walking gaps between them!
+      for (let y = 474; y <= 1018; y += 66) {
+        const maxRight = farmPathLeftX(y + ph * 0.5) - 34;
+        for (let x = 166; x + pw <= maxRight; x += 80) {
           FARM_PLOTS.push({ x, y, w: pw, h: ph, idx: idx++ });
         }
       }
