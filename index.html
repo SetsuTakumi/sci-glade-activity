@@ -307,6 +307,19 @@
     </div>
   </div>
 
+  <!-- DISCORD ACCOUNT / WALLET SYNC MODAL -->
+  <div id="sync-modal" class="modal">
+    <div class="card" style="width:420px; max-width:94vw;">
+      <h2><span>🔗 Discord Hesap Eşle</span><button id="btn-close-sync">✕</button></h2>
+      <p style="font-size:12.5px; color:#cfc6b4; margin-bottom:10px;">Bakiye ve adını botla eşitlemek için hesabına tıkla:</p>
+      <div id="sync-list" style="display:flex; flex-direction:column; gap:6px; max-height:240px; overflow-y:auto; margin-bottom:10px;"></div>
+      <div style="display:flex; gap:6px;">
+        <input id="sync-id-input" placeholder="veya Discord ID yapıştır..." style="flex:1; background:rgba(20,17,13,0.75); border:1px solid rgba(242,201,125,0.35); color:#fbf6eb; border-radius:10px; padding:7px 10px; font-size:12px;" />
+        <button id="btn-sync-id" class="warm" style="padding:7px 12px; font-size:12px;">Bağla</button>
+      </div>
+    </div>
+  </div>
+
   <!-- CAFE MODAL -->
   <div id="cafe-modal" class="modal">
     <div class="card" style="width:460px; max-width:94vw;">
@@ -1110,8 +1123,8 @@
     }
 
     // Modals
-    const marketModal = document.getElementById('market-modal'), smithModal = document.getElementById('smith-modal'), mapModal = document.getElementById('map-modal'), inviteModal = document.getElementById('invite-modal'), invModal = document.getElementById('inv-modal'), bookModal = document.getElementById('book-modal'), charModal = document.getElementById('char-modal'), playersModal = document.getElementById('players-modal'), settingsModal = document.getElementById('settings-modal'), farmModal = document.getElementById('farm-modal'), lbModal = document.getElementById('leaderboard-modal'), cafeModal = document.getElementById('cafe-modal'), roomModal = document.getElementById('room-modal');
-    const ALL_MODALS = [marketModal, smithModal, mapModal, inviteModal, invModal, bookModal, charModal, playersModal, settingsModal, farmModal, lbModal, cafeModal, roomModal];
+    const marketModal = document.getElementById('market-modal'), smithModal = document.getElementById('smith-modal'), mapModal = document.getElementById('map-modal'), inviteModal = document.getElementById('invite-modal'), invModal = document.getElementById('inv-modal'), bookModal = document.getElementById('book-modal'), charModal = document.getElementById('char-modal'), playersModal = document.getElementById('players-modal'), settingsModal = document.getElementById('settings-modal'), farmModal = document.getElementById('farm-modal'), lbModal = document.getElementById('leaderboard-modal'), cafeModal = document.getElementById('cafe-modal'), roomModal = document.getElementById('room-modal'), syncModal = document.getElementById('sync-modal');
+    const ALL_MODALS = [marketModal, smithModal, mapModal, inviteModal, invModal, bookModal, charModal, playersModal, settingsModal, farmModal, lbModal, cafeModal, roomModal, syncModal];
     const CAFE_ITEMS = [
       { id: 'espresso', ico: '☕', name: 'Espresso', desc: '60 sn boyunca +%45 hareket hızı boostu', price: 1500, boostSec: 60, mult: 1.45, heal: 20 },
       { id: 'latte', ico: '🧋', name: 'Buzlu Latte', desc: '120 sn boyunca +%65 süper hız boostu', price: 3200, boostSec: 120, mult: 1.65, heal: 35 },
@@ -4233,6 +4246,7 @@
           mpSyncedWallet = !!msg.syncedWallet;
           if (msg.username && !window.SCI_DISCORD_USER) window.SCI_DISCORD_USER = { id: msg.userId, username: msg.username, avatarUrl: msg.avatarUrl };
           if (mpSyncedWallet && typeof msg.balance === 'number') { state.balance = msg.balance; save(); updateHud(); }
+          else if (!mpSyncedWallet && !localStorage.getItem(MP_KEY_USER)) { setTimeout(() => { if (!mpSyncedWallet && !anyModal()) openSyncModal(); }, 600); }
           remotePlayers.clear();
           (msg.players || []).forEach((p) => { if (p.id !== mpSelfId) remotePlayers.set(p.id, p); });
           updateNetHud();
@@ -4261,18 +4275,48 @@
       ws.onerror = () => { try { ws.close(); } catch {} };
     }
 
+    function linkDiscordUser(userId, username, avatarUrl) {
+      const clean = String(userId || '').trim();
+      if (!/^\d{15,22}$/.test(clean)) return toast('⚠️ Geçerli bir Discord ID gir (15-22 haneli sayı).', '#eb7369');
+      localStorage.setItem(MP_KEY_USER, JSON.stringify({ userId: clean, username: username || 'Sen', avatarUrl: avatarUrl || null }));
+      window.SCI_DISCORD_USER = { id: clean, username: username || 'Sen', avatarUrl: avatarUrl || null };
+      if (syncModal) syncModal.classList.remove('open');
+      toast(`✅ ${username || clean} bağlandı! Bakiye eşitleniyor...`, '#8fbf88');
+      connectMultiplayer();
+    }
+    async function openSyncModal() {
+      if (!syncModal) return;
+      closeAll();
+      syncModal.classList.add('open');
+      const list = document.getElementById('sync-list');
+      if (list) list.innerHTML = '<div style="color:#cfc6b4;font-size:12px;">Hesaplar yükleniyor...</div>';
+      try {
+        const wsUrl = resolveServerWsUrl();
+        const httpBase = wsUrl.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:').replace(/\/$/, '');
+        const resp = await fetch(`${httpBase}/api/leaderboard`);
+        const data = await resp.json();
+        if (list && Array.isArray(data.rows)) {
+          list.innerHTML = '';
+          data.rows.forEach((r) => {
+            const btn = document.createElement('button');
+            btn.style.cssText = 'display:flex; align-items:center; justify-content:space-between; width:100%; padding:7px 10px; border-radius:10px; text-align:left;';
+            btn.innerHTML = `<span style="display:flex;align-items:center;gap:8px;">${r.avatarUrl ? `<img src="${r.avatarUrl}" style="width:24px;height:24px;border-radius:50%;">` : '👤'}<b>${r.username}</b></span><span style="color:#f7dba0;font-size:12px;">${fmt(r.balance)}</span>`;
+            btn.onclick = () => linkDiscordUser(r.userId, r.username, r.avatarUrl);
+            list.appendChild(btn);
+          });
+        }
+      } catch {
+        if (list) list.innerHTML = '<div style="color:#eb7369;font-size:12px;">Sunucuya ulaşılamadı, aşağıya ID yapıştırabilirsin.</div>';
+      }
+    }
+    document.getElementById('btn-close-sync')?.addEventListener('click', () => syncModal.classList.remove('open'));
+    document.getElementById('btn-sync-id')?.addEventListener('click', () => {
+      linkDiscordUser(document.getElementById('sync-id-input')?.value || '', null, null);
+    });
     function syncBalanceFromBot(forcePrompt = false) {
       const idn = getMpIdentity();
       if (forcePrompt || !/^\d{15,22}$/.test(idn.userId)) {
-        const nextId = prompt('Discord Kullanıcı ID (bakiye eşitlemek için):', idn.userId || '');
-        if (nextId === null) return;
-        const clean = nextId.trim();
-        if (!/^\d{15,22}$/.test(clean)) return toast('⚠️ Geçerli bir Discord ID gir (15-22 haneli sayı).', '#eb7369');
-        const saved = JSON.parse(localStorage.getItem(MP_KEY_USER) || 'null') || {};
-        localStorage.setItem(MP_KEY_USER, JSON.stringify({ ...saved, userId: clean }));
-        if (window.SCI_DISCORD_USER) window.SCI_DISCORD_USER.id = clean;
-        toast('🔄 Discord ID kaydedildi, bakiye bot ile eşitleniyor...', '#8fbf88');
-        connectMultiplayer();
+        openSyncModal();
         return;
       }
       if (mpWs && mpWs.readyState === 1) {
