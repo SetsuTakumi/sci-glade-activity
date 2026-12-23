@@ -230,7 +230,17 @@
   <div class="hud-bottom">
     <div></div>
     <div class="btn-row">
+      <button id="btn-farm-defense" class="warm" style="display:none; padding:10px 15px; font-size:13px;">🛡️ Tarla & Savunma</button>
       <button id="btn-scene-back" class="sage" style="display:none; padding:10px 16px; font-size:13px;">🏡 Kasabaya Dön</button>
+    </div>
+  </div>
+
+  <!-- FARM UPGRADES & DEFENSE MODAL -->
+  <div id="farm-modal" class="modal">
+    <div class="card" style="width:540px;">
+      <h2><span>🛡️ Tarla Geliştirme & Savunma</span><button id="btn-close-farm">✕</button></h2>
+      <div id="farm-def-summary" class="inv-stats"></div>
+      <div id="farm-def-list"></div>
     </div>
   </div>
 
@@ -403,11 +413,24 @@
     ];
     const CROP_MAP = Object.fromEntries(CROPS.map((c) => [c.id, c]));
     const ORES = [
-      { id: 'stone', name: 'Taş', emoji: '🪨', color: '#a8a29e', price: 95, hp: 2, weight: 32 },
-      { id: 'copper', name: 'Bakır', emoji: '🟠', color: '#d98254', price: 390, hp: 3, weight: 28 },
-      { id: 'iron', name: 'Demir', emoji: '⚪', color: '#cbd5e1', price: 700, hp: 4, weight: 20 },
-      { id: 'gold', name: 'Altın', emoji: '🟡', color: '#f2c97d', price: 1700, hp: 5, weight: 12 },
-      { id: 'crystal', name: 'Kristal', emoji: '💎', color: '#9ed9e8', price: 4200, hp: 6, weight: 8 },
+      { id: 'bronze',  name: 'Bronz',        emoji: '🟤', color: '#c4834b', price: 520,  hp: 2, weight: 28 },
+      { id: 'iron',    name: 'Demir',        emoji: '⚪', color: '#cbd5e1', price: 780,  hp: 3, weight: 24 },
+      { id: 'gold',    name: 'Altın',        emoji: '🟡', color: '#f2c97d', price: 1850, hp: 4, weight: 16 },
+      { id: 'plat',    name: 'Platin',       emoji: '🔘', color: '#d8e2eb', price: 3400, hp: 5, weight: 10 },
+      { id: 'emerald', name: 'Zümrüt',       emoji: '🟢', color: '#52c47c', price: 4800, hp: 5, weight: 7 },
+      { id: 'ruby',    name: 'Yakut',        emoji: '🔴', color: '#e05860', price: 6500, hp: 6, weight: 5 },
+      { id: 'diamond', name: 'Elmas',        emoji: '💎', color: '#9ee8ff', price: 9500, hp: 7, weight: 3 },
+      { id: 'geode',   name: 'Gizemli Jeot', emoji: '🎁', color: '#c4a7e7', price: 0,    hp: 4, weight: 7, mystery: true },
+    ];
+    const GEODE_LOOT = [
+      { name: 'Çürük Taş',     emoji: '🪨', color: '#8c867e', cash: 180,  w: 24 },
+      { name: 'Eski Çivi',     emoji: '🔩', color: '#a8a29e', cash: 320,  w: 20 },
+      { name: 'Bronz Parçası', emoji: '🟤', color: '#c4834b', cash: 950,  w: 18 },
+      { name: 'Altın Külçe',   emoji: '🟡', color: '#f2c97d', cash: 3200, w: 14 },
+      { name: 'Zümrüt Taşı',   emoji: '🟢', color: '#52c47c', cash: 6200, w: 10 },
+      { name: 'Yakut Kristali',emoji: '🔴', color: '#e05860', cash: 9000, w: 7 },
+      { name: 'Saf Elmas',     emoji: '💎', color: '#9ee8ff', cash: 16500,w: 4 },
+      { name: 'Hazine Haritası',emoji:'🗺️', color: '#f7dba0', cash: 0,    w: 3, map: true },
     ];
     const ORE_MAP = Object.fromEntries(ORES.map((o) => [o.id, o]));
     const FRIENDS = [];
@@ -455,17 +478,23 @@
       { id: 'blacksmith', x: 345,  y: 720, w: 400, h: 355, roof: '#6b645c', wall: '#e6dfd2', sign: '🔨 Demircilik',   signX: 545,  signY: 715, doorX: 635,  doorY: 1075, prompt: 'Tıkla: Demircilik Atölyesi', draw: false },
       { id: 'cafe',       x: 1555, y: 630, w: 555, h: 455, roof: '#b8845a', wall: '#f5ecd9', sign: '☕ Sahil Kafesi', signX: 1835, signY: 625, doorX: 1805, doorY: 1085, prompt: 'Tıkla: Sahil Kafesi (Yakında)', draw: false },
     ];
-    // Stone walls painted into town_bg.jpg (solid collision!)
+    // Stone walls, garden fences & cliffs painted into town_bg.jpg (solid collision!)
     const STONE_WALLS = [
-      { x: 1070, y: 970, w: 260, h: 55 },  // lower plaza curved wall
-      { x: 910,  y: 150, w: 155, h: 65 },  // top-left wall
-      { x: 1420, y: 135, w: 155, h: 75 },  // top-right wall
-      { x: 0,    y: 635, w: 240, h: 100 }, // left field wall
-      { x: 2145, y: 540, w: 255, h: 110 }, // right cliff wall
+      { x: 1068, y: 970, w: 266, h: 55 },  // lower plaza curved stone wall
+      { x: 908,  y: 148, w: 160, h: 66 },  // top-left curved wall
+      { x: 1418, y: 132, w: 160, h: 78 },  // top-right curved wall
+      { x: 0,    y: 632, w: 245, h: 102 }, // left field stone wall
+      { x: 2145, y: 540, w: 255, h: 112 }, // right cliff stone wall
+      { x: 155,  y: 515, w: 225, h: 24 },  // farmhouse garden lower fence
+      { x: 675,  y: 350, w: 26,  h: 175 }, // farmhouse right garden fence
+      { x: 560,  y: 505, w: 130, h: 24 },  // farmhouse front right fence
+      { x: 745,  y: 855, w: 115, h: 24 },  // blacksmith side wooden fence
+      { x: 0,    y: 1085,w: 220, h: 165 }, // lower-left cliff edge
+      { x: 2180, y: 760, w: 220, h: 165 }, // right cliff rocks above beach
     ];
-    // Diagonal coastline matching town_bg.jpg (sand everywhere north of this line!)
+    // Diagonal coastline matching town_bg.jpg / expedition beach (NO walking on water!)
     function coastWaterY(x) {
-      if (inExpedition) return 1015;
+      if (inExpedition) return 902;
       if (x < 640) return 1480;
       if (x < 1150) return 1480 - (x - 640) * (140 / 510);
       if (x < 1680) return 1340 - (x - 1150) * (65 / 530);
@@ -493,33 +522,57 @@
       [1080, 625], [1310, 625], [1195, 558], [595, 515], [798, 515], [1565, 515], [1762, 515],
       [295, 705], [488, 705], [1908, 705], [2098, 705], [1085, 345], [1302, 345],
     ].map(([x, y], i) => ({ x, y, r: 12 + (i % 4) * 3, ph: i * 0.9 }));
-    let expRegion = { mine: { id: 'mine', x: 1080, y: 350, w: 176, h: 108, sign: '⛏️ Gizli Maden', doorX: 1168, doorY: 458 }, trees: [], bushes: [], grasses: [], chest: { x: 820, y: 680, reward: 7500, opened: false } };
+    let expRegion = { mine: { id: 'mine', x: 1080, y: 350, w: 176, h: 108, sign: '⛏️ Gizli Maden', doorX: 1168, doorY: 458 }, trees: [], bushes: [], grasses: [], chest: { x: 820, y: 680, reward: 7500, opened: false }, mobs: [], loots: [], buried: null };
+    let playerHp = 100, swordSwing = 0;
 
     function generateExpeditionRegion() {
-      // Pick a different biome from the last visit for rich variety across all 10 regions!
       const choices = BIOMES.filter((b) => b.name !== currentBiome?.name);
       currentBiome = choices[Math.floor(Math.random() * choices.length)];
       const mx = 680 + Math.random() * 980, my = 280 + Math.random() * 140;
-      const trees = [], bushes = [], grasses = [];
-      for (let i = 0; i < 28; i++) {
-        const tx = 130 + Math.random() * (TOWN_W - 260), ty = 150 + Math.random() * 620;
-        if (Math.hypot(tx - (mx + 88), ty - (my + 68)) < 175) continue;
-        trees.push({ x: tx, y: ty, s: 0.62 + Math.random() * 0.36, pine: Math.random() < (currentBiome.pineBias ?? 0.5), ph: Math.random() * 6.28 });
+      const trees = [], bushes = [], grasses = [], mobs = [], loots = [];
+      // Fewer trees, MORE bushes & lush meadow grass for clean expedition look!
+      for (let i = 0; i < 11; i++) {
+        const tx = 140 + Math.random() * (TOWN_W - 280), ty = 150 + Math.random() * 560;
+        if (Math.hypot(tx - (mx + 88), ty - (my + 68)) < 185) continue;
+        trees.push({ x: tx, y: ty, s: 0.60 + Math.random() * 0.28, pine: Math.random() < (currentBiome.pineBias ?? 0.5), ph: Math.random() * 6.28 });
       }
-      for (let i = 0; i < (currentBiome.bushCnt || 12); i++) {
-        const bx = 120 + Math.random() * (TOWN_W - 240), by = 220 + Math.random() * 600;
+      for (let i = 0; i < Math.max(22, (currentBiome.bushCnt || 14) + 10); i++) {
+        const bx = 110 + Math.random() * (TOWN_W - 220), by = 180 + Math.random() * 650;
         if (Math.hypot(bx - (mx + 88), by - (my + 68)) < 130) continue;
-        bushes.push({ x: bx, y: by, s: 0.44 + Math.random() * 0.24, ph: Math.random() * 6.28 });
+        bushes.push({ x: bx, y: by, s: 0.42 + Math.random() * 0.24, ph: Math.random() * 6.28 });
       }
-      for (let i = 0; i < (currentBiome.grassCnt || 30); i++) {
-        const gx = 90 + Math.random() * (TOWN_W - 180), gy = 200 + Math.random() * 690;
+      for (let i = 0; i < Math.max(58, (currentBiome.grassCnt || 32) + 28); i++) {
+        const gx = 80 + Math.random() * (TOWN_W - 160), gy = 160 + Math.random() * 700;
         grasses.push({ x: gx, y: gy, s: 0.28 + Math.random() * 0.16, ph: Math.random() * 6.28, flip: i % 2 ? -1 : 1 });
       }
+      // Spawn Zombies & Skeletons patrolling the wild coast!
+      for (let i = 0; i < 6; i++) {
+        const isSkel = i % 2 === 1;
+        mobs.push({
+          id: i, type: isSkel ? 'skeleton' : 'zombie',
+          x: 340 + Math.random() * (TOWN_W - 680),
+          y: 360 + Math.random() * 420,
+          hp: isSkel ? 3 : 4, maxHp: isSkel ? 3 : 4,
+          speed: isSkel ? 105 : 78, hurt: 0, attackCd: 0, facing: 1,
+        });
+      }
+      // Random sparkling ground loot pickups!
+      for (let i = 0; i < 7; i++) {
+        loots.push({
+          x: 240 + Math.random() * (TOWN_W - 480),
+          y: 280 + Math.random() * 540,
+          reward: Math.round(450 + Math.random() * 1450),
+          emoji: ['💰', '🪙', '🌿', '📦'][i % 4],
+          taken: false,
+        });
+      }
+      const buried = { x: 380 + Math.random() * (TOWN_W - 760), y: 420 + Math.random() * 380, reward: Math.round(14000 + Math.random() * 20000), dug: false };
       expRegion = {
-        mine: { id: 'mine', x: mx, y: my, w: 176, h: 108, sign: '⛏️ Gizli Maden', doorX: mx + 88, doorY: my + 108, prompt: 'E: Gizli Madene İn (2.2x Değer)' },
-        trees, bushes, grasses,
+        mine: { id: 'mine', x: mx, y: my, w: 176, h: 108, sign: '⛏️ Gizli Maden', doorX: mx + 88, doorY: my + 108, prompt: 'Tıkla: Gizli Maden' },
+        trees, bushes, grasses, mobs, loots, buried,
         chest: { x: 460 + Math.random() * 1400, y: 630 + Math.random() * 165, reward: Math.round((5500 + Math.random() * 9500) * (currentBiome.chestMult || 1)), opened: false },
       };
+      playerHp = 100;
     }
 
     // Procedural mine (regenerated from 0 on EVERY entry!)
@@ -531,8 +584,8 @@
       for (let i = 0; i < 30; i++) {
         let r = Math.random() * totalW, ore = ORES[0];
         for (const o of ORES) { if (r < o.weight) { ore = o; break; } r -= o.weight; }
-        const x = 150 + Math.random() * (MINE_W - 300), y = 220 + Math.random() * (MINE_H - 340);
-        if (Math.hypot(x - MINE_W / 2, y - 160) < 120) continue;
+        const x = 220 + Math.random() * (MINE_W - 440), y = 235 + Math.random() * (MINE_H - 420);
+        if (Math.hypot(x - MINE_W / 2, y - 185) < 120) continue;
         nodes.push({ ore, x, y, hp: ore.hp, maxHp: ore.hp, shake: 0 });
       }
       mine = { nodes, lanterns, depth: 1 + Math.floor(Math.random() * 18), particles: [] };
@@ -602,6 +655,10 @@
       { level: 5, name: 'Kristal Kazma', price: 85000, power: 6 },
     ];
     if (!state.pickaxeLevel) state.pickaxeLevel = 1;
+    if (typeof state.hasScarecrow !== 'boolean') state.hasScarecrow = false;
+    if (typeof state.shieldUntil !== 'number') state.shieldUntil = 0;
+    if (!state.farmTier) state.farmTier = 1;
+    if (typeof state.treasureMaps !== 'number') state.treasureMaps = 0;
     // Expand safely to 160 tiny compact plots (16x10) fitting the open left meadow in farm_bg.jpg!
     if (!Array.isArray(state.plots) || state.plots.length !== 160) {
       const old = Array.isArray(state.plots) ? state.plots : [];
@@ -637,10 +694,15 @@
     const formatClock = () => `${String(Math.floor(timeOfDay * 24) % 24).padStart(2,'0')}:${String(Math.floor(((timeOfDay * 24) % 1) * 60)).padStart(2,'0')}`;
 
     function updateHud() {
-      document.getElementById('hud-scene').textContent = scene === 'farm' ? '🌾 Kişisel Tarlan' : scene === 'mine' ? `⛏️ Gizli Maden (Kat ${mine.depth})` : inExpedition ? `🧭 ${currentBiome.name}` : player.inBoat ? '⛵ Açık Deniz (Sağa → Keşif)' : '🏡 SCI Kasabası';
+      const shieldActive = state.shieldUntil > Date.now();
+      const mapTag = state.treasureMaps > 0 ? ` · 🗺️${state.treasureMaps}` : '';
+      const shieldTag = shieldActive ? ' · 🛡️' : '';
+      document.getElementById('hud-scene').textContent = (scene === 'farm' ? '🌾 Kişisel Tarlan' : scene === 'mine' ? `⛏️ Gizli Maden (Kat ${mine.depth})` : inExpedition ? `🧭 ${currentBiome.name}` : player.inBoat ? '⛵ Açık Deniz (Sağa → Keşif)' : '🏡 SCI Kasabası') + shieldTag + mapTag;
       document.getElementById('hud-bal').textContent = `💰 ${fmt(state.balance)}`;
       document.getElementById('hud-weather').textContent = `${weather === 'rain' ? '🌧️' : (timeOfDay > 0.78 || timeOfDay < 0.22 ? '🌙' : '☀️')} ${formatClock()}`;
       document.getElementById('btn-scene-back').style.display = scene !== 'town' ? 'inline-block' : 'none';
+      const fdBtn = document.getElementById('btn-farm-defense');
+      if (fdBtn) fdBtn.style.display = scene === 'farm' ? 'inline-block' : 'none';
       renderSeedHud(); renderHotbar();
     }
     if (typeof state.waterCharges !== 'number') state.waterCharges = 10;
@@ -649,6 +711,7 @@
     function getContextSlotIds() {
       if (scene === 'farm') return [2, 3, 4]; // Only Tohum, Sulama Kovası, Gübre in farm!
       if (scene === 'mine') return [0, 5];    // Only El, Kazma in mine!
+      if (inExpedition && scene === 'town') return [0, 1, 6]; // El, Olta, Kılıç in expedition!
       return [0, 1];                          // Only El, Olta in town/sea!
     }
     function renderHotbar() {
@@ -663,6 +726,7 @@
         3: { ico: '🪣', lbl: 'Sulama', cnt: `${state.waterCharges}/${WATER_MAX}` },
         4: { ico: '🌿', lbl: 'Gübre', cnt: state.fertilizer ? `${state.fertilizer}` : '0' },
         5: { ico: '⛏️', lbl: `Lv.${state.pickaxeLevel || 1}`, cnt: '' },
+        6: { ico: '⚔️', lbl: 'Kılıç', cnt: inExpedition ? `HP ${Math.max(0, Math.round(playerHp))}` : '' },
       };
       const ids = getContextSlotIds();
       if (!ids.includes(activeSlot)) activeSlot = ids[0];
@@ -746,12 +810,43 @@
         if (!player.inBoat && !expRegion.chest.opened && Math.hypot(wx - expRegion.chest.x, wy - expRegion.chest.y) < 48) {
           return () => { expRegion.chest.opened = true; applyBalanceDelta(expRegion.chest.reward); toast(`✨ +${fmt(expRegion.chest.reward)}!`); };
         }
+        // Buried treasure dig (requires at least 1 Treasure Map from mine/geodes)
+        if (!player.inBoat && expRegion.buried && !expRegion.buried.dug && state.treasureMaps > 0 && Math.hypot(wx - expRegion.buried.x, wy - expRegion.buried.y) < 46) {
+          return () => {
+            if (Math.hypot(player.x - expRegion.buried.x, player.y - expRegion.buried.y) > 125) return toast('🗺️ Hazineyi kazmak için X işaretine yaklaş!');
+            state.treasureMaps = Math.max(0, state.treasureMaps - 1);
+            expRegion.buried.dug = true;
+            applyBalanceDelta(expRegion.buried.reward);
+            save(); updateHud();
+            toast(`🏴‍☠️ Gömülü hazine bulundu! +${fmt(expRegion.buried.reward)}`, '#f7dba0');
+          };
+        }
+        // Sparkling random ground loot pickups
+        if (!player.inBoat && expRegion.loots) {
+          for (const lt of expRegion.loots) {
+            if (!lt.taken && Math.hypot(wx - lt.x, wy - lt.y) < 34) {
+              return () => {
+                if (Math.hypot(player.x - lt.x, player.y - lt.y) > 140) return toast('👀 Almak için biraz yaklaş!');
+                lt.taken = true; applyBalanceDelta(lt.reward); save(); updateHud();
+                toast(`${lt.emoji} Ganimet bulundu! +${fmt(lt.reward)}`, '#f2c97d');
+              };
+            }
+          }
+        }
+        // Attack nearby zombie/skeleton directly by clicking it
+        if (!player.inBoat && expRegion.mobs) {
+          for (const mb of expRegion.mobs) {
+            if (mb.hp > 0 && Math.hypot(wx - mb.x, wy - mb.y) < 38) {
+              return () => swingSword();
+            }
+          }
+        }
         if (!player.inBoat && Math.hypot(wx - boat.x, wy - boat.y) < 105) return () => toggleBoat();
-        if (player.inBoat && wy < 1045 && wy > 800) {
+        if (player.inBoat && wy < 945 && wy > 760) {
           return () => {
             fs.mode = 'idle'; isCharging = false; castCharge = 0; player.inBoat = false;
             const landX = Math.max(100, Math.min(TOWN_W - 100, wx));
-            player.x = landX; player.y = 970; boat.x = landX; boat.y = 1095; updateHud();
+            player.x = landX; player.y = 878; boat.x = landX; boat.y = 1010; updateHud();
           };
         }
         return null;
@@ -796,8 +891,8 @@
       } else if (inExpedition) {
         // Disembark anywhere along the expedition beach & anchor boat right beside you!
         const landX = Math.max(100, Math.min(TOWN_W - 100, player.x));
-        player.x = landX; player.y = 975;
-        boat.x = landX; boat.y = 1095;
+        player.x = landX; player.y = 878;
+        boat.x = landX; boat.y = 1010;
       } else {
         player.x = 1678; player.y = 1318; boat.x = 1820; boat.y = 1340;
       }
@@ -805,14 +900,66 @@
     }
 
     // Modals
-    const marketModal = document.getElementById('market-modal'), smithModal = document.getElementById('smith-modal'), mapModal = document.getElementById('map-modal'), inviteModal = document.getElementById('invite-modal'), invModal = document.getElementById('inv-modal'), bookModal = document.getElementById('book-modal'), charModal = document.getElementById('char-modal'), playersModal = document.getElementById('players-modal'), settingsModal = document.getElementById('settings-modal');
-    const ALL_MODALS = [marketModal, smithModal, mapModal, inviteModal, invModal, bookModal, charModal, playersModal, settingsModal];
+    const marketModal = document.getElementById('market-modal'), smithModal = document.getElementById('smith-modal'), mapModal = document.getElementById('map-modal'), inviteModal = document.getElementById('invite-modal'), invModal = document.getElementById('inv-modal'), bookModal = document.getElementById('book-modal'), charModal = document.getElementById('char-modal'), playersModal = document.getElementById('players-modal'), settingsModal = document.getElementById('settings-modal'), farmModal = document.getElementById('farm-modal');
+    const ALL_MODALS = [marketModal, smithModal, mapModal, inviteModal, invModal, bookModal, charModal, playersModal, settingsModal, farmModal];
     const anyModal = () => ALL_MODALS.some((m) => m && m.classList.contains('open'));
     const closeAll = () => { ALL_MODALS.forEach((m) => m && m.classList.remove('open')); renderHotbar(); renderSeedHud(); };
     const openMarket = () => { closeAll(); renderMarket(); marketModal.classList.add('open'); renderHotbar(); renderSeedHud(); };
     const openSmith = () => { closeAll(); renderSmith(); smithModal.classList.add('open'); renderHotbar(); renderSeedHud(); };
     const openMap = () => { closeAll(); renderFullMap(); mapModal.classList.add('open'); renderHotbar(); renderSeedHud(); };
     const openPlayers = () => { closeAll(); renderPlayers(); playersModal.classList.add('open'); renderHotbar(); renderSeedHud(); };
+    const openFarmModal = () => { closeAll(); renderFarmModal(); if (farmModal) farmModal.classList.add('open'); renderHotbar(); renderSeedHud(); };
+    const fdBtnEl = document.getElementById('btn-farm-defense');
+    if (fdBtnEl) fdBtnEl.onclick = openFarmModal;
+    const fcBtnEl = document.getElementById('btn-close-farm');
+    if (fcBtnEl) fcBtnEl.onclick = closeAll;
+    function renderFarmModal() {
+      const sum = document.getElementById('farm-def-summary');
+      const list = document.getElementById('farm-def-list');
+      if (!sum || !list) return;
+      const now = Date.now();
+      const leftMs = Math.max(0, (state.shieldUntil || 0) - now);
+      const shieldTxt = leftMs > 0 ? `Aktif (${Math.ceil(leftMs / 60000)} dk)` : 'Pasif';
+      sum.innerHTML =
+        `<span class="stat-pill">💰 <b>${fmt(state.balance)}</b></span>` +
+        `<span class="stat-pill">🌾 Tarla: <b>Lv.${state.farmTier || 1}</b></span>` +
+        `<span class="stat-pill">🛡️ Koruma: <b>${shieldTxt}</b></span>`;
+      list.innerHTML = '';
+      // 1. Scarecrow (prevents crow attacks)
+      const scRow = document.createElement('div'); scRow.className = 'row';
+      scRow.innerHTML = `<div class="row-main"><div class="item-ico">🧸</div><div><b>Korkuluk</b><small>Karga sürüsü saldırılarını kalıcı olarak engeller</small></div></div>`;
+      const scBtn = document.createElement('button');
+      scBtn.textContent = state.hasScarecrow ? '✓ Kurulu' : fmt(12000);
+      scBtn.disabled = state.hasScarecrow || state.balance < 12000;
+      if (!state.hasScarecrow) scBtn.className = 'sage';
+      scBtn.onclick = () => { applyBalanceDelta(-12000); state.hasScarecrow = true; save(); updateHud(); renderFarmModal(); toast('🧸 Korkuluk tarlaya dikildi! Kargalar artık giremez.'); };
+      scRow.appendChild(scBtn); list.appendChild(scRow);
+      // 2. Hourly shield
+      const hRow = document.createElement('div'); hRow.className = 'row';
+      hRow.innerHTML = `<div class="row-main"><div class="item-ico">🛡️</div><div><b>Saatlik Koruma (1 Saat)</b><small>Tüm saldırılara ve hırsızlığa karşı korur</small></div></div>`;
+      const hBtn = document.createElement('button');
+      hBtn.textContent = fmt(4000); hBtn.className = 'sky'; hBtn.disabled = state.balance < 4000;
+      hBtn.onclick = () => { applyBalanceDelta(-4000); state.shieldUntil = Math.max(now, state.shieldUntil || 0) + 3600000; save(); updateHud(); renderFarmModal(); toast('🛡️ 1 saatlik tarla koruması aktif!'); };
+      hRow.appendChild(hBtn); list.appendChild(hRow);
+      // 3. Daily shield
+      const dRow = document.createElement('div'); dRow.className = 'row';
+      dRow.innerHTML = `<div class="row-main"><div class="item-ico">🏰</div><div><b>Günlük Koruma (24 Saat)</b><small>Tam gün boyunca saldırılardan muaf olursun</small></div></div>`;
+      const dBtn = document.createElement('button');
+      dBtn.textContent = fmt(18000); dBtn.className = 'sky'; dBtn.disabled = state.balance < 18000;
+      dBtn.onclick = () => { applyBalanceDelta(-18000); state.shieldUntil = Math.max(now, state.shieldUntil || 0) + 86400000; save(); updateHud(); renderFarmModal(); toast('🏰 24 saatlik tam koruma aktif!'); };
+      dRow.appendChild(dBtn); list.appendChild(dRow);
+      // 4. Farm Tier upgrades (faster crop growth!)
+      const nextTier = (state.farmTier || 1) + 1;
+      const tierPrice = nextTier === 2 ? 15000 : 35000;
+      const tRow = document.createElement('div'); tRow.className = 'row';
+      tRow.innerHTML = `<div class="row-main"><div class="item-ico">🚜</div><div><b>Verimli Toprak Geliştirmesi</b><small>${nextTier > 3 ? 'Maksimum seviyede (%42 daha hızlı büyüme!)' : `Lv.${nextTier}: Ekinler çok daha hızlı büyür`}</small></div></div>`;
+      const tBtn = document.createElement('button');
+      tBtn.textContent = nextTier > 3 ? '✓ Maks.' : fmt(tierPrice);
+      tBtn.disabled = nextTier > 3 || state.balance < tierPrice;
+      if (nextTier <= 3) tBtn.className = 'warm';
+      tBtn.onclick = () => { applyBalanceDelta(-tierPrice); state.farmTier = nextTier; save(); updateHud(); renderFarmModal(); toast(`🚜 Tarla Lv.${nextTier} seviyesine yükseldi!`); };
+      tRow.appendChild(tBtn); list.appendChild(tRow);
+    }
     const openSettings = () => {
       closeAll();
       const saved = JSON.parse(localStorage.getItem(MP_KEY_USER) || 'null') || {};
@@ -1167,6 +1314,30 @@
       });
 
       const boatBox = document.getElementById('smith-boat'); boatBox.innerHTML = '';
+      // Mystery Geode Cracker inside Demircilik!
+      const geodeQty = state.ores?.geode || 0;
+      const gRow = document.createElement('div'); gRow.className = 'row';
+      gRow.innerHTML = `<div class="row-main"><div class="item-ico">🔮</div><div><b>Gizemli Jeot Kır</b><small>Elinde: ${geodeQty}x · İçinden rastgele ödül veya Hazine Haritası çıkar!</small></div></div>`;
+      const gb = document.createElement('button');
+      gb.textContent = geodeQty > 0 ? 'Kır (Ücretsiz)' : 'Yok';
+      gb.disabled = geodeQty <= 0;
+      if (geodeQty > 0) gb.className = 'warm';
+      gb.onclick = () => {
+        if ((state.ores?.geode || 0) <= 0) return;
+        state.ores.geode--;
+        const tot = GEODE_LOOT.reduce((s, l) => s + (l.weight || 1), 0);
+        let rv = Math.random() * tot, pick = GEODE_LOOT[0];
+        for (const l of GEODE_LOOT) { if (rv < (l.weight || 1)) { pick = l; break; } rv -= (l.weight || 1); }
+        if (pick.map) {
+          state.treasureMaps = (state.treasureMaps || 0) + 1;
+          toast(`🗺️ Harika! Jeottan ${pick.name} çıktı! Keşif adasında X işaretini kaz!`, '#f7dba0');
+        } else {
+          applyBalanceDelta(pick.cash);
+          toast(`🎁 Jeot kırıldı: ${pick.name} (+${fmt(pick.cash)})`, '#f2c97d');
+        }
+        save(); updateHud(); renderSmith();
+      };
+      gRow.appendChild(gb); boatBox.appendChild(gRow);
       const mrow = document.createElement('div'); mrow.className = 'row';
       mrow.innerHTML = `<div class="row-main"><div class="item-ico">⚡</div><div><b>Tekne Motoru</b><small>${state.hasBoat ? 'Yüksek seyir hızı' : 'Önce Marketten tekne al'}</small></div></div>`;
       const mb = document.createElement('button'); mb.textContent = state.hasMotor ? '✓ Geliştirildi' : fmt(MOTOR_PRICE); mb.disabled = !state.hasBoat || state.hasMotor || state.balance < MOTOR_PRICE; if (!state.hasMotor) mb.className = 'sky';
@@ -1306,7 +1477,8 @@
               if (curSeeds <= 0) return toast('Tohum yok! Tohum simgesine tıklayıp seç veya Pazardan al.');
               const c = CROP_MAP[selectedSeed];
               state.seeds[selectedSeed] = Math.max(0, curSeeds - 1);
-              state.plots[fp.idx] = { cropId: c.id, plantedAt: Date.now(), readyAt: Date.now() + c.growSec * (weather==='rain'?750:1000), watered: weather==='rain' };
+              const tierMult = state.farmTier >= 3 ? 0.58 : state.farmTier === 2 ? 0.78 : 1;
+              state.plots[fp.idx] = { cropId: c.id, plantedAt: Date.now(), readyAt: Date.now() + c.growSec * tierMult * (weather==='rain'?750:1000), watered: weather==='rain' };
               save(); updateHud(); toast(`${c.emoji} ${c.name} ekildi!`);
             } else if (Date.now() >= p.readyAt) {
               const c = CROP_MAP[p.cropId];
@@ -1337,17 +1509,54 @@
             const pwr = (PICKAXES[(state.pickaxeLevel || 1) - 1]?.power) || 1;
             n.hp -= pwr; n.shake = 0.22;
             for (let p = 0; p < 7; p++) mine.particles.push({ x: n.x, y: n.y - 10, vx: (Math.random() - 0.5) * 150, vy: -50 - Math.random() * 90, life: 0.45, color: n.ore.color });
-            if (n.hp <= 0) { state.ores[n.ore.id] = (state.ores[n.ore.id]||0)+1; mine.nodes.splice(i, 1); save(); toast(`${n.ore.emoji} ${n.ore.name} toplandı! (${fmt(n.ore.price)})`, n.ore.color); }
+            if (n.hp <= 0) {
+              state.ores[n.ore.id] = (state.ores[n.ore.id]||0)+1;
+              mine.nodes.splice(i, 1);
+              if (n.ore.mystery) {
+                toast(`🔮 ${n.ore.name} bulundu! Demircide kırdırabilirsin.`, n.ore.color);
+              } else {
+                const mapDrop = Math.random() < 0.12;
+                if (mapDrop) { state.treasureMaps = (state.treasureMaps || 0) + 1; toast(`🗺️ Bonus: ${n.ore.name} + Hazine Haritası buldun!`, '#f7dba0'); }
+                else toast(`${n.ore.emoji} ${n.ore.name} toplandı! (${fmt(n.ore.price)})`, n.ore.color);
+              }
+              save(); updateHud();
+            }
             return;
           }
         }
         return;
       }
+      if (inExpedition && !player.inBoat && activeSlot === 6) {
+        swingSword();
+        return;
+      }
       if (fs.mode === 'bite') { fs.mode = 'reeling'; fs.progress = 0.28; fs.tension = 0.1; fs.dir = H_DIRS[Math.floor(Math.random()*2)]; fs.ox = 0; }
       else if (fs.mode === 'waiting') fs.mode = 'idle';
       else if (fs.mode === 'idle' && activeSlot === 1 && (player.inBoat || player.y > 820)) { isCharging = true; castCharge = 0.08; chargeDir = 1; }
-      else if (fs.mode === 'idle' && activeSlot !== 1) toast('🎣 Önce oltayı eline al (2).');
+      else if (fs.mode === 'idle' && activeSlot !== 1) toast(inExpedition ? '⚔️ Kılıç (3) veya 🎣 Olta (2) seçebilirsin.' : '🎣 Önce oltayı eline al (2).');
     });
+    function swingSword() {
+      if (swordSwing > 0.05) return;
+      swordSwing = 0.26;
+      if (!inExpedition || !expRegion.mobs) return;
+      let hit = false;
+      for (const mb of expRegion.mobs) {
+        if (mb.hp <= 0) continue;
+        const dist = Math.hypot(mb.x - player.x, mb.y - player.y);
+        if (dist < 105) {
+          mb.hp -= 1; mb.hurt = 0.22; hit = true;
+          const ang = Math.atan2(mb.y - player.y, mb.x - player.x);
+          mb.x += Math.cos(ang) * 34; mb.y = Math.min(880, mb.y + Math.sin(ang) * 34);
+          if (mb.hp <= 0) {
+            const reward = Math.round(1200 + Math.random() * 1200);
+            applyBalanceDelta(reward);
+            save(); updateHud();
+            toast(`⚔️ ${mb.type === 'skeleton' ? 'İskelet' : 'Zombi'} yenildi! +${fmt(reward)}`, '#9ee08c');
+          }
+        }
+      }
+      if (!hit && activeSlot !== 6) selectSlot(6);
+    }
     window.addEventListener('mouseup', (e) => { if (e.button === 0) { mouseDown = false; if (isCharging) releaseCast(); } });
 
     function update(dt) {
@@ -1378,11 +1587,12 @@
             const hitPond = (pdx * pdx + pdy * pdy) < 1;
             if (!hitFarmHouse && !hitPond) { player.x = tx; player.y = ty; }
           } else if (scene === 'mine') {
-            player.x = Math.max(95, Math.min(MINE_W - 95, nx));
-            player.y = Math.max(120, Math.min(MINE_H - 75, ny));
+            player.x = Math.max(195, Math.min(MINE_W - 195, nx));
+            player.y = Math.max(205, Math.min(MINE_H - 135, ny));
           } else if (player.inBoat) {
             player.x = Math.max(40, Math.min(TOWN_W - 40, nx));
-            player.y = Math.max(1070, Math.min(TOWN_H - 70, ny));
+            const minWaterY = inExpedition ? 980 : coastWaterY(player.x) + 46;
+            player.y = Math.max(minWaterY, Math.min(TOWN_H - 65, ny));
             boat.x = player.x; boat.y = player.y;
             if (!inExpedition && player.x > TOWN_W - 95) {
               generateExpeditionRegion(); inExpedition = true;
@@ -1461,6 +1671,33 @@
           catchAnim = { sx: fs.bx + fs.ox, sy: fs.by, ex: player.x, ey: player.y - 46, p: 0, fish: f, kg };
           fs.mode = 'idle';
           toast(`🎉 ${f.name} (${kg.toFixed(1)} kg) · +${fmt(f.price)}`, f.color);
+        }
+      }
+      if (swordSwing > 0) swordSwing = Math.max(0, swordSwing - dt);
+      if (scene === 'town' && inExpedition && !player.inBoat && expRegion.mobs) {
+        for (const mb of expRegion.mobs) {
+          if (mb.hp <= 0) continue;
+          if (mb.hurt > 0) mb.hurt = Math.max(0, mb.hurt - dt);
+          if (mb.attackCd > 0) mb.attackCd = Math.max(0, mb.attackCd - dt);
+          const dx = player.x - mb.x, dy = player.y - mb.y, dist = Math.hypot(dx, dy);
+          if (dist < 330 && dist > 26) {
+            mb.facing = dx >= 0 ? 1 : -1;
+            mb.x += (dx / dist) * mb.speed * dt;
+            mb.y = Math.max(200, Math.min(885, mb.y + (dy / dist) * mb.speed * dt));
+          } else if (dist <= 32 && mb.attackCd <= 0) {
+            const dmg = mb.type === 'skeleton' ? 14 : 18;
+            playerHp = Math.max(0, playerHp - dmg);
+            mb.attackCd = 1.25;
+            player.x = Math.max(90, Math.min(TOWN_W - 90, player.x + (dx >= 0 ? 22 : -22)));
+            updateHud();
+            if (playerHp <= 0) {
+              inExpedition = false; playerHp = 100; player.inBoat = false;
+              player.x = 1200; player.y = 865; boat.x = 1820; boat.y = 1340;
+              cam.x = player.x; cam.y = player.y; updateHud();
+              toast('💀 Canın bitti! Güvenle kasabaya döndün.', '#eb7369');
+              break;
+            }
+          }
         }
       }
       cam.x += (player.x - cam.x) * Math.min(1, dt * 7); cam.y += (player.y - cam.y) * Math.min(1, dt * 7);
@@ -1852,6 +2089,21 @@
         g.beginPath(); g.roundRect(facing * 9 - 5, -15, 10, 8.5, 3); g.fill(); g.stroke();
         g.strokeStyle = '#8ec5d6'; g.lineWidth = 2.2;
         g.beginPath(); g.moveTo(facing * 13, -10); g.lineTo(facing * 18, -13); g.stroke();
+      } else if (isPlayer && (equipSlot === 6 || swordSwing > 0)) {
+        const sw = swordSwing > 0 ? (-1.2 + (1 - swordSwing / 0.26) * 2.5) : -0.35;
+        g.save(); g.translate(facing * 11, -14); g.scale(facing, 1); g.rotate(sw);
+        g.fillStyle = '#6e4c32'; g.fillRect(-1.5, 1, 3, 9);
+        g.fillStyle = '#d4af37'; g.fillRect(-6, -1, 12, 3);
+        g.fillStyle = '#e2e8f0'; g.strokeStyle = '#475569'; g.lineWidth = 1;
+        g.beginPath(); g.moveTo(-2.5, -1); g.lineTo(0, -28); g.lineTo(2.5, -1); g.closePath(); g.fill(); g.stroke();
+        g.restore();
+      }
+      if (isPlayer && swordSwing > 0) {
+        g.strokeStyle = `rgba(255, 248, 220, ${(swordSwing / 0.26 * 0.85).toFixed(2)})`;
+        g.lineWidth = 4;
+        g.beginPath();
+        g.arc(facing * 12, -16, 44, facing > 0 ? -1.1 : Math.PI - 0.8, facing > 0 ? 0.8 : Math.PI + 1.1);
+        g.stroke();
       }
       g.restore();
     }
@@ -1861,13 +2113,13 @@
       const dScale = scene === 'town' ? Math.max(0.82, Math.min(1.16, 0.8 + (y / TOWN_H) * 0.36)) : 1;
       const look = isPlayer ? state.look : { hairStyle: 'short', hairColor: '#4a3525', eyeColor: '#2d4a5e', hatStyle: 'angler', shirtColor: shirt };
 
-      // Smooth partial roof/wall occlusion using even-odd clipping against town_bg.jpg buildings!
+      // Smooth partial roof/wall occlusion using tightened roof bounds (never falsely hides player in front/side!)
       ctx.save();
       if (scene === 'town' && !inExpedition) {
         ctx.beginPath();
         ctx.rect(-500, -500, TOWN_W + 1000, TOWN_H + 1000);
         for (const b of BUILDINGS) {
-          if (y < b.y + b.h * 0.62) ctx.rect(b.x + 12, b.y + 8, b.w - 24, b.h * 0.56);
+          if (y < b.y + b.h * 0.48) ctx.rect(b.x + 28, b.y + 8, b.w - 56, b.h * 0.44);
         }
         ctx.clip('evenodd');
       } else if (scene === 'farm' && y < 290) {
@@ -2437,6 +2689,57 @@
         (expRegion.bushes || []).forEach((bs) => list.push({ y: bs.y, fn: () => { drawShadow(bs.x, bs.y - 2, 46 * bs.s, 15 * bs.s, 0.18); drawSwaySprite(SPR_BUSH, bs.x, bs.y, bs.s, 0.056, 1.85, bs.ph); } }));
         (expRegion.grasses || []).forEach((gr) => list.push({ y: gr.y, fn: () => drawSwaySprite(SPR_GRASS, gr.x, gr.y, gr.s, 0.14, 2.4, gr.ph, gr.flip) }));
         if (!expRegion.chest.opened) list.push({ y: expRegion.chest.y, fn: () => { ctx.fillStyle = '#8c5a2b'; ctx.beginPath(); ctx.roundRect(expRegion.chest.x - 18, expRegion.chest.y - 12, 36, 24, 6); ctx.fill(); ctx.fillStyle = '#f7dba0'; ctx.fillRect(expRegion.chest.x - 18, expRegion.chest.y - 2, 36, 5); } });
+        // Buried treasure red/gold X (visible only when player owns a Treasure Map!)
+        if (expRegion.buried && !expRegion.buried.dug && state.treasureMaps > 0) {
+          const br = expRegion.buried;
+          list.push({ y: br.y - 4, fn: () => {
+            const pulse = 1 + Math.sin(t * 5) * 0.14;
+            ctx.save(); ctx.translate(br.x, br.y); ctx.scale(pulse, pulse);
+            ctx.strokeStyle = 'rgba(247,219,160,0.45)'; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.ellipse(0, 0, 22, 13, 0, 0, Math.PI * 2); ctx.stroke();
+            ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(-12, -10); ctx.lineTo(12, 10); ctx.moveTo(12, -10); ctx.lineTo(-12, 10); ctx.stroke();
+            ctx.restore();
+          }});
+        }
+        // Sparkling random ground loot pickups
+        (expRegion.loots || []).forEach((lt, i) => {
+          if (lt.taken) return;
+          list.push({ y: lt.y, fn: () => {
+            const bob = Math.sin(t * 4 + i) * 3;
+            ctx.fillStyle = 'rgba(247,219,160,0.28)';
+            ctx.beginPath(); ctx.arc(lt.x, lt.y + bob - 4, 15, 0, Math.PI * 2); ctx.fill();
+            ctx.font = '18px Segoe UI'; ctx.textAlign = 'center';
+            ctx.fillText(lt.emoji, lt.x, lt.y + bob + 2); ctx.textAlign = 'left';
+          }});
+        });
+        // Zombies & Skeletons patrolling the wild coast!
+        (expRegion.mobs || []).forEach((mb) => {
+          if (mb.hp <= 0) return;
+          list.push({ y: mb.y, fn: () => {
+            const bob = Math.abs(Math.sin(t * 7 + mb.id)) * 2.5;
+            drawShadow(mb.x, mb.y + 4, 14, 6, 0.28);
+            ctx.save(); ctx.translate(mb.x, mb.y - bob);
+            if (mb.hurt > 0) ctx.filter = 'brightness(1.8) saturate(0.2)';
+            const isSkel = mb.type === 'skeleton';
+            // Body
+            ctx.fillStyle = isSkel ? '#e5e7eb' : '#4f6f52';
+            ctx.strokeStyle = '#23201c'; ctx.lineWidth = 1.4;
+            ctx.beginPath(); ctx.roundRect(-8, -22, 16, 18, 4); ctx.fill(); ctx.stroke();
+            // Head
+            ctx.fillStyle = isSkel ? '#f3f4f6' : '#6c8f62';
+            ctx.beginPath(); ctx.arc(0, -30, 9.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            // Glowing eyes
+            ctx.fillStyle = isSkel ? '#ef4444' : '#facc15';
+            ctx.beginPath(); ctx.arc(-3.2, -31, 1.8, 0, Math.PI * 2); ctx.arc(3.2, -31, 1.8, 0, Math.PI * 2); ctx.fill();
+            ctx.filter = 'none';
+            // HP bar
+            const bw = 28;
+            ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(-bw / 2, -48, bw, 4);
+            ctx.fillStyle = '#ef4444'; ctx.fillRect(-bw / 2, -48, bw * (mb.hp / mb.maxHp), 4);
+            ctx.restore();
+          }});
+        });
       }
       // Remote multiplayer players in the same scene & room!
       if (!inExpedition) {
@@ -2613,6 +2916,18 @@
         }
         ctx.textAlign = 'left';
       });
+      // Hand-painted Scarecrow beside the plots when purchased!
+      if (state.hasScarecrow) {
+        const sx = 166, sy = 590;
+        drawShadow(sx, sy + 6, 20, 8, 0.28);
+        ctx.strokeStyle = '#5c3c22'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(sx, sy + 4); ctx.lineTo(sx, sy - 64); ctx.moveTo(sx - 26, sy - 42); ctx.lineTo(sx + 26, sy - 42); ctx.stroke();
+        ctx.fillStyle = '#b45309'; ctx.strokeStyle = '#3b2412'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.roundRect(sx - 13, sy - 44, 26, 28, 6); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#e7cfa2'; ctx.beginPath(); ctx.arc(sx, sy - 58, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#d9b468'; ctx.beginPath(); ctx.ellipse(sx, sy - 66, 20, 5.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.roundRect(sx - 10, sy - 79, 20, 14, [6, 6, 2, 2]); ctx.fill(); ctx.stroke();
+      }
       remotePlayers.forEach((rp) => { if (rp.scene === 'farm') drawRemotePlayer(rp); });
       drawChar(player.x, player.y, '#79a8b8', '#444f5c', 'Sen', player.moving ? Math.abs(Math.sin(t * 11)) * 3.5 : 0);
     }
@@ -2623,13 +2938,55 @@
       } else {
         ctx.fillStyle = '#242320'; ctx.fillRect(0, 0, MINE_W, MINE_H);
       }
+      // Solid dark cave rock border sealing off fake side tunnels & out-of-bounds edges
+      ctx.fillStyle = '#1b1917';
+      ctx.fillRect(0, 0, 165, MINE_H);
+      ctx.fillRect(MINE_W - 165, 0, 165, MINE_H);
+      ctx.fillRect(0, MINE_H - 115, MINE_W, 115);
+      ctx.fillRect(0, 0, MINE_W / 2 - 90, 148);
+      ctx.fillRect(MINE_W / 2 + 90, 0, MINE_W / 2 - 90, 148);
       ctx.fillStyle = 'rgba(42,38,32,0.84)'; ctx.beginPath(); ctx.roundRect(MINE_W / 2 - 48, 128, 96, 26, 13); ctx.fill();
       ctx.fillStyle = '#f7dba0'; ctx.font = 'bold 12px Segoe UI'; ctx.textAlign = 'center'; ctx.fillText('ÇIKIŞ (Tıkla)', MINE_W / 2, 145); ctx.textAlign = 'left';
       mine.nodes.forEach((n) => {
         const sx = n.shake > 0 ? Math.sin(t * 70) * 4 : 0;
-        drawShadow(n.x + sx, n.y + 12, 26, 11, 0.35);
-        ctx.fillStyle = '#57534e'; ctx.beginPath(); ctx.ellipse(n.x + sx, n.y, 24, 18, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = n.ore.color; ctx.beginPath(); ctx.arc(n.x - 7 + sx, n.y - 5, 7, 0, Math.PI * 2); ctx.arc(n.x + 8 + sx, n.y - 2, 6, 0, Math.PI * 2); ctx.fill();
+        const cx = n.x + sx, cy = n.y;
+        drawShadow(cx, cy + 14, 28, 11, 0.38);
+        // Dark rocky ore base
+        ctx.fillStyle = '#44403c'; ctx.strokeStyle = '#292524'; ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(cx - 24, cy + 8); ctx.lineTo(cx - 18, cy - 10); ctx.lineTo(cx, cy - 16);
+        ctx.lineTo(cx + 20, cy - 9); ctx.lineTo(cx + 25, cy + 8); ctx.lineTo(cx, cy + 16);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        // Faceted glowing crystal / metal veins!
+        const drawShard = (ox, oy, w, h, rot) => {
+          ctx.save(); ctx.translate(cx + ox, cy + oy); ctx.rotate(rot);
+          ctx.fillStyle = n.ore.color; ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(0, -h); ctx.lineTo(w, -h * 0.25); ctx.lineTo(w * 0.55, h * 0.45);
+          ctx.lineTo(-w * 0.55, h * 0.45); ctx.lineTo(-w, -h * 0.25); ctx.closePath();
+          ctx.fill(); ctx.stroke();
+          ctx.restore();
+        };
+        drawShard(-8, -3, 7, 13, -0.35);
+        drawShard(7, -1, 6.5, 11, 0.4);
+        drawShard(0, -8, 6, 15, 0.05);
+        if (n.ore.mystery) {
+          const glow = 0.25 + Math.sin(t * 5 + cx) * 0.14;
+          const rg = ctx.createRadialGradient(cx, cy - 4, 2, cx, cy - 4, 34);
+          rg.addColorStop(0, `rgba(192,132,252,${glow.toFixed(2)})`);
+          rg.addColorStop(1, 'rgba(192,132,252,0)');
+          ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(cx, cy - 4, 34, 0, Math.PI * 2); ctx.fill();
+        }
+        // Subtle sparkle glint
+        if (Math.sin(t * 4.5 + cx * 0.1) > 0.72) {
+          ctx.fillStyle = 'rgba(255,255,255,0.85)';
+          ctx.beginPath(); ctx.arc(cx + 6, cy - 12, 2.2, 0, Math.PI * 2); ctx.fill();
+        }
+        // HP bar when damaged
+        if (n.hp < n.maxHp) {
+          const bw = 34;
+          ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(cx - bw / 2, cy - 30, bw, 4.5);
+          ctx.fillStyle = n.ore.color; ctx.fillRect(cx - bw / 2, cy - 30, bw * Math.max(0, n.hp / n.maxHp), 4.5);
+        }
       });
       mine.particles.forEach((p) => { ctx.fillStyle = p.color; ctx.globalAlpha = Math.max(0, p.life * 2); ctx.beginPath(); ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2); ctx.fill(); }); ctx.globalAlpha = 1;
       remotePlayers.forEach((rp) => { if (rp.scene === 'mine') drawRemotePlayer(rp); });
