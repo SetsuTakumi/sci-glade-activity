@@ -290,32 +290,18 @@
 
   <!-- CHARACTER CUSTOMIZER MODAL -->
   <div id="char-modal" class="modal">
-    <div class="card" style="width:660px;">
+    <div class="card" style="width:520px;">
       <h2><span>👤 Karakter Tasarımı</span><div style="display:flex;gap:8px;"><button id="btn-rand-char" class="warm">🎲 Rastgele</button><button id="btn-close-char">✕</button></div></h2>
-      <div style="display:grid; grid-template-columns:148px 1fr; gap:12px; align-items:start;">
-        <div style="position:sticky; top:0; display:flex; flex-direction:column; align-items:center; gap:8px;">
-          <canvas id="char-preview" width="136" height="164" style="background:radial-gradient(circle at 50% 42%, rgba(255,246,220,0.16), rgba(24,20,16,0.45)); border:1.5px solid rgba(242,201,125,0.35); border-radius:16px; box-shadow:inset 0 2px 14px rgba(0,0,0,0.35);"></canvas>
-          <small style="color:#cfc6b4; font-size:11px; text-align:center;">Canlı önizleme</small>
+      <div style="display:grid; grid-template-columns:1fr 118px 1fr; gap:10px; align-items:center; margin-bottom:12px;">
+        <div id="char-cats-left" style="display:flex; flex-direction:column; gap:6px;"></div>
+        <div style="display:flex; flex-direction:column; align-items:center; gap:5px;">
+          <canvas id="char-preview" width="108" height="132" style="background:radial-gradient(circle at 50% 42%, rgba(255,246,220,0.18), rgba(24,20,16,0.48)); border:1.5px solid rgba(242,201,125,0.4); border-radius:16px; box-shadow:inset 0 2px 14px rgba(0,0,0,0.35);"></canvas>
         </div>
-        <div style="display:flex; flex-direction:column; gap:10px; min-width:0;">
-          <div class="cols" style="gap:10px;">
-            <div class="box" style="padding:10px;"><h3 style="font-size:13px;margin-bottom:8px;">Saç Modeli</h3><div id="opt-hairStyle" style="display:flex;flex-wrap:wrap;gap:5px;"></div></div>
-            <div class="box" style="padding:10px;"><h3 style="font-size:13px;margin-bottom:8px;">Saç Rengi</h3><div id="opt-hairColor" style="display:flex;flex-wrap:wrap;gap:5px;"></div></div>
-          </div>
-          <div class="cols" style="gap:10px;">
-            <div class="box" style="padding:10px;"><h3 style="font-size:13px;margin-bottom:8px;">Şapka</h3><div id="opt-hatStyle" style="display:flex;flex-wrap:wrap;gap:5px;"></div></div>
-            <div class="box" style="padding:10px;"><h3 style="font-size:13px;margin-bottom:8px;">Göz Rengi</h3><div id="opt-eyeColor" style="display:flex;flex-wrap:wrap;gap:5px;"></div></div>
-          </div>
-          <div class="cols" style="gap:10px;">
-            <div class="box" style="padding:10px;"><h3 style="font-size:13px;margin-bottom:8px;">Giysi Rengi</h3><div id="opt-shirtColor" style="display:flex;flex-wrap:wrap;gap:5px;"></div></div>
-            <div class="box" style="padding:10px;"><h3 style="font-size:13px;margin-bottom:8px;">Ten Rengi</h3><div id="opt-skinColor" style="display:flex;flex-wrap:wrap;gap:5px;"></div></div>
-          </div>
-          <div class="cols" style="gap:10px;">
-            <div class="box" style="padding:10px;"><h3 style="font-size:13px;margin-bottom:8px;">Atkı Rengi</h3><div id="opt-scarfColor" style="display:flex;flex-wrap:wrap;gap:5px;"></div></div>
-            <div class="box" style="padding:10px;"><h3 style="font-size:13px;margin-bottom:8px;">Aksesuar</h3><div id="opt-accessory" style="display:flex;flex-wrap:wrap;gap:5px;"></div></div>
-          </div>
-          <div class="box" style="padding:10px;"><h3 style="font-size:13px;margin-bottom:8px;">Sırt Çantası</h3><div id="opt-bagStyle" style="display:flex;flex-wrap:wrap;gap:5px;"></div></div>
-        </div>
+        <div id="char-cats-right" style="display:flex; flex-direction:column; gap:6px;"></div>
+      </div>
+      <div id="char-opt-tray" class="box" style="display:none; padding:12px;">
+        <h3 id="char-opt-title" style="font-size:13px; margin-bottom:8px;"></h3>
+        <div id="char-opt-body" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
       </div>
     </div>
   </div>
@@ -555,8 +541,32 @@
       [1080, 625], [1310, 625], [1195, 558], [595, 515], [798, 515], [1565, 515], [1762, 515],
       [295, 705], [488, 705], [1908, 705], [2098, 705], [1085, 345], [1302, 345],
     ].map(([x, y], i) => ({ x, y, r: 12 + (i % 4) * 3, ph: i * 0.9 }));
-    let expRegion = { mine: { id: 'mine', x: 1080, y: 350, w: 176, h: 108, sign: '⛏️ Gizli Maden', doorX: 1168, doorY: 458 }, trees: [], bushes: [], grasses: [], chest: { x: 820, y: 680, reward: 7500, opened: false }, mobs: [], loots: [], buried: null };
+    let expRegion = { mine: { id: 'mine', x: 1080, y: 350, w: 176, h: 108, sign: '⛏️ Gizli Maden', doorX: 1168, doorY: 458 }, trees: [], bushes: [], grasses: [], chest: { x: 820, y: 680, reward: 7500, opened: false }, mobs: [], loots: [], buried: null, pillar: null };
     let playerHp = 100, swordSwing = 0;
+    const raid = { active: false, wave: 0, nextTimer: 0, spawnedCount: 0 };
+    function spawnRaidWave(wave) {
+      if (!expRegion.pillar) return;
+      raid.active = true; raid.wave = wave; raid.nextTimer = 0;
+      const count = 3 + wave * 2;
+      const px = expRegion.pillar.x, py = expRegion.pillar.y;
+      for (let i = 0; i < count; i++) {
+        const ang = (i / count) * Math.PI * 2 + Math.random() * 0.4;
+        const dist = 210 + Math.random() * 140;
+        const isBoss = (wave % 3 === 0 && i === 0);
+        const isSkel = !isBoss && i % 2 === 1;
+        const maxHp = isBoss ? (8 + wave * 2) : (isSkel ? 2 + wave : 3 + wave);
+        expRegion.mobs.push({
+          id: Date.now() + i, type: isBoss ? 'boss' : (isSkel ? 'skeleton' : 'zombie'),
+          raidMob: true,
+          x: Math.max(120, Math.min(TOWN_W - 120, px + Math.cos(ang) * dist)),
+          y: Math.max(220, Math.min(860, py + Math.sin(ang) * dist * 0.65)),
+          hp: maxHp, maxHp,
+          speed: (isBoss ? 86 : (isSkel ? 102 : 82)) + Math.min(36, wave * 5),
+          hurt: 0, attackCd: 0, facing: 1,
+        });
+      }
+      toast(`⚔️ RAİD DALGA ${wave} başladı! (${count} düşman)`, '#f7dba0');
+    }
 
     function generateExpeditionRegion() {
       const choices = BIOMES.filter((b) => b.name !== currentBiome?.name);
@@ -600,9 +610,11 @@
         });
       }
       const buried = { x: 380 + Math.random() * (TOWN_W - 760), y: 420 + Math.random() * 380, reward: Math.round(14000 + Math.random() * 20000), dug: false };
+      const pillar = { x: Math.max(360, Math.min(TOWN_W - 360, (mx < TOWN_W / 2 ? mx + 520 : mx - 420))), y: 510 + Math.random() * 140 };
+      raid.active = false; raid.wave = 0; raid.nextTimer = 0;
       expRegion = {
         mine: { id: 'mine', x: mx, y: my, w: 176, h: 108, sign: '⛏️ Gizli Maden', doorX: mx + 88, doorY: my + 108, prompt: 'Tıkla: Gizli Maden' },
-        trees, bushes, grasses, mobs, loots, buried,
+        trees, bushes, grasses, mobs, loots, buried, pillar,
         chest: { x: 460 + Math.random() * 1400, y: 630 + Math.random() * 165, reward: Math.round((5500 + Math.random() * 9500) * (currentBiome.chestMult || 1)), opened: false },
       };
       playerHp = 100;
@@ -853,6 +865,15 @@
         if (!player.inBoat && wx >= m.x - 10 && wx <= m.x + m.w + 10 && wy >= m.y - 10 && wy <= m.y + m.h + 25) return () => enterScene('mine');
         if (!player.inBoat && !expRegion.chest.opened && Math.hypot(wx - expRegion.chest.x, wy - expRegion.chest.y) < 48) {
           return () => { expRegion.chest.opened = true; applyBalanceDelta(expRegion.chest.reward); toast(`✨ +${fmt(expRegion.chest.reward)}!`); };
+        }
+        // Secret ancient Raid pillar (starts escalating monster waves with better loot each wave!)
+        if (!player.inBoat && expRegion.pillar && !raid.active && Math.hypot(wx - expRegion.pillar.x, wy - (expRegion.pillar.y - 36)) < 54) {
+          return () => {
+            if (Math.hypot(player.x - expRegion.pillar.x, player.y - expRegion.pillar.y) > 175) return toast('🗿 Sütunu aktive etmek için yaklaş!');
+            playSfx('hurt');
+            spawnRaidWave(1);
+            selectSlot(6);
+          };
         }
         // Buried treasure dig (requires at least 1 Treasure Map from mine/geodes)
         if (!player.inBoat && expRegion.buried && !expRegion.buried.dug && state.treasureMaps > 0 && Math.hypot(wx - expRegion.buried.x, wy - expRegion.buried.y) < 46) {
@@ -1309,28 +1330,67 @@
       save(); renderCharModal();
     };
 
+    const CHAR_CATS = [
+      { id: 'hairStyle',  side: 'left',  label: '💇 Saç Modeli',  kind: 'opt' },
+      { id: 'hairColor',  side: 'left',  label: '🎨 Saç Rengi',   kind: 'col' },
+      { id: 'hatStyle',   side: 'left',  label: '🧢 Şapka',       kind: 'opt' },
+      { id: 'eyeColor',   side: 'left',  label: '👁️ Göz Rengi',   kind: 'col' },
+      { id: 'shirtColor', side: 'right', label: '👕 Giysi Rengi', kind: 'col' },
+      { id: 'skinColor',  side: 'right', label: '🧴 Ten Rengi',   kind: 'col' },
+      { id: 'scarfColor', side: 'right', label: '🧣 Atkı Rengi',  kind: 'col' },
+      { id: 'accessory',  side: 'right', label: '✨ Aksesuar',    kind: 'opt' },
+      { id: 'bagStyle',   side: 'right', label: '🎒 Çanta',       kind: 'opt' },
+    ];
+    let activeCharCat = null;
     function renderCharModal() {
-      ['hairStyle', 'hatStyle', 'accessory', 'bagStyle'].forEach((k) => {
-        const el = document.getElementById('opt-' + k); if (!el) return; el.innerHTML = '';
-        LOOK_OPTS[k].forEach((o) => {
+      const leftEl = document.getElementById('char-cats-left');
+      const rightEl = document.getElementById('char-cats-right');
+      const tray = document.getElementById('char-opt-tray');
+      const title = document.getElementById('char-opt-title');
+      const body = document.getElementById('char-opt-body');
+      if (leftEl && rightEl) {
+        leftEl.innerHTML = ''; rightEl.innerHTML = '';
+        CHAR_CATS.forEach((c) => {
           const b = document.createElement('button');
-          b.textContent = o.label;
-          if (state.look[k] === o.id) b.className = 'sage';
-          b.onclick = () => { state.look[k] = o.id; save(); renderCharModal(); };
-          el.appendChild(b);
+          b.textContent = c.label;
+          b.style.width = '100%'; b.style.textAlign = c.side === 'left' ? 'right' : 'left';
+          b.style.padding = '7px 10px'; b.style.fontSize = '11.5px';
+          if (activeCharCat === c.id) b.className = 'warm';
+          b.onclick = () => {
+            activeCharCat = activeCharCat === c.id ? null : c.id;
+            renderCharModal();
+          };
+          (c.side === 'left' ? leftEl : rightEl).appendChild(b);
         });
-      });
-      ['skinColor', 'hairColor', 'eyeColor', 'scarfColor', 'shirtColor'].forEach((k) => {
-        const el = document.getElementById('opt-' + k); if (!el) return; el.innerHTML = '';
-        LOOK_OPTS[k].forEach((hex) => {
-          const sw = document.createElement('button');
-          sw.style.width = '28px'; sw.style.height = '28px'; sw.style.padding = '0'; sw.style.borderRadius = '999px';
-          sw.style.background = hex;
-          sw.style.border = state.look[k] === hex ? '3px solid #f7dba0' : '1.5px solid rgba(255,255,255,0.35)';
-          sw.onclick = () => { state.look[k] = hex; save(); renderCharModal(); };
-          el.appendChild(sw);
-        });
-      });
+      }
+      if (tray && title && body) {
+        const cat = CHAR_CATS.find((c) => c.id === activeCharCat);
+        if (!cat) {
+          tray.style.display = 'none';
+        } else {
+          tray.style.display = 'block';
+          title.textContent = cat.label;
+          body.innerHTML = '';
+          if (cat.kind === 'opt') {
+            LOOK_OPTS[cat.id].forEach((o) => {
+              const b = document.createElement('button');
+              b.textContent = o.label;
+              if (state.look[cat.id] === o.id) b.className = 'sage';
+              b.onclick = () => { state.look[cat.id] = o.id; save(); renderCharModal(); };
+              body.appendChild(b);
+            });
+          } else {
+            LOOK_OPTS[cat.id].forEach((hex) => {
+              const sw = document.createElement('button');
+              sw.style.width = '30px'; sw.style.height = '30px'; sw.style.padding = '0'; sw.style.borderRadius = '999px';
+              sw.style.background = hex;
+              sw.style.border = state.look[cat.id] === hex ? '3px solid #f7dba0' : '1.5px solid rgba(255,255,255,0.35)';
+              sw.onclick = () => { state.look[cat.id] = hex; save(); renderCharModal(); };
+              body.appendChild(sw);
+            });
+          }
+        }
+      }
       drawCharPreview();
     }
 
@@ -1340,7 +1400,7 @@
       const g = pc.getContext('2d');
       g.clearRect(0, 0, pc.width, pc.height);
       g.save();
-      drawStylizedChar(g, 68, 138, state.look, 1, false, 0, 1.65);
+      drawStylizedChar(g, 54, 110, state.look, 1, false, 0, 1.32);
       g.restore();
     }
     document.getElementById('btn-close-market').onclick = closeAll;
@@ -1862,17 +1922,47 @@
             mb.x += (dx / dist) * mb.speed * dt;
             mb.y = Math.max(200, Math.min(885, mb.y + (dy / dist) * mb.speed * dt));
           } else if (dist <= 32 && mb.attackCd <= 0) {
-            const dmg = mb.type === 'skeleton' ? 14 : 18;
+            const dmg = mb.type === 'boss' ? 24 : (mb.type === 'skeleton' ? 14 : 18);
             playerHp = Math.max(0, playerHp - dmg);
             mb.attackCd = 1.25;
             player.x = Math.max(90, Math.min(TOWN_W - 90, player.x + (dx >= 0 ? 22 : -22)));
             updateHud();
             if (playerHp <= 0) {
-              inExpedition = false; playerHp = 100; player.inBoat = false;
+              inExpedition = false; raid.active = false; raid.wave = 0; playerHp = 100; player.inBoat = false;
               player.x = 1200; player.y = 865; boat.x = 1820; boat.y = 1340;
               cam.x = player.x; cam.y = player.y; updateHud();
               toast('💀 Canın bitti! Güvenle kasabaya döndün.', '#eb7369');
               break;
+            }
+          }
+        }
+        // Check Raid wave clear -> escalating loot reward + spawn next tougher wave!
+        if (raid.active) {
+          const alive = expRegion.mobs.filter((m) => m.hp > 0 && m.raidMob).length;
+          if (alive === 0) {
+            if (raid.nextTimer <= 0) {
+              raid.nextTimer = 3.0;
+              const bonus = Math.round(2800 * Math.pow(1.42, raid.wave - 1));
+              applyBalanceDelta(bonus);
+              playerHp = Math.min(100, playerHp + 20);
+              const px = expRegion.pillar.x, py = expRegion.pillar.y;
+              expRegion.loots.push({
+                x: px + (Math.random() - 0.5) * 140,
+                y: py + 30 + Math.random() * 65,
+                reward: Math.round(900 * Math.pow(1.45, raid.wave - 1)),
+                emoji: raid.wave >= 3 ? '💎' : '🪙',
+                taken: false,
+              });
+              if (raid.wave >= 2 && Math.random() < 0.45) {
+                state.ores.geode = (state.ores.geode || 0) + 1;
+                toast(`🏆 Dalga ${raid.wave} temizlendi! +${fmt(bonus)} + 🔮 Gizemli Jeot!`, '#9ee08c');
+              } else {
+                toast(`🏆 Dalga ${raid.wave} temizlendi! +${fmt(bonus)} (+20 HP)`, '#9ee08c');
+              }
+              save(); updateHud();
+            } else {
+              raid.nextTimer -= dt;
+              if (raid.nextTimer <= 0) spawnRaidWave(raid.wave + 1);
             }
           }
         }
@@ -2365,21 +2455,23 @@
       const wind = Math.sin(t * 2.8);
       const ink = 'rgba(46, 32, 22, 0.72)';
 
-      // Expanding water ripples & wake beneath ship
+      // Soft tapered V-wake & foam ripples strictly behind the painted stern (left side)!
       if (player.inBoat && player.moving) {
-        const dir = player.facing || 1;
-        ctx.strokeStyle = 'rgba(248, 252, 255, 0.56)'; ctx.lineWidth = 3.2; ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(x - dir * 56, y + 10); ctx.lineTo(x - dir * 150, y - 22);
-        ctx.moveTo(x - dir * 56, y + 18); ctx.lineTo(x - dir * 150, y + 44);
-        ctx.stroke();
-        // Motor foam bubbles at stern
-        if (state.hasMotor) {
-          for (let i = 0; i < 6; i++) {
-            const p = (t * 3.8 + i * 0.17) % 1;
-            ctx.fillStyle = `rgba(245, 253, 255, ${((1 - p) * 0.65).toFixed(3)})`;
-            ctx.beginPath(); ctx.arc(x - dir * (66 + p * 48), y + 14 + Math.sin(i * 2.1 + t * 8) * 6, 3 + p * 5, 0, Math.PI * 2); ctx.fill();
-          }
+        const sx = x - 62, sy = y + 14;
+        const wk = ctx.createLinearGradient(sx, sy, sx - 135, sy);
+        wk.addColorStop(0, 'rgba(248, 253, 255, 0.56)');
+        wk.addColorStop(0.55, 'rgba(220, 244, 252, 0.24)');
+        wk.addColorStop(1, 'rgba(220, 244, 252, 0)');
+        ctx.strokeStyle = wk; ctx.lineCap = 'round';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath(); ctx.moveTo(sx, sy - 6); ctx.quadraticCurveTo(sx - 56, sy - 16 - Math.sin(t * 7) * 3, sx - 132, sy - 30); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(sx, sy + 6); ctx.quadraticCurveTo(sx - 56, sy + 16 + Math.sin(t * 7) * 3, sx - 132, sy + 30); ctx.stroke();
+        // Gentle trailing foam rings behind stern
+        const bubbles = state.hasMotor ? 7 : 4;
+        for (let i = 0; i < bubbles; i++) {
+          const p = (t * (state.hasMotor ? 3.2 : 2.1) + i / bubbles) % 1;
+          ctx.fillStyle = `rgba(245, 253, 255, ${((1 - p) * 0.42).toFixed(3)})`;
+          ctx.beginPath(); ctx.ellipse(sx - p * 92, sy + Math.sin(i * 2.4 + t * 5) * (4 + p * 8), 4 + p * 9, 2 + p * 4, 0, 0, Math.PI * 2); ctx.fill();
         }
       } else {
         // Soft idle lapping water rings around moored ship
@@ -2866,6 +2958,26 @@
         (expRegion.bushes || []).forEach((bs) => list.push({ y: bs.y, fn: () => { drawShadow(bs.x, bs.y - 2, 46 * bs.s, 15 * bs.s, 0.18); drawSwaySprite(SPR_BUSH, bs.x, bs.y, bs.s, 0.056, 1.85, bs.ph); } }));
         (expRegion.grasses || []).forEach((gr) => list.push({ y: gr.y, fn: () => drawSwaySprite(SPR_GRASS, gr.x, gr.y, gr.s, 0.14, 2.4, gr.ph, gr.flip) }));
         if (!expRegion.chest.opened) list.push({ y: expRegion.chest.y, fn: () => { ctx.fillStyle = '#8c5a2b'; ctx.beginPath(); ctx.roundRect(expRegion.chest.x - 18, expRegion.chest.y - 12, 36, 24, 6); ctx.fill(); ctx.fillStyle = '#f7dba0'; ctx.fillRect(expRegion.chest.x - 18, expRegion.chest.y - 2, 36, 5); } });
+        // Mysterious ancient Raid Pillar / Obelisk!
+        if (expRegion.pillar) {
+          const pl = expRegion.pillar;
+          list.push({ y: pl.y, fn: () => {
+            const pulse = 0.35 + Math.sin(t * 3.4) * 0.18;
+            drawShadow(pl.x, pl.y + 6, 34, 12, 0.34);
+            const ag = ctx.createRadialGradient(pl.x, pl.y - 36, 4, pl.x, pl.y - 36, 56);
+            ag.addColorStop(0, raid.active ? `rgba(239,68,68,${(pulse + 0.18).toFixed(2)})` : `rgba(192,132,252,${pulse.toFixed(2)})`);
+            ag.addColorStop(1, 'rgba(192,132,252,0)');
+            ctx.fillStyle = ag; ctx.beginPath(); ctx.arc(pl.x, pl.y - 36, 56, 0, Math.PI * 2); ctx.fill();
+            // Stone base & tapered obelisk
+            ctx.fillStyle = '#47433f'; ctx.strokeStyle = '#1f1d1b'; ctx.lineWidth = 1.6;
+            ctx.beginPath(); ctx.roundRect(pl.x - 24, pl.y - 12, 48, 16, 4); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#5c5752';
+            ctx.beginPath(); ctx.moveTo(pl.x - 16, pl.y - 10); ctx.lineTo(pl.x - 11, pl.y - 76); ctx.lineTo(pl.x, pl.y - 96); ctx.lineTo(pl.x + 11, pl.y - 76); ctx.lineTo(pl.x + 16, pl.y - 10); ctx.closePath(); ctx.fill(); ctx.stroke();
+            // Glowing rune marks
+            ctx.strokeStyle = raid.active ? '#fca5a5' : '#e9d5ff'; ctx.lineWidth = 2.2;
+            ctx.beginPath(); ctx.moveTo(pl.x, pl.y - 68); ctx.lineTo(pl.x, pl.y - 26); ctx.moveTo(pl.x - 6, pl.y - 54); ctx.lineTo(pl.x + 6, pl.y - 44); ctx.stroke();
+          }});
+        }
         // Buried treasure red/gold X (visible only when player owns a Treasure Map!)
         if (expRegion.buried && !expRegion.buried.dug && state.treasureMaps > 0) {
           const br = expRegion.buried;
@@ -2898,22 +3010,23 @@
             drawShadow(mb.x, mb.y + 4, 14, 6, 0.28);
             ctx.save(); ctx.translate(mb.x, mb.y - bob);
             if (mb.hurt > 0) ctx.filter = 'brightness(1.8) saturate(0.2)';
-            const isSkel = mb.type === 'skeleton';
+            const isSkel = mb.type === 'skeleton', isBoss = mb.type === 'boss';
+            if (isBoss) ctx.scale(1.38, 1.38);
             // Body
-            ctx.fillStyle = isSkel ? '#e5e7eb' : '#4f6f52';
+            ctx.fillStyle = isBoss ? '#581c87' : (isSkel ? '#e5e7eb' : '#4f6f52');
             ctx.strokeStyle = '#23201c'; ctx.lineWidth = 1.4;
             ctx.beginPath(); ctx.roundRect(-8, -22, 16, 18, 4); ctx.fill(); ctx.stroke();
             // Head
-            ctx.fillStyle = isSkel ? '#f3f4f6' : '#6c8f62';
+            ctx.fillStyle = isBoss ? '#7e22ce' : (isSkel ? '#f3f4f6' : '#6c8f62');
             ctx.beginPath(); ctx.arc(0, -30, 9.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
             // Glowing eyes
-            ctx.fillStyle = isSkel ? '#ef4444' : '#facc15';
+            ctx.fillStyle = isBoss ? '#fde047' : (isSkel ? '#ef4444' : '#facc15');
             ctx.beginPath(); ctx.arc(-3.2, -31, 1.8, 0, Math.PI * 2); ctx.arc(3.2, -31, 1.8, 0, Math.PI * 2); ctx.fill();
             ctx.filter = 'none';
             // HP bar
-            const bw = 28;
+            const bw = isBoss ? 38 : 28;
             ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(-bw / 2, -48, bw, 4);
-            ctx.fillStyle = '#ef4444'; ctx.fillRect(-bw / 2, -48, bw * (mb.hp / mb.maxHp), 4);
+            ctx.fillStyle = isBoss ? '#c084fc' : '#ef4444'; ctx.fillRect(-bw / 2, -48, bw * (mb.hp / mb.maxHp), 4);
             ctx.restore();
           }});
         });
