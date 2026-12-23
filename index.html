@@ -3652,10 +3652,17 @@
           }});
         });
       }
-      // Remote multiplayer players in the same scene & room!
+      // Remote multiplayer players in the SAME scene & instance (town is shared; expedition/farm/house are private unless invited!)
+      const myInstOwner = window.SCI_DISCORD_USER?.id || mpSelfId || '';
       if (!inExpedition) {
         remotePlayers.forEach((rp) => {
           if (rp.scene === 'town' && !rp.inExpedition) {
+            list.push({ y: rp.y, fn: () => drawRemotePlayer(rp) });
+          }
+        });
+      } else {
+        remotePlayers.forEach((rp) => {
+          if (rp.scene === 'town' && rp.inExpedition && rp.instanceOwner && rp.instanceOwner === myInstOwner) {
             list.push({ y: rp.y, fn: () => drawRemotePlayer(rp) });
           }
         });
@@ -3870,7 +3877,7 @@
         ctx.fillStyle = '#d9b468'; ctx.beginPath(); ctx.ellipse(sx, sy - 66, 20, 5.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.beginPath(); ctx.roundRect(sx - 10, sy - 79, 20, 14, [6, 6, 2, 2]); ctx.fill(); ctx.stroke();
       }
-      remotePlayers.forEach((rp) => { if (rp.scene === 'farm') drawRemotePlayer(rp); });
+      remotePlayers.forEach((rp) => { if (rp.scene === 'farm' && rp.instanceOwner && rp.instanceOwner === (window.SCI_DISCORD_USER?.id || mpSelfId)) drawRemotePlayer(rp); });
       drawChar(player.x, player.y, '#79a8b8', '#444f5c', 'Sen', player.moving ? Math.abs(Math.sin(t * 11)) * 3.5 : 0);
     }
 
@@ -3987,7 +3994,7 @@
       ctx.fillStyle = '#f7dba0'; ctx.font = 'bold 11.5px Segoe UI'; ctx.textAlign = 'center';
       ctx.fillText('🚪 ÇIKIŞ (Tarla)', HOUSE_W / 2, HOUSE_H - 70); ctx.textAlign = 'left';
       // Remote players inside the same private house room
-      remotePlayers.forEach((rp) => { if (rp.scene === 'house') drawRemotePlayer(rp); });
+      remotePlayers.forEach((rp) => { if (rp.scene === 'house' && rp.instanceOwner && rp.instanceOwner === (window.SCI_DISCORD_USER?.id || mpSelfId)) drawRemotePlayer(rp); });
       drawChar(player.x, player.y, '#79a8b8', '#444f5c', 'Sen', player.moving ? Math.abs(Math.sin(t * 11)) * 3.5 : 0);
     }
 
@@ -4186,6 +4193,7 @@
         inBoat: player.inBoat,
         look: state.look,
         equipSlot: activeSlot,
+        instanceOwner: window.SCI_DISCORD_USER?.id || mpSelfId || '',
       }));
     }
 
