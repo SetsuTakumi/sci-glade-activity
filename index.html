@@ -250,6 +250,14 @@
     </div>
   </div>
 
+  <!-- LIVE INCOMING INVITE NOTIFICATION -->
+  <div id="invite-toast" style="display:none; position:fixed; top:18px; left:50%; transform:translateX(-50%); z-index:9999; background:rgba(36,30,24,0.96); border:1.5px solid rgba(242,201,125,0.65); border-radius:14px; padding:10px 14px; align-items:center; gap:10px; box-shadow:0 10px 30px rgba(0,0,0,0.45); color:#fbf6eb; font-size:13px;">
+    <img id="inv-toast-av" src="" style="width:30px;height:30px;border-radius:50%;object-fit:cover;display:none;" />
+    <span id="inv-toast-msg" style="font-weight:600;"></span>
+    <button id="inv-toast-yes" class="warm" style="padding:5px 11px;font-size:12px;">✓ Kabul</button>
+    <button id="inv-toast-no" style="padding:5px 10px;font-size:12px;">✕ Reddet</button>
+  </div>
+
   <!-- PLAYERS LIST & ATTACK MODAL -->
   <div id="players-modal" class="modal">
     <div class="card" style="width:520px;">
@@ -1438,18 +1446,44 @@
         el.innerHTML = '<div class="empty-msg">Şu an ses kanalında başka çevrimiçi oyuncu yok.<br/>Aynı ses kanalındaki herkes otomatik olarak burada görünür!</div>';
         return;
       }
+      const invKind = player.inBoat ? 'boat' : (scene === 'farm' ? 'farm' : (scene === 'house' ? 'house' : (inExpedition ? 'expedition' : 'town')));
+      const invLabel = invKind === 'boat' ? '🚤 Tekneye Çağır'
+        : invKind === 'farm' ? '🌾 Tarlaya Çağır'
+        : invKind === 'house' ? '🏠 Eve Çağır'
+        : invKind === 'expedition' ? '⚔️ Bölgeye Çağır'
+        : '📍 Yanıma Çağır';
       remotePlayers.forEach((rp) => {
         const r = document.createElement('div'); r.className = 'row';
-        const sc = rp.scene === 'farm' ? '🌾 Tarlada' : rp.scene === 'mine' ? '⛏️ Madende' : '🏡 Kasabada';
+        const sc = rp.inBoat ? '🚤 Teknede' : rp.scene === 'farm' ? '🌾 Tarlada' : rp.scene === 'house' ? '🏠 Evde' : rp.scene === 'mine' ? '⛏️ Madende' : rp.inExpedition ? '⚔️ Bölgede' : '🏡 Kasabada';
         r.innerHTML = `<div class="row-main"><div class="item-ico">${rp.avatarUrl ? `<img src="${rp.avatarUrl}" style="width:100%;height:100%;border-radius:9px;object-fit:cover;">` : '👤'}</div><div><b>${rp.username}</b><small>${sc}</small></div></div>`;
+        const actions = document.createElement('div');
+        actions.style.cssText = 'display:flex;gap:6px;align-items:center;';
+        const invBtn = document.createElement('button');
+        invBtn.textContent = invLabel; invBtn.className = 'sky';
+        invBtn.onclick = () => {
+          if (!mpWs || mpWs.readyState !== 1) return toast('⚠️ Sunucuya bağlı değilsin.', '#eb7369');
+          mpWs.send(JSON.stringify({
+            type: 'invite',
+            targetId: rp.id,
+            kind: invKind,
+            scene,
+            x: Math.round(player.x),
+            y: Math.round(player.y),
+            inExpedition: !!inExpedition,
+            inBoat: !!player.inBoat,
+            instanceOwner: getMyInstanceOwner(),
+          }));
+          toast(`📨 ${rp.username} davet edildi!`, '#8ec5d6');
+        };
         const b = document.createElement('button');
-        b.textContent = '🐦 Karga (15.000 ₺)'; b.className = 'warm'; b.disabled = state.balance < 15000;
+        b.textContent = '🐦'; b.title = 'Karga Gönder (15.000 ₺)'; b.className = 'warm'; b.disabled = state.balance < 15000;
         b.onclick = () => {
           applyBalanceDelta(-15000);
           toast(`🐦 ${rp.username} adlı oyuncunun tarlasına karga sürüsü gönderildi!`, '#f2c97d');
           renderPlayers();
         };
-        r.appendChild(b); el.appendChild(r);
+        actions.appendChild(invBtn); actions.appendChild(b);
+        r.appendChild(actions); el.appendChild(r);
       });
     }
     document.getElementById('btn-close-smith').onclick = closeAll;
@@ -3665,7 +3699,7 @@
         });
       } else {
         remotePlayers.forEach((rp) => {
-          if (rp.scene === 'town' && rp.inExpedition && rp.instanceOwner && rp.instanceOwner === myInstOwner) {
+          if (rp.scene === 'town' && rp.inExpedition && rp.instanceOwner && rp.instanceOwner === getMyInstanceOwner()) {
             list.push({ y: rp.y, fn: () => drawRemotePlayer(rp) });
           }
         });
@@ -3883,7 +3917,7 @@
         ctx.fillStyle = '#d9b468'; ctx.beginPath(); ctx.ellipse(sx, sy - 66, 20, 5.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.beginPath(); ctx.roundRect(sx - 10, sy - 79, 20, 14, [6, 6, 2, 2]); ctx.fill(); ctx.stroke();
       }
-      remotePlayers.forEach((rp) => { if (rp.scene === 'farm' && rp.instanceOwner && rp.instanceOwner === (window.SCI_DISCORD_USER?.id || mpSelfId)) drawRemotePlayer(rp); });
+      remotePlayers.forEach((rp) => { if (rp.scene === 'farm' && rp.instanceOwner && rp.instanceOwner === getMyInstanceOwner()) drawRemotePlayer(rp); });
       drawChar(player.x, player.y, '#79a8b8', '#444f5c', 'Sen', player.moving ? Math.abs(Math.sin(t * 11)) * 3.5 : 0);
     }
 
@@ -4000,7 +4034,7 @@
       ctx.fillStyle = '#f7dba0'; ctx.font = 'bold 11.5px Segoe UI'; ctx.textAlign = 'center';
       ctx.fillText('🚪 ÇIKIŞ (Tarla)', HOUSE_W / 2, HOUSE_H - 70); ctx.textAlign = 'left';
       // Remote players inside the same private house room
-      remotePlayers.forEach((rp) => { if (rp.scene === 'house' && rp.instanceOwner && rp.instanceOwner === (window.SCI_DISCORD_USER?.id || mpSelfId)) drawRemotePlayer(rp); });
+      remotePlayers.forEach((rp) => { if (rp.scene === 'house' && rp.instanceOwner && rp.instanceOwner === getMyInstanceOwner()) drawRemotePlayer(rp); });
       drawChar(player.x, player.y, '#79a8b8', '#444f5c', 'Sen', player.moving ? Math.abs(Math.sin(t * 11)) * 3.5 : 0);
     }
 
@@ -4334,6 +4368,53 @@
       }
     }
 
+    let joinedInstanceOwner = '';
+    function getMyInstanceOwner() {
+      return joinedInstanceOwner || window.SCI_DISCORD_USER?.id || mpSelfId || '';
+    }
+    let pendingInvite = null;
+    function showInviteToast(inv) {
+      pendingInvite = inv;
+      const box = document.getElementById('invite-toast');
+      const av = document.getElementById('inv-toast-av');
+      const msg = document.getElementById('inv-toast-msg');
+      if (!box || !msg) return;
+      const place = inv.kind === 'boat' ? 'tekneye' : inv.kind === 'farm' ? 'tarlaya' : inv.kind === 'house' ? 'eve' : inv.kind === 'expedition' ? 'bölgeye' : 'yanına';
+      msg.textContent = `${inv.fromName} seni ${place} çağırdı!`;
+      if (av) {
+        if (inv.fromAvatar) { av.src = inv.fromAvatar; av.style.display = 'block'; }
+        else av.style.display = 'none';
+      }
+      box.style.display = 'flex';
+    }
+    document.getElementById('inv-toast-yes')?.addEventListener('click', () => {
+      const box = document.getElementById('invite-toast');
+      if (box) box.style.display = 'none';
+      if (!pendingInvite) return;
+      const inv = pendingInvite; pendingInvite = null;
+      closeAll();
+      scene = inv.scene || 'town';
+      inExpedition = !!inv.inExpedition;
+      player.inBoat = !!inv.inBoat;
+      player.x = (Number(inv.x) || 1200) + 28;
+      player.y = Number(inv.y) || 865;
+      joinedInstanceOwner = (scene === 'farm' || scene === 'house' || inExpedition) ? (inv.instanceOwner || '') : '';
+      if (mpWs && mpWs.readyState === 1) {
+        mpWs.send(JSON.stringify({ type: 'invite_reply', targetId: inv.fromId, accepted: true, kind: inv.kind }));
+      }
+      sendMpMove(true);
+      toast(`✅ ${inv.fromName} daveti kabul edildi!`, '#8fbf88');
+    });
+    document.getElementById('inv-toast-no')?.addEventListener('click', () => {
+      const box = document.getElementById('invite-toast');
+      if (box) box.style.display = 'none';
+      if (!pendingInvite) return;
+      const inv = pendingInvite; pendingInvite = null;
+      if (mpWs && mpWs.readyState === 1) {
+        mpWs.send(JSON.stringify({ type: 'invite_reply', targetId: inv.fromId, accepted: false, kind: inv.kind }));
+      }
+    });
+
     function sendMpMove(force = false) {
       if (!mpWs || mpWs.readyState !== 1) return;
       const now = performance.now();
@@ -4350,7 +4431,14 @@
         inBoat: player.inBoat,
         look: state.look,
         equipSlot: activeSlot,
-        instanceOwner: window.SCI_DISCORD_USER?.id || mpSelfId || '',
+        instanceOwner: getMyInstanceOwner(),
+        fishState: (fs.mode !== 'idle' && scene === 'town') ? {
+          mode: fs.mode,
+          bx: Math.round(fs.bx),
+          by: Math.round(fs.by),
+          ox: Math.round(fs.ox || 0),
+          targetColor: fs.target?.color || '#8ec5d6',
+        } : null,
       }));
     }
 
@@ -4359,6 +4447,42 @@
       const look = rp.look || { hairStyle: 'short', hairColor: '#5c3c24', eyeColor: '#2d4a5e', hatStyle: 'none', shirtColor: '#4c667a' };
       drawShadow(rp.x, rp.y + 6 * dScale, 15 * dScale, 6 * dScale, 0.25);
       drawStylizedChar(ctx, rp.x, rp.y, look, rp.facing || 1, !!rp.moving, rp.equipSlot || 0, dScale, false);
+      // Draw other players' active fishing line, bobber & fish splash!
+      if (rp.fishState && rp.fishState.mode && rp.fishState.mode !== 'idle' && scene === 'town') {
+        const rfs = rp.fishState;
+        const rf = rp.facing === -1 ? -1 : 1;
+        const rodAngle = rfs.mode === 'reeling' ? (0.3 + Math.sin(t * 18) * 0.14) : 0.22;
+        const lx = 36, ly = rfs.mode === 'reeling' ? 8 : -23;
+        const tipX = rp.x + (rf * (10 + lx * Math.cos(rodAngle) - ly * Math.sin(rodAngle))) * dScale;
+        const tipY = rp.y + (-14 + lx * Math.sin(rodAngle) + ly * Math.cos(rodAngle)) * dScale;
+        const fx = rfs.mode === 'reeling' ? rfs.bx + (rfs.ox || 0) : rfs.bx;
+        const fy = rfs.by;
+        const bob = rfs.mode === 'waiting' ? Math.sin(t * 4.5) * 2.5 : (rfs.mode === 'bite' ? Math.sin(t * 22) * 5 : 0);
+        const jump = rfs.mode === 'bite' ? Math.abs(Math.sin(t * 9.5)) * 16 : 0;
+        const endX = rfs.mode === 'bite' ? fx + 10 : fx;
+        const endY = rfs.mode === 'bite' ? fy - jump : fy + bob;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(252, 248, 236, 0.85)'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(tipX, tipY);
+        ctx.quadraticCurveTo((tipX + endX) / 2, (tipY + endY) / 2 + 15, endX, endY); ctx.stroke();
+        if (rfs.mode === 'waiting') {
+          ctx.strokeStyle = 'rgba(240,252,255,0.4)'; ctx.lineWidth = 1.3;
+          ctx.beginPath(); ctx.ellipse(fx, fy, 10 + (t * 14) % 14, 4.5, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = '#d96b62'; ctx.beginPath(); ctx.arc(fx, fy + bob, 5.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#fbf6eb'; ctx.beginPath(); ctx.arc(fx, fy + bob - 2, 2.8, 0, Math.PI * 2); ctx.fill();
+        } else if (rfs.mode === 'bite') {
+          ctx.fillStyle = rfs.targetColor || '#8ec5d6';
+          ctx.beginPath(); ctx.ellipse(fx, fy - jump, 12, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#f7dba0'; ctx.font = 'bold 26px Georgia'; ctx.textAlign = 'center';
+          ctx.fillText('!', fx, fy - 28 - Math.sin(t * 14) * 4); ctx.textAlign = 'left';
+        } else {
+          ctx.strokeStyle = 'rgba(255,253,244,0.75)'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.ellipse(fx, fy, 14 + (t * 18) % 16, 6.5, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = rfs.targetColor || '#8ec5d6';
+          ctx.beginPath(); ctx.ellipse(fx, fy, 11, 5, Math.sin(t * 12) * 0.25, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+      }
       const displayName = rp.username || 'Oyuncu';
       const img = getAvatarImg(rp.avatarUrl);
       ctx.save(); ctx.translate(rp.x, rp.y); ctx.scale(dScale, dScale);
@@ -4433,6 +4557,11 @@
         } else if (msg.type === 'chat' && msg.id && msg.id !== mpSelfId) {
           const rp = remotePlayers.get(msg.id);
           if (rp) { rp.chatText = msg.text; rp.chatUntil = performance.now() + 6500; }
+        } else if (msg.type === 'invite_received') {
+          showInviteToast(msg);
+        } else if (msg.type === 'invite_reply') {
+          if (msg.accepted) toast(`✅ ${msg.fromName} davetini kabul etti!`, '#8fbf88');
+          else toast(`❌ ${msg.fromName} davetini reddetti.`, '#eb7369');
         } else if (msg.type === 'balance' && typeof msg.balance === 'number') {
           state.balance = msg.balance; save(); updateHud();
         }
