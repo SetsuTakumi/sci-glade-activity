@@ -110,19 +110,21 @@
     .toast.show { opacity: 1; }
 
     .modal {
-      position: fixed; inset: 0; background: rgba(14, 12, 9, 0.72); backdrop-filter: blur(8px);
-      display: none; align-items: center; justify-content: center; z-index: 60; padding: 16px;
+      position: fixed; inset: 0; background: rgba(14, 12, 9, 0.28); backdrop-filter: blur(5px);
+      display: none; align-items: stretch; justify-content: flex-end; z-index: 60; padding: 14px 16px;
+      overscroll-behavior: contain; overflow: hidden;
     }
     .modal.open { display: flex; animation: modalIn 0.18s ease-out; }
-    @keyframes modalIn { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
+    @keyframes modalIn { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: translateX(0); } }
     .card {
-      width: 820px; max-width: 96vw; max-height: 86vh; overflow-y: auto;
+      width: 560px; max-width: min(680px, 92vw); max-height: calc(100vh - 28px); overflow-y: auto;
+      overscroll-behavior: contain; align-self: flex-start;
       background:
         radial-gradient(circle at top left, rgba(242, 201, 125, 0.09), transparent 46%),
-        linear-gradient(165deg, #3a3228 0%, #27211b 55%, #201b16 100%);
+        linear-gradient(165deg, rgba(58, 50, 40, 0.96) 0%, rgba(39, 33, 27, 0.96) 55%, rgba(32, 27, 22, 0.97) 100%);
       border: 1.5px solid rgba(242, 201, 125, 0.42);
-      border-radius: 22px; padding: 22px;
-      box-shadow: 0 28px 72px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 244, 214, 0.16);
+      border-radius: 22px; padding: 20px;
+      box-shadow: -14px 20px 58px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 244, 214, 0.16);
     }
     .card::-webkit-scrollbar { width: 8px; }
     .card::-webkit-scrollbar-track { background: rgba(0,0,0,0.2); border-radius: 8px; }
@@ -149,6 +151,7 @@
       border-radius: 16px; padding: 14px;
       border: 1px solid rgba(242, 201, 125, 0.18);
       box-shadow: inset 0 1px 0 rgba(255, 248, 230, 0.08);
+      overscroll-behavior: contain;
     }
     .box h3 {
       font-family: Georgia, serif; font-size: 14px; margin-bottom: 10px; color: #f7dba0;
@@ -205,7 +208,6 @@
       <span id="hud-scene">🏡 SCI Kasabası</span>
       <span id="hud-bal" class="gold-txt">💰 28.075 ₺</span>
       <span id="hud-weather">☀️ 11:00</span>
-      <span id="hud-net" style="cursor:pointer;opacity:0.9;" title="Sunucu Bağlantısı (Tıkla)">⚪ Tek Oyuncu</span>
     </div>
   </div>
 
@@ -657,7 +659,7 @@
     const FLOWERS = Array.from({ length: 110 }, (_, i) => ({ x: 80 + ((i * 263) % (TOWN_W - 160)), y: 130 + ((i * 179) % 680), c: ['#e6a4a4','#f5e19a','#f5efe2','#c8b6d9'][i % 4] }));
 
     const PICKAXES = [
-      { level: 1, name: 'Demir Kazma', price: 0, power: 1 },
+      { level: 1, name: 'Tahta Kazma', price: 0, power: 1 },
       { level: 2, name: 'Bakır Kazma', price: 3500, power: 2 },
       { level: 3, name: 'Gümüş Kazma', price: 11000, power: 3 },
       { level: 4, name: 'Altın Kazma', price: 32000, power: 4 },
@@ -911,6 +913,14 @@
     // Modals
     const marketModal = document.getElementById('market-modal'), smithModal = document.getElementById('smith-modal'), mapModal = document.getElementById('map-modal'), inviteModal = document.getElementById('invite-modal'), invModal = document.getElementById('inv-modal'), bookModal = document.getElementById('book-modal'), charModal = document.getElementById('char-modal'), playersModal = document.getElementById('players-modal'), settingsModal = document.getElementById('settings-modal'), farmModal = document.getElementById('farm-modal'), lbModal = document.getElementById('leaderboard-modal');
     const ALL_MODALS = [marketModal, smithModal, mapModal, inviteModal, invModal, bookModal, charModal, playersModal, settingsModal, farmModal, lbModal];
+    ALL_MODALS.forEach((m) => {
+      if (!m) return;
+      m.addEventListener('wheel', (e) => {
+        e.stopPropagation();
+        const card = e.target.closest('.box[style*="overflow"], .card');
+        if (!card) e.preventDefault();
+      }, { passive: false });
+    });
     const anyModal = () => ALL_MODALS.some((m) => m && m.classList.contains('open'));
     const closeAll = () => { ALL_MODALS.forEach((m) => m && m.classList.remove('open')); renderHotbar(); renderSeedHud(); };
     const openMarket = () => { closeAll(); renderMarket(); marketModal.classList.add('open'); renderHotbar(); renderSeedHud(); };
@@ -1318,7 +1328,7 @@
       gear.appendChild(r1);
 
       const p1 = document.createElement('div'); p1.className = 'row';
-      p1.innerHTML = `<div class="row-main"><div class="item-ico">⛏️</div><div><b>Demir Kazma (Lv.1)</b><small>İlk kazma • Geliştirmek için Demircilik</small></div></div><span class="qty-pill">✓ Mevcut</span>`;
+      p1.innerHTML = `<div class="row-main"><div class="item-ico">⛏️</div><div><b>Tahta Kazma (Lv.1)</b><small>İlk kazma • Geliştirmek için Demircilik</small></div></div><span class="qty-pill">✓ Mevcut</span>`;
       gear.appendChild(p1);
 
       const brow = document.createElement('div'); brow.className = 'row';
