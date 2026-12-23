@@ -3320,8 +3320,8 @@
       const userId = MP_PARAMS.get('userId') || window.SCI_DISCORD_USER?.id || saved.userId || '';
       const username = MP_PARAMS.get('username') || window.SCI_DISCORD_USER?.username || saved.username || 'Sen';
       const avatarUrl = MP_PARAMS.get('avatar') || window.SCI_DISCORD_USER?.avatarUrl || saved.avatarUrl || null;
-      const guildId = MP_PARAMS.get('guildId') || '1069194545847357530';
-      const room = MP_PARAMS.get('room') || guildId;
+      const guildId = MP_PARAMS.get('guild_id') || MP_PARAMS.get('guildId') || '1069194545847357530';
+      const room = MP_PARAMS.get('channel_id') || MP_PARAMS.get('room') || guildId;
       return { guildId, room, userId, username, avatarUrl };
     }
 
