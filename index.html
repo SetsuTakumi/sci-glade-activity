@@ -1742,7 +1742,8 @@
         if (keys['s'] || keys['arrowdown']) dy += 1;
         player.moving = !!(dx || dy);
         if (player.moving) {
-          const l = Math.hypot(dx, dy), spd = player.inBoat ? (state.hasMotor ? 420 : 310) : player.speed;
+          const sprinting = !player.inBoat && !!keys['shift'];
+          const l = Math.hypot(dx, dy), spd = player.inBoat ? (state.hasMotor ? 420 : 310) : (sprinting ? player.speed * 1.58 : player.speed);
           let nx = player.x + (dx / l) * spd * dt, ny = player.y + (dy / l) * spd * dt;
           if (scene === 'farm') {
             const tx = Math.max(125, Math.min(FARM_W - 125, nx));
@@ -1825,9 +1826,8 @@
         fs.dirTimer -= dt; if (fs.dirTimer <= 0) { fs.dir = fs.dir.id === 'left' ? H_DIRS[1] : H_DIRS[0]; fs.dirTimer = 1.0 + Math.random(); }
         fs.ox += (fs.dir.vx * (36 + Math.sin(t * 14) * 6) - fs.ox) * Math.min(1, dt * 6);
         const opp = !!(keys[fs.dir.oppKey] || keys[fs.dir.oppArrow]);
-        if (opp && mouseDown) { fs.progress += 0.36 * dt; fs.tension = Math.max(0, fs.tension - 0.14 * dt); }
-        else if (opp && !mouseDown) { fs.progress += 0.08 * dt; fs.tension = Math.max(0, fs.tension - 0.42 * dt); }
-        else if (mouseDown) { fs.progress += 0.04 * dt; fs.tension = Math.min(0.92, fs.tension + 0.30 * dt); }
+        // No mouse hold needed — just counter-steer left/right (A/D or arrow keys) to reel in!
+        if (opp) { fs.progress += 0.34 * dt; fs.tension = Math.max(0, fs.tension - 0.16 * dt); }
         else { fs.progress = Math.max(0.08, fs.progress - 0.04 * dt); fs.tension = Math.max(0, fs.tension - 0.18 * dt); }
         if (fs.progress >= 1) {
           const f = fs.target, kg = f.minKg + Math.random() * (f.maxKg - f.minKg);
