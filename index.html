@@ -1717,7 +1717,7 @@
     const fishIcon = (id) => ({ sardalya: '🐟', hamsi: '🐟', istavrit: '🐠', levrek: '🐟', somon: '🍣', ahtapot: '🐙', orkinos: '🐡', kilic: '🗡️', vatoz: '⚡', kopekbaligi: '🦈', aybaligi: '🌙' }[id] || '🐟');
     const totalBagValue = () => state.basket.reduce((s, f) => s + f.price, 0) + cropBagInfo().val + oreBagInfo().val;
     function renderInv() {
-      const rod = RODS[state.rodLevel - 1], fishVal = state.basket.reduce((s, f) => s + f.price, 0), fInfo = cropBagInfo(), oInfo = oreBagInfo(), total = fishVal + fInfo.val + oInfo.val;
+      const rod = RODS[Math.max(0, (state.rodLevel || 1) - 1)] || RODS[0], fishVal = state.basket.reduce((s, f) => s + f.price, 0), fInfo = cropBagInfo(), oInfo = oreBagInfo(), total = fishVal + fInfo.val + oInfo.val;
       document.getElementById('inv-summary').innerHTML =
         `<span class="stat-pill">💰 <b>${fmt(state.balance)}</b></span>` +
         `<span class="stat-pill">🎣 <b>${rod.name}</b></span>` +
@@ -2079,8 +2079,8 @@
       };
     }
     function getCastTarget(ratio) {
-      if ((state.rodLevel || 0) < 1) { isCharging = false; castCharge = 0; toast('🎣 Önce Marketten Bambu Olta al!'); return; }
-      const rod = RODS[state.rodLevel - 1], dist = 65 + (rod.maxDist - 65) * Math.max(0, Math.min(1, ratio));
+      if ((state.rodLevel || 0) < 1) { isCharging = false; castCharge = 0; return null; }
+      const rod = RODS[state.rodLevel - 1] || RODS[0], dist = 65 + (rod.maxDist - 65) * Math.max(0, Math.min(1, ratio));
       return {
         bx: Math.max(60, Math.min(TOWN_W - 60, player.x + player.facing * dist * 0.48)),
         by: Math.min(TOWN_H - 42, player.y + dist * 0.92),
@@ -2090,8 +2090,11 @@
       if (!isCharging) return;
       const r = castCharge; isCharging = false; castCharge = 0;
       if (scene !== 'town' || fs.mode !== 'idle' || activeSlot !== 1) return;
+      if ((state.rodLevel || 0) < 1) { toast('🎣 Önce Marketten Bambu Olta al!'); return; }
       if (!canCastNow()) { toast('🎣 Denize veya iskeleye daha çok yaklaş!'); return; }
-      const { bx, by } = getCastTarget(r);
+      const target = getCastTarget(r);
+      if (!target) { toast('🎣 Önce Marketten Bambu Olta al!'); return; }
+      const { bx, by } = target;
       if (!isSeaPoint(bx, by)) { toast('🎣 Oltayı sadece denize atabilirsin!'); return; }
       const lure = getActiveLure();
       const bait = getActiveBait();
@@ -2144,7 +2147,7 @@
         return;
       }
       keys[k] = true;
-      if (k === ' ' && !e.repeat) { e.preventDefault(); if (fs.mode === 'bite') { fs.mode = 'reeling'; fs.progress = 0.28; fs.tension = 0.1; fs.dir = H_DIRS[Math.floor(Math.random()*2)]; fs.ox = 0; } else if (fs.mode === 'idle' && scene === 'town' && activeSlot === 1 && (player.inBoat || player.y > 820)) { isCharging = true; castCharge = 0.08; chargeDir = 1; } else if (fs.mode === 'waiting') fs.mode = 'idle'; }
+      if (k === ' ' && !e.repeat) { e.preventDefault(); if (fs.mode === 'bite') { fs.mode = 'reeling'; fs.progress = 0.28; fs.tension = 0.1; fs.dir = H_DIRS[Math.floor(Math.random()*2)]; fs.ox = 0; } else if (fs.mode === 'idle' && scene === 'town' && activeSlot === 1 && (player.inBoat || player.y > 820)) { if ((state.rodLevel || 0) < 1) { toast('🎣 Önce Marketten Bambu Olta al!'); } else { isCharging = true; castCharge = 0.08; chargeDir = 1; } } else if (fs.mode === 'waiting') fs.mode = 'idle'; }
     });
     window.addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); keys[k] = false; if (k === ' ' && isCharging) releaseCast(); });
     window.addEventListener('wheel', (e) => { if (!anyModal()) selectSlot((activeSlot + (e.deltaY > 0 ? 1 : 5)) % 6); });
@@ -2243,7 +2246,7 @@
       }
       if (fs.mode === 'bite') { fs.mode = 'reeling'; fs.progress = 0.28; fs.tension = 0.1; fs.dir = H_DIRS[Math.floor(Math.random()*2)]; fs.ox = 0; }
       else if (fs.mode === 'waiting') fs.mode = 'idle';
-      else if (fs.mode === 'idle' && activeSlot === 1 && (player.inBoat || player.y > 820)) { isCharging = true; castCharge = 0.08; chargeDir = 1; }
+      else if (fs.mode === 'idle' && activeSlot === 1 && (player.inBoat || player.y > 820)) { if ((state.rodLevel || 0) < 1) { toast('🎣 Önce Marketten Bambu Olta al!'); } else { isCharging = true; castCharge = 0.08; chargeDir = 1; } }
       else if (fs.mode === 'idle' && activeSlot !== 1) toast(inExpedition ? '⚔️ Kılıç, 🔫 Silah veya 🎣 Olta seçebilirsin.' : '🎣 Önce oltayı eline al (2).');
     });
     function spawnDmgText(x, y, txt, color = '#fff') {
@@ -3709,17 +3712,20 @@
       }
 
       if (isCharging && activeSlot === 1 && fs.mode === 'idle') {
-        const tip = getRodTipWorld();
-        const { bx, by } = getCastTarget(castCharge);
-        const validSea = isSeaPoint(bx, by) && canCastNow();
-        ctx.strokeStyle = validSea ? 'rgba(247,219,160,0.88)' : 'rgba(235,115,105,0.85)';
-        ctx.setLineDash([6, 6]); ctx.lineWidth = 2.2;
-        ctx.beginPath(); ctx.moveTo(tip.x, tip.y); ctx.quadraticCurveTo((tip.x + bx) / 2, Math.min(tip.y, by) - 65, bx, by); ctx.stroke(); ctx.setLineDash([]);
-        ctx.strokeStyle = validSea ? '#f7dba0' : '#eb7369'; ctx.lineWidth = 2.6;
-        ctx.beginPath(); ctx.ellipse(bx, by, 14 + Math.sin(t * 12) * 3, 7, 0, 0, Math.PI * 2); ctx.stroke();
-        ctx.fillStyle = 'rgba(44,42,38,0.88)'; ctx.fillRect(player.x + 26, player.y - 62, 12, 54);
-        ctx.fillStyle = !validSea ? '#d96b62' : (castCharge > 0.78 ? '#8fbf88' : '#f2c97d');
-        ctx.fillRect(player.x + 28, player.y - 10 - 50 * castCharge, 8, 50 * castCharge);
+        const target = getCastTarget(castCharge);
+        if (target) {
+          const tip = getRodTipWorld();
+          const { bx, by } = target;
+          const validSea = isSeaPoint(bx, by) && canCastNow();
+          ctx.strokeStyle = validSea ? 'rgba(247,219,160,0.88)' : 'rgba(235,115,105,0.85)';
+          ctx.setLineDash([6, 6]); ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.moveTo(tip.x, tip.y); ctx.quadraticCurveTo((tip.x + bx) / 2, Math.min(tip.y, by) - 65, bx, by); ctx.stroke(); ctx.setLineDash([]);
+          ctx.strokeStyle = validSea ? '#f7dba0' : '#eb7369'; ctx.lineWidth = 2.6;
+          ctx.beginPath(); ctx.ellipse(bx, by, 14 + Math.sin(t * 12) * 3, 7, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = 'rgba(44,42,38,0.88)'; ctx.fillRect(player.x + 26, player.y - 62, 12, 54);
+          ctx.fillStyle = !validSea ? '#d96b62' : (castCharge > 0.78 ? '#8fbf88' : '#f2c97d');
+          ctx.fillRect(player.x + 28, player.y - 10 - 50 * castCharge, 8, 50 * castCharge);
+        }
       }
       if (fs.mode !== 'idle') {
         const tip = getRodTipWorld();
