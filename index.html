@@ -217,7 +217,7 @@
     <button id="btn-open-inv" class="icon-btn" title="Envanter (I)">🎒</button>
     <button id="btn-book" class="icon-btn" title="Koleksiyon">📖</button>
     <button id="btn-players" class="icon-btn" title="Oyuncular">👥</button>
-    <button id="btn-invite" class="icon-btn" title="Mürettebat">🚤</button>
+    <button id="btn-invite" class="icon-btn" title="Macera Ekibi">🧭</button>
     <button id="btn-settings" class="icon-btn" title="Ayarlar">⚙️</button>
   </div>
 
@@ -258,21 +258,38 @@
   <!-- SETTINGS MODAL -->
   <div id="settings-modal" class="modal">
     <div class="card" style="width:480px;">
-      <h2><span>⚙️ Ayarlar & Discord Profili</span><button id="btn-close-settings">✕</button></h2>
+      <h2><span>⚙️ Ayarlar</span><button id="btn-close-settings">✕</button></h2>
       <div class="box" style="margin-bottom:10px;">
-        <h3>👤 Discord Profil & Avatar</h3>
-        <div style="display:grid; gap:8px;">
+        <h3>🔊 Ses & Seslendirme</h3>
+        <div style="display:grid; gap:10px; font-size:13px;">
+          <label style="display:flex; flex-direction:column; gap:5px;">
+            <span style="display:flex; justify-content:space-between;"><span>Ana Ses Seviyesi</span><b id="set-vol-lbl" style="color:#f7dba0;">70%</b></span>
+            <input id="set-vol" type="range" min="0" max="100" value="70" style="accent-color:#f2c97d; cursor:pointer;" />
+          </label>
+          <label class="row" style="margin-bottom:0; cursor:pointer;">
+            <span><b>Efekt Sesleri (SFX)</b><br/><small style="color:#cfc6b4;">Olta, balık, hasat, kazma, kılıç ve buton sesleri</small></span>
+            <input id="set-sfx" type="checkbox" checked style="width:18px; height:18px; accent-color:#8fbf88; cursor:pointer;" />
+          </label>
+          <label class="row" style="margin-bottom:0; cursor:pointer;">
+            <span><b>Ortam Sesi (Ambiyans)</b><br/><small style="color:#cfc6b4;">Hafif deniz dalgası ve rüzgar sesi</small></span>
+            <input id="set-amb" type="checkbox" checked style="width:18px; height:18px; accent-color:#8ec5d6; cursor:pointer;" />
+          </label>
+          <div style="display:flex; justify-content:flex-end;">
+            <button id="btn-test-sfx" class="sky" type="button">🔊 Sesi Test Et</button>
+          </div>
+        </div>
+      </div>
+      <details class="box" style="margin-bottom:12px;">
+        <summary style="cursor:pointer; font-family:Georgia,serif; font-size:13px; color:#f7dba0; font-weight:700; list-style:none;">👤 Gelişmiş: Discord Profili & Sunucu ▾</summary>
+        <div style="display:grid; gap:8px; margin-top:10px;">
           <input id="set-username" placeholder="Discord Kullanıcı Adın" style="padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:rgba(18,15,11,0.75);color:#fbf6eb;user-select:text;" />
           <input id="set-userid" placeholder="Discord User ID (Cüzdan senkronu için)" style="padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:rgba(18,15,11,0.75);color:#fbf6eb;user-select:text;" />
           <input id="set-avatar" placeholder="Profil Fotoğrafı URL (https://...)" style="padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:rgba(18,15,11,0.75);color:#fbf6eb;user-select:text;" />
+          <input id="set-server" placeholder="wss://sunucun.com veya ws://localhost:3080" style="width:100%;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:rgba(18,15,11,0.75);color:#fbf6eb;user-select:text;" />
         </div>
-      </div>
-      <div class="box" style="margin-bottom:12px;">
-        <h3>🌐 Multiplayer & Cüzdan Sunucusu</h3>
-        <input id="set-server" placeholder="wss://sunucun.com veya ws://localhost:3080" style="width:100%;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:rgba(18,15,11,0.75);color:#fbf6eb;user-select:text;" />
-      </div>
+      </details>
       <div style="display:flex; justify-content:flex-end; gap:8px;">
-        <button id="btn-save-settings" class="sage">💾 Kaydet ve Bağlan</button>
+        <button id="btn-save-settings" class="sage">💾 Ayarları Kaydet</button>
       </div>
     </div>
   </div>
@@ -368,8 +385,8 @@
   <!-- CREW -->
   <div id="invite-modal" class="modal">
     <div class="card" style="width:460px;">
-      <h2><span>🚤 Tekne & Maden Ekibi</span><button id="btn-close-invite">✕</button></h2>
-      <p style="font-size:12px; color:#cfc6b4; margin-bottom:10px;">Davet ettiklerin seninle teknede keşif bölgesine ve gizli madene birlikte girer.</p>
+      <h2><span>🧭 Macera Ekibi</span><button id="btn-close-invite">✕</button></h2>
+      <p style="font-size:12px; color:#cfc6b4; margin-bottom:10px;">Davet ettiklerin seninle keşif bölgesine, adaya ve gizli madene birlikte girer.</p>
       <div id="invite-list"></div>
       <div class="row" style="margin-top:10px;"><div><strong>🔗 Davet Kodu</strong><small>SCI-GLADE-7742</small></div><button id="btn-copy-code" class="sky">Kopyala</button></div>
     </div>
@@ -1026,15 +1043,97 @@
       tBtn.onclick = () => { applyBalanceDelta(-tierPrice); state.farmTier = nextTier; save(); updateHud(); renderFarmModal(); toast(`🚜 Tarla Lv.${nextTier} seviyesine yükseldi!`); };
       tRow.appendChild(tBtn); list.appendChild(tRow);
     }
+    const AUDIO_KEY = 'sci_glade_audio_v1';
+    const audioCfg = Object.assign({ vol: 0.7, sfx: true, amb: true }, JSON.parse(localStorage.getItem(AUDIO_KEY) || 'null') || {});
+    let audioCtx = null, ambGain = null;
+    const saveAudioCfg = () => localStorage.setItem(AUDIO_KEY, JSON.stringify(audioCfg));
+    function initAudio() {
+      if (audioCtx) { if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {}); return audioCtx; }
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        audioCtx = new AC();
+        // Soft ocean & breeze ambient noise bed
+        const bufLen = audioCtx.sampleRate * 3;
+        const buf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
+        const data = buf.getChannelData(0);
+        let last = 0;
+        for (let i = 0; i < bufLen; i++) {
+          const w = Math.random() * 2 - 1;
+          last = (last + 0.02 * w) / 1.02;
+          data[i] = last * 2.6;
+        }
+        const src = audioCtx.createBufferSource(); src.buffer = buf; src.loop = true;
+        const filt = audioCtx.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 340;
+        ambGain = audioCtx.createGain(); ambGain.gain.value = 0;
+        src.connect(filt); filt.connect(ambGain); ambGain.connect(audioCtx.destination);
+        src.start();
+        updateAmbient();
+      } catch {}
+      return audioCtx;
+    }
+    function updateAmbient() {
+      if (!ambGain || !audioCtx) return;
+      const target = audioCfg.amb ? audioCfg.vol * 0.16 : 0;
+      ambGain.gain.setTargetAtTime(target, audioCtx.currentTime, 0.25);
+    }
+    function playSfx(kind = 'click') {
+      if (!audioCfg.sfx || audioCfg.vol <= 0.01) return;
+      const ac = initAudio(); if (!ac) return;
+      const now = ac.currentTime, v = audioCfg.vol * 0.24;
+      const tone = (f0, f1, dur, type = 'sine', delay = 0, vol = v) => {
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = type; o.frequency.setValueAtTime(f0, now + delay);
+        if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(40, f1), now + delay + dur);
+        g.gain.setValueAtTime(0.0001, now + delay);
+        g.gain.linearRampToValueAtTime(vol, now + delay + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + delay + dur);
+        o.connect(g); g.connect(ac.destination);
+        o.start(now + delay); o.stop(now + delay + dur + 0.02);
+      };
+      if (kind === 'click') tone(520, 340, 0.055, 'triangle', 0, v * 0.45);
+      else if (kind === 'coin') { tone(780, 1040, 0.09, 'sine', 0, v * 0.7); tone(1040, 1320, 0.14, 'sine', 0.07, v * 0.65); }
+      else if (kind === 'cast') tone(260, 620, 0.16, 'triangle', 0, v * 0.55);
+      else if (kind === 'bite') { tone(420, 880, 0.1, 'sine', 0, v * 0.85); tone(880, 620, 0.12, 'triangle', 0.08, v * 0.75); }
+      else if (kind === 'catch') { tone(523, 523, 0.11, 'sine', 0, v * 0.75); tone(659, 659, 0.11, 'sine', 0.09, v * 0.75); tone(784, 1046, 0.24, 'sine', 0.18, v * 0.85); }
+      else if (kind === 'plant') tone(280, 190, 0.08, 'triangle', 0, v * 0.65);
+      else if (kind === 'water') tone(540, 320, 0.12, 'sine', 0, v * 0.55);
+      else if (kind === 'harvest') { tone(440, 660, 0.1, 'triangle', 0, v * 0.7); tone(660, 880, 0.12, 'sine', 0.07, v * 0.6); }
+      else if (kind === 'mine') tone(920, 240, 0.075, 'square', 0, v * 0.32);
+      else if (kind === 'sword') tone(380, 110, 0.12, 'sawtooth', 0, v * 0.35);
+      else if (kind === 'hurt') tone(160, 75, 0.16, 'sawtooth', 0, v * 0.5);
+    }
+    document.addEventListener('pointerdown', (e) => {
+      initAudio();
+      if (e.target && e.target.closest && e.target.closest('button, .slot')) playSfx('click');
+    }, { passive: true });
+
     const openSettings = () => {
       closeAll();
       const saved = JSON.parse(localStorage.getItem(MP_KEY_USER) || 'null') || {};
+      const volEl = document.getElementById('set-vol');
+      const volLbl = document.getElementById('set-vol-lbl');
+      const sfxEl = document.getElementById('set-sfx');
+      const ambEl = document.getElementById('set-amb');
+      if (volEl) volEl.value = String(Math.round(audioCfg.vol * 100));
+      if (volLbl) volLbl.textContent = `${Math.round(audioCfg.vol * 100)}%`;
+      if (sfxEl) sfxEl.checked = !!audioCfg.sfx;
+      if (ambEl) ambEl.checked = !!audioCfg.amb;
       document.getElementById('set-username').value = saved.username || window.SCI_DISCORD_USER?.username || '';
       document.getElementById('set-userid').value = saved.userId || window.SCI_DISCORD_USER?.id || '';
       document.getElementById('set-avatar').value = saved.avatarUrl || window.SCI_DISCORD_USER?.avatarUrl || '';
       document.getElementById('set-server').value = localStorage.getItem(MP_KEY_SERVER) || '';
       settingsModal.classList.add('open'); renderHotbar(); renderSeedHud();
     };
+    document.getElementById('set-vol')?.addEventListener('input', (e) => {
+      audioCfg.vol = Math.max(0, Math.min(1, Number(e.target.value) / 100));
+      const lbl = document.getElementById('set-vol-lbl');
+      if (lbl) lbl.textContent = `${Math.round(audioCfg.vol * 100)}%`;
+      saveAudioCfg(); updateAmbient();
+    });
+    document.getElementById('set-sfx')?.addEventListener('change', (e) => { audioCfg.sfx = !!e.target.checked; saveAudioCfg(); });
+    document.getElementById('set-amb')?.addEventListener('change', (e) => { audioCfg.amb = !!e.target.checked; saveAudioCfg(); initAudio(); updateAmbient(); });
+    document.getElementById('btn-test-sfx')?.addEventListener('click', () => { initAudio(); playSfx('catch'); });
     function renderPlayers() {
       const el = document.getElementById('players-list'); if (!el) return;
       el.innerHTML = '';
@@ -1072,8 +1171,9 @@
       if (srv) localStorage.setItem(MP_KEY_SERVER, srv);
       else localStorage.removeItem(MP_KEY_SERVER);
       closeAll();
+      saveAudioCfg(); updateAmbient();
       connectMultiplayer();
-      toast('✅ Profil ve sunucu ayarları kaydedildi!');
+      toast('✅ Ayarlar kaydedildi!');
     };
 
     function renderFullMap() {
@@ -1459,6 +1559,7 @@
       const { bx, by } = getCastTarget(r);
       if (!isSeaPoint(bx, by)) { toast('🎣 Oltayı sadece denize atabilirsin!'); return; }
       fs.bx = bx; fs.by = by; fs.mode = 'waiting'; fs.timer = 1.0 + Math.random() * 1.9; fs.target = pickFish(zone());
+      playSfx('cast');
     }
 
     const chatWrap = document.getElementById('chat-wrap');
@@ -1545,18 +1646,18 @@
               state.seeds[selectedSeed] = Math.max(0, curSeeds - 1);
               const tierMult = state.farmTier >= 3 ? 0.58 : state.farmTier === 2 ? 0.78 : 1;
               state.plots[fp.idx] = { cropId: c.id, plantedAt: Date.now(), readyAt: Date.now() + c.growSec * tierMult * (weather==='rain'?750:1000), watered: weather==='rain' };
-              save(); updateHud(); toast(`${c.emoji} ${c.name} ekildi!`);
+              save(); updateHud(); playSfx('plant'); toast(`${c.emoji} ${c.name} ekildi!`);
             } else if (Date.now() >= p.readyAt) {
               const c = CROP_MAP[p.cropId];
               state.crops[c.id] = (state.crops[c.id] || 0) + 1;
               state.plots[fp.idx] = null;
-              save(); updateHud(); toast(`${c.emoji} ${c.name} hasat edildi!`);
+              save(); updateHud(); playSfx('harvest'); toast(`${c.emoji} ${c.name} hasat edildi!`);
             } else if (activeSlot === 3 && !p.watered) {
               if ((state.waterCharges || 0) <= 0) return toast('🪣 Kova boş! Gölete tıklayarak su doldur.');
               state.waterCharges = Math.max(0, state.waterCharges - 1);
               p.watered = true;
               p.readyAt = Date.now() + Math.max(1000, (p.readyAt - Date.now()) * 0.72);
-              save(); renderHotbar(); toast('💧 Sulandı!');
+              save(); renderHotbar(); playSfx('water'); toast('💧 Sulandı!');
             } else if (activeSlot === 4 && !p.fertilized && state.fertilizer > 0) {
               state.fertilizer--; p.fertilized = true;
               p.readyAt = Date.now() + Math.max(1000, (p.readyAt - Date.now()) * 0.6);
@@ -1573,7 +1674,7 @@
           const n = mine.nodes[i];
           if (Math.hypot(wx - n.x, wy - n.y) < 42) {
             const pwr = (PICKAXES[(state.pickaxeLevel || 1) - 1]?.power) || 1;
-            n.hp -= pwr; n.shake = 0.22;
+            n.hp -= pwr; n.shake = 0.22; playSfx('mine');
             for (let p = 0; p < 7; p++) mine.particles.push({ x: n.x, y: n.y - 10, vx: (Math.random() - 0.5) * 150, vy: -50 - Math.random() * 90, life: 0.45, color: n.ore.color });
             if (n.hp <= 0) {
               state.ores[n.ore.id] = (state.ores[n.ore.id]||0)+1;
@@ -1603,7 +1704,7 @@
     });
     function swingSword() {
       if (swordSwing > 0.05) return;
-      swordSwing = 0.26;
+      swordSwing = 0.26; playSfx('sword');
       if (!inExpedition || !expRegion.mobs) return;
       let hit = false;
       for (const mb of expRegion.mobs) {
@@ -1718,7 +1819,7 @@
         catchAnim.p += dt / 1.35;
         if (catchAnim.p >= 1) catchAnim = null;
       }
-      if (fs.mode === 'waiting') { fs.timer -= dt; if (fs.timer <= 0) fs.mode = 'bite'; }
+      if (fs.mode === 'waiting') { fs.timer -= dt; if (fs.timer <= 0) { fs.mode = 'bite'; playSfx('bite'); } }
       else if (fs.mode === 'bite') { /* Fish waits patiently on the hook — NEVER escapes! */ }
       else if (fs.mode === 'reeling') {
         fs.dirTimer -= dt; if (fs.dirTimer <= 0) { fs.dir = fs.dir.id === 'left' ? H_DIRS[1] : H_DIRS[0]; fs.dirTimer = 1.0 + Math.random(); }
@@ -1735,7 +1836,7 @@
           state.fishBook[f.id] = { count: rec.count + 1, bestKg: Math.max(rec.bestKg, kg) };
           save(); updateHud();
           catchAnim = { sx: fs.bx + fs.ox, sy: fs.by, ex: player.x, ey: player.y - 46, p: 0, fish: f, kg };
-          fs.mode = 'idle';
+          fs.mode = 'idle'; playSfx('catch');
           toast(`🎉 ${f.name} (${kg.toFixed(1)} kg) · +${fmt(f.price)}`, f.color);
         }
       }
@@ -3220,6 +3321,7 @@
       const d = Math.round(Number(delta) || 0);
       if (!d) return;
       state.balance = Math.max(0, (state.balance || 0) + d);
+      if (d > 0) playSfx('coin');
       save();
       updateHud();
       if (mpWs && mpWs.readyState === 1 && mpSyncedWallet) {
