@@ -1485,12 +1485,28 @@
         el.appendChild(r);
       });
     }
+    let mktBuyQty = 1;
     function renderMarket() {
       const mSum = document.getElementById('mkt-summary');
-      if (mSum) mSum.innerHTML =
-        `<span class="stat-pill">💰 Bakiye: <b>${fmt(state.balance)}</b></span>` +
-        `<span class="stat-pill">📦 Satılabilir Çanta: <b>${fmt(totalBagValue())}</b></span>` +
-        `<span class="stat-pill">🔨 Geliştirmeler: <b>Demircilik Atölyesi</b></span>`;
+      if (mSum) {
+        mSum.innerHTML =
+          `<span class="stat-pill">💰 Bakiye: <b>${fmt(state.balance)}</b></span>` +
+          `<span class="stat-pill">📦 Çanta: <b>${fmt(totalBagValue())}</b></span>`;
+        const qWrap = document.createElement('span');
+        qWrap.style.cssText = 'display:inline-flex; gap:4px; align-items:center; margin-left:auto;';
+        const qLbl = document.createElement('small'); qLbl.textContent = 'Adet:'; qLbl.style.cssText = 'color:#cfc6b4; margin-right:2px;';
+        qWrap.appendChild(qLbl);
+        [1, 5, 10, 25].forEach((q) => {
+          const qb = document.createElement('button');
+          qb.textContent = `${q}x`;
+          qb.style.cssText = 'padding:4px 9px; font-size:11px; border-radius:999px; box-shadow:none;';
+          if (mktBuyQty === q) qb.className = 'warm';
+          qb.onclick = () => { mktBuyQty = q; renderMarket(); };
+          qWrap.appendChild(qb);
+        });
+        mSum.appendChild(qWrap);
+      }
+      const btnStyle = 'padding:5px 10px; font-size:11px; border-radius:10px; white-space:nowrap; flex-shrink:0; box-shadow:none;';
       const gear = document.getElementById('mkt-gear'); gear.innerHTML = '';
 
       // Market ONLY sells base / first-variant items (all upgrades live in Demircilik!)
@@ -1504,22 +1520,24 @@
 
       const brow = document.createElement('div'); brow.className = 'row';
       brow.innerHTML = `<div class="row-main"><div class="item-ico">⛵</div><div><b>Balıkçı Teknesi</b><small>Sağa git → Rastgele Bölge & Gizli Maden</small></div></div>`;
-      const bb = document.createElement('button'); bb.textContent = state.hasBoat ? '✓ Alındı' : fmt(BOAT_PRICE); bb.disabled = state.hasBoat || state.balance < BOAT_PRICE; if (!state.hasBoat) bb.className = 'sky';
+      const bb = document.createElement('button'); bb.style.cssText = btnStyle; bb.textContent = state.hasBoat ? '✓ Alındı' : fmt(BOAT_PRICE); bb.disabled = state.hasBoat || state.balance < BOAT_PRICE; if (!state.hasBoat) bb.className = 'sky';
       bb.onclick = () => { applyBalanceDelta(-BOAT_PRICE); state.hasBoat = true; save(); updateHud(); renderMarket(); toast('⛵ Tekne alındı! Motor ve yelken için Demirciliğe uğra.'); };
       brow.appendChild(bb); gear.appendChild(brow);
 
       const seeds = document.getElementById('mkt-seeds'); seeds.innerHTML = '';
+      const fTotal = 1200 * mktBuyQty;
       const frow = document.createElement('div'); frow.className = 'row';
       frow.innerHTML = `<div class="row-main"><div class="item-ico">🌿</div><div><b>Organik Gübre</b><small>Büyümeyi %40 hızlandırır · Elinde: ${state.fertilizer}x</small></div></div>`;
-      const fb = document.createElement('button'); fb.textContent = fmt(1200); fb.className = 'sage'; fb.disabled = state.balance < 1200;
-      fb.onclick = () => { applyBalanceDelta(-1200); state.fertilizer++; save(); updateHud(); renderMarket(); };
+      const fb = document.createElement('button'); fb.style.cssText = btnStyle; fb.textContent = fmt(fTotal); fb.className = 'sage'; fb.disabled = state.balance < fTotal;
+      fb.onclick = () => { applyBalanceDelta(-fTotal); state.fertilizer += mktBuyQty; save(); updateHud(); renderMarket(); };
       frow.appendChild(fb); seeds.appendChild(frow);
 
       CROPS.forEach((c) => {
+        const sTotal = c.seedPrice * mktBuyQty;
         const r = document.createElement('div'); r.className = 'row';
         r.innerHTML = `<div class="row-main"><div class="item-ico">${c.emoji}</div><div><b>${c.name}</b> <span class="qty-pill" style="padding:1px 6px;font-size:10px">${state.seeds[c.id]||0}x</span><small>Satış: ${fmt(c.sellPrice)} · ${fmtTime(c.growSec)}</small></div></div>`;
-        const b = document.createElement('button'); b.textContent = fmt(c.seedPrice); b.className = 'sage'; b.disabled = state.balance < c.seedPrice;
-        b.onclick = () => { applyBalanceDelta(-c.seedPrice); state.seeds[c.id] = (state.seeds[c.id]||0)+1; selectedSeed = c.id; save(); updateHud(); renderMarket(); };
+        const b = document.createElement('button'); b.style.cssText = btnStyle; b.textContent = fmt(sTotal); b.className = 'sage'; b.disabled = state.balance < sTotal;
+        b.onclick = () => { applyBalanceDelta(-sTotal); state.seeds[c.id] = (state.seeds[c.id]||0) + mktBuyQty; selectedSeed = c.id; save(); updateHud(); renderMarket(); };
         r.appendChild(b); seeds.appendChild(r);
       });
     }
