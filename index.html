@@ -4369,6 +4369,7 @@
     }
 
     let joinedInstanceOwner = '';
+    let boatOwnerId = '';
     function getMyInstanceOwner() {
       return joinedInstanceOwner || window.SCI_DISCORD_USER?.id || mpSelfId || '';
     }
@@ -4399,6 +4400,7 @@
       player.x = (Number(inv.x) || 1200) + 28;
       player.y = Number(inv.y) || 865;
       joinedInstanceOwner = (scene === 'farm' || scene === 'house' || inExpedition) ? (inv.instanceOwner || '') : '';
+      boatOwnerId = (inv.kind === 'boat' && inv.inBoat) ? (inv.fromId || '') : '';
       if (mpWs && mpWs.readyState === 1) {
         mpWs.send(JSON.stringify({ type: 'invite_reply', targetId: inv.fromId, accepted: true, kind: inv.kind }));
       }
@@ -4624,7 +4626,25 @@
     });
 
     let last = performance.now();
-    function loop(now) { const dt = Math.min(0.05, (now - last) / 1000); last = now; update(dt); sendMpMove(false); draw(); requestAnimationFrame(loop); }
+    function loop(now) {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      update(dt);
+      if (boatOwnerId) {
+        const owner = remotePlayers.get(boatOwnerId);
+        if (player.inBoat && owner && owner.inBoat) {
+          player.x += ((owner.x + 24) - player.x) * Math.min(1, dt * 10);
+          player.y += ((owner.y + 4) - player.y) * Math.min(1, dt * 10);
+          player.facing = owner.facing || player.facing;
+          player.moving = !!owner.moving;
+        } else if (!player.inBoat || !owner || !owner.inBoat) {
+          boatOwnerId = '';
+        }
+      }
+      sendMpMove(false);
+      draw();
+      requestAnimationFrame(loop);
+    }
     updateHud();
     if (isInsideDiscordActivity()) {
       autoAuthDiscord(false).finally(() => connectMultiplayer());
