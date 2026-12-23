@@ -692,20 +692,20 @@
     if (typeof state.shieldUntil !== 'number') state.shieldUntil = 0;
     if (!state.farmTier) state.farmTier = 1;
     if (typeof state.treasureMaps !== 'number') state.treasureMaps = 0;
-    // Smooth path-safe boundary staying strictly LEFT of the curved dirt road in farm_bg.jpg!
+    // Smooth path-safe boundary with generous grassy margin LEFT of the curved dirt road in farm_bg.jpg!
     function farmPathLeftX(y) {
-      if (y < 490) return 865;
-      if (y < 590) return 865 + (y - 490) * 0.65;
-      if (y < 760) return 930 + (y - 590) * 0.45;
-      if (y < 930) return 1006 - (y - 760) * 0.35;
-      return 946 - Math.min(180, (y - 930) * 0.55);
+      if (y < 495) return 828;
+      if (y < 600) return 828 + (y - 495) * 0.58;
+      if (y < 765) return 889 + (y - 600) * 0.38;
+      if (y < 930) return 952 - (y - 765) * 0.38;
+      return 889 - Math.min(180, (y - 930) * 0.52);
     }
     const FARM_PLOTS = [];
     {
       let idx = 0;
-      for (let y = 416; y <= 1110; y += 35) {
-        const maxRight = farmPathLeftX(y + 14) - 22;
-        for (let x = 116; x + 32 <= maxRight; x += 39) {
+      for (let y = 456; y <= 1042; y += 36) {
+        const maxRight = farmPathLeftX(y + 14) - 28;
+        for (let x = 162; x + 32 <= maxRight; x += 40) {
           FARM_PLOTS.push({ x, y, w: 32, h: 26, idx: idx++ });
         }
       }
@@ -2709,11 +2709,11 @@
       }
       ctx.restore();
 
-      // Re-stamp the painted wooden pier RIGIDLY on top so planks never ripple!
+      // Re-stamp the entire painted wooden pier (planks, railings & posts) RIGIDLY on top so water never cuts or ripples it!
       ctx.save();
       ctx.beginPath();
-      ctx.moveTo(1480, 1185); ctx.lineTo(1570, 1148); ctx.lineTo(1796, 1308);
-      ctx.lineTo(1796, 1384); ctx.lineTo(1708, 1418); ctx.lineTo(1480, 1252);
+      ctx.moveTo(1445, 1170); ctx.lineTo(1585, 1122); ctx.lineTo(1835, 1298);
+      ctx.lineTo(1835, 1404); ctx.lineTo(1702, 1448); ctx.lineTo(1445, 1274);
       ctx.closePath(); ctx.clip();
       ctx.drawImage(img, 0, 0, worldW, worldH);
       ctx.restore();
