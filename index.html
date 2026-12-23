@@ -18,6 +18,7 @@
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
     body { background: #1e241f; color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; width: 100vw; height: 100vh; overflow: hidden; }
     canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; filter: saturate(1.18) contrast(1.04) brightness(1.03); }
+    #char-preview { width: 120px !important; height: 120px !important; cursor: default; filter: none; image-rendering: pixelated; flex-shrink: 0; }
 
     .hud-top { position: fixed; top: 154px; left: 14px; display: flex; gap: 8px; pointer-events: none; z-index: 12; }
     .hud-icons {
@@ -295,7 +296,7 @@
       <div style="display:flex; align-items:center; justify-content:center; gap:14px; margin-bottom:10px;">
         <div id="char-cats-left" style="display:flex; flex-direction:column; gap:8px; align-items:flex-end;"></div>
         <div style="display:flex; flex-direction:column; align-items:center; flex-shrink:0;">
-          <canvas id="char-preview" width="112" height="112" style="background:radial-gradient(circle at 50% 42%, rgba(255,246,220,0.2), rgba(24,20,16,0.58)); border:2px solid rgba(242,201,125,0.5); border-radius:50%; box-shadow:inset 0 2px 14px rgba(0,0,0,0.4), 0 6px 18px rgba(0,0,0,0.35);"></canvas>
+          <canvas id="char-preview" width="240" height="240" style="width:120px; height:120px; background:radial-gradient(circle at 50% 42%, rgba(255,246,220,0.2), rgba(24,20,16,0.58)); border:2px solid rgba(242,201,125,0.5); border-radius:50%; box-shadow:inset 0 2px 14px rgba(0,0,0,0.4), 0 6px 18px rgba(0,0,0,0.35);"></canvas>
         </div>
         <div id="char-cats-right" style="display:flex; flex-direction:column; gap:8px; align-items:flex-start;"></div>
       </div>
@@ -1648,9 +1649,10 @@
       const pc = document.getElementById('char-preview');
       if (!pc) return;
       const g = pc.getContext('2d');
+      g.imageSmoothingEnabled = false;
       g.clearRect(0, 0, pc.width, pc.height);
       g.save();
-      drawStylizedChar(g, 56, 86, state.look, 1, false, 0, 1.0);
+      drawStylizedChar(g, 120, 188, state.look, 1, false, 0, 2.0);
       g.restore();
     }
     document.getElementById('btn-close-market').onclick = closeAll;
