@@ -1535,7 +1535,7 @@
       CROPS.forEach((c) => {
         const sTotal = c.seedPrice * mktBuyQty;
         const r = document.createElement('div'); r.className = 'row';
-        r.innerHTML = `<div class="row-main"><div class="item-ico">${c.emoji}</div><div><b>${c.name}</b> <span class="qty-pill" style="padding:1px 6px;font-size:10px">${state.seeds[c.id]||0}x</span><small>Satış: ${fmt(c.sellPrice)} · ${fmtTime(c.growSec)}</small></div></div>`;
+        r.innerHTML = `<div class="row-main"><div class="item-ico">${c.emoji}</div><div><b>${c.name}</b> <span class="qty-pill" style="padding:1px 6px;font-size:10px">${state.seeds[c.id]||0}x</span><small style="display:block;">Satış: ${fmt(c.sellPrice)}</small><small style="display:block;color:#b8ad98;">⏱ ${fmtTime(c.growSec)}</small></div></div>`;
         const b = document.createElement('button'); b.style.cssText = btnStyle; b.textContent = fmt(sTotal); b.className = 'sage'; b.disabled = state.balance < sTotal;
         b.onclick = () => { applyBalanceDelta(-sTotal); state.seeds[c.id] = (state.seeds[c.id]||0) + mktBuyQty; selectedSeed = c.id; save(); updateHud(); renderMarket(); };
         r.appendChild(b); seeds.appendChild(r);
