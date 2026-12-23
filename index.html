@@ -1067,7 +1067,7 @@
           data[i] = last * 2.6;
         }
         const src = audioCtx.createBufferSource(); src.buffer = buf; src.loop = true;
-        const filt = audioCtx.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 340;
+        const filt = audioCtx.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 260;
         ambGain = audioCtx.createGain(); ambGain.gain.value = 0;
         src.connect(filt); filt.connect(ambGain); ambGain.connect(audioCtx.destination);
         src.start();
@@ -1077,7 +1077,7 @@
     }
     function updateAmbient() {
       if (!ambGain || !audioCtx) return;
-      const target = audioCfg.amb ? audioCfg.vol * 0.16 : 0;
+      const target = audioCfg.amb ? audioCfg.vol * 0.032 : 0;
       ambGain.gain.setTargetAtTime(target, audioCtx.currentTime, 0.25);
     }
     function playSfx(kind = 'click') {
