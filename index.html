@@ -201,6 +201,7 @@
       <span id="hud-scene">🏡 SCI Kasabası</span>
       <span id="hud-bal" class="gold-txt">💰 28.075 ₺</span>
       <span id="hud-weather">☀️ 11:00</span>
+      <span id="hud-net" style="cursor:pointer;opacity:0.9;" title="Sunucu Bağlantısı (Tıkla)">⚪ Tek Oyuncu</span>
     </div>
   </div>
 
@@ -653,7 +654,7 @@
         const m = expRegion.mine;
         if (!player.inBoat && wx >= m.x - 10 && wx <= m.x + m.w + 10 && wy >= m.y - 10 && wy <= m.y + m.h + 25) return () => enterScene('mine');
         if (!player.inBoat && !expRegion.chest.opened && Math.hypot(wx - expRegion.chest.x, wy - expRegion.chest.y) < 48) {
-          return () => { expRegion.chest.opened = true; state.balance += expRegion.chest.reward; save(); updateHud(); toast(`✨ +${fmt(expRegion.chest.reward)}!`); };
+          return () => { expRegion.chest.opened = true; applyBalanceDelta(expRegion.chest.reward); toast(`✨ +${fmt(expRegion.chest.reward)}!`); };
         }
         if (!player.inBoat && Math.hypot(wx - boat.x, wy - boat.y) < 105) return () => toggleBoat();
         if (player.inBoat && wy < 1045 && wy > 800) {
@@ -681,7 +682,7 @@
         if (inExpedition) {
           const m = expRegion.mine;
           if (!player.inBoat && Math.hypot(player.x - m.doorX, player.y - (m.doorY + 25)) < 90) return { text: 'Tıkla: Gizli Maden', action: () => enterScene('mine') };
-          if (!player.inBoat && !expRegion.chest.opened && Math.hypot(player.x - expRegion.chest.x, player.y - expRegion.chest.y) < 75) return { text: `Tıkla: Hazine (${fmt(expRegion.chest.reward)})`, action: () => { expRegion.chest.opened = true; state.balance += expRegion.chest.reward; save(); updateHud(); toast(`✨ +${fmt(expRegion.chest.reward)}!`); } };
+          if (!player.inBoat && !expRegion.chest.opened && Math.hypot(player.x - expRegion.chest.x, player.y - expRegion.chest.y) < 75) return { text: `Tıkla: Hazine (${fmt(expRegion.chest.reward)})`, action: () => { expRegion.chest.opened = true; applyBalanceDelta(expRegion.chest.reward); toast(`✨ +${fmt(expRegion.chest.reward)}!`); } };
           if (!player.inBoat && Math.hypot(player.x - boat.x, player.y - boat.y) < 145) return { text: 'Tıkla: Tekneye Bin (Sola → Ev)', action: () => toggleBoat() };
           if (player.inBoat && player.y < 1185) return { text: 'Tıkla: Sahile İn', action: () => toggleBoat() };
           return null;
@@ -894,7 +895,7 @@
     function sellAll() {
       const total = state.basket.reduce((s, f) => s + f.price, 0) + cropBagInfo().val + oreBagInfo().val;
       if (total <= 0) return toast('Satılacak ürün yok.');
-      state.balance += total; state.basket = []; state.crops = {}; state.ores = {}; save(); updateHud(); renderMarket(); renderInv(); toast(`💰 +${fmt(total)}`, '#8fbf88');
+      applyBalanceDelta(total); state.basket = []; state.crops = {}; state.ores = {}; save(); updateHud(); renderMarket(); renderInv(); toast(`💰 +${fmt(total)}`, '#8fbf88');
     }
     document.getElementById('btn-sell-all').onclick = sellAll;
     document.getElementById('btn-inv-sell-all').onclick = sellAll;
@@ -982,21 +983,21 @@
       const brow = document.createElement('div'); brow.className = 'row';
       brow.innerHTML = `<div class="row-main"><div class="item-ico">⛵</div><div><b>Balıkçı Teknesi</b><small>Sağa git → Rastgele Bölge & Gizli Maden</small></div></div>`;
       const bb = document.createElement('button'); bb.textContent = state.hasBoat ? '✓ Alındı' : fmt(BOAT_PRICE); bb.disabled = state.hasBoat || state.balance < BOAT_PRICE; if (!state.hasBoat) bb.className = 'sky';
-      bb.onclick = () => { state.balance -= BOAT_PRICE; state.hasBoat = true; save(); updateHud(); renderMarket(); toast('⛵ Tekne alındı! Motor ve yelken için Demirciliğe uğra.'); };
+      bb.onclick = () => { applyBalanceDelta(-BOAT_PRICE); state.hasBoat = true; save(); updateHud(); renderMarket(); toast('⛵ Tekne alındı! Motor ve yelken için Demirciliğe uğra.'); };
       brow.appendChild(bb); gear.appendChild(brow);
 
       const seeds = document.getElementById('mkt-seeds'); seeds.innerHTML = '';
       const frow = document.createElement('div'); frow.className = 'row';
       frow.innerHTML = `<div class="row-main"><div class="item-ico">🌿</div><div><b>Organik Gübre</b><small>Büyümeyi %40 hızlandırır · Elinde: ${state.fertilizer}x</small></div></div>`;
       const fb = document.createElement('button'); fb.textContent = fmt(250); fb.className = 'sage'; fb.disabled = state.balance < 250;
-      fb.onclick = () => { state.balance -= 250; state.fertilizer++; save(); updateHud(); renderMarket(); };
+      fb.onclick = () => { applyBalanceDelta(-250); state.fertilizer++; save(); updateHud(); renderMarket(); };
       frow.appendChild(fb); seeds.appendChild(frow);
 
       CROPS.forEach((c) => {
         const r = document.createElement('div'); r.className = 'row';
         r.innerHTML = `<div class="row-main"><div class="item-ico">${c.emoji}</div><div><b>${c.name}</b> <span class="qty-pill" style="padding:1px 6px;font-size:10px">${state.seeds[c.id]||0}x</span><small>Satış: ${fmt(c.sellPrice)} · ${fmtTime(c.growSec)}</small></div></div>`;
         const b = document.createElement('button'); b.textContent = fmt(c.seedPrice); b.className = 'sage'; b.disabled = state.balance < c.seedPrice;
-        b.onclick = () => { state.balance -= c.seedPrice; state.seeds[c.id] = (state.seeds[c.id]||0)+1; selectedSeed = c.id; save(); updateHud(); renderMarket(); };
+        b.onclick = () => { applyBalanceDelta(-c.seedPrice); state.seeds[c.id] = (state.seeds[c.id]||0)+1; selectedSeed = c.id; save(); updateHud(); renderMarket(); };
         r.appendChild(b); seeds.appendChild(r);
       });
     }
@@ -1015,7 +1016,7 @@
         const row = document.createElement('div'); row.className = 'row';
         row.innerHTML = `<div class="row-main"><div class="item-ico">🎣</div><div><b>${r.name}</b><small>Mesafe: ${r.maxDist}m · +%${Math.round(r.luck*100)} şans</small></div></div>`;
         const b = document.createElement('button'); b.textContent = own ? '✓ Geliştirildi' : fmt(r.price); b.disabled = own || state.balance < r.price; if (!own) b.className = 'warm';
-        b.onclick = () => { state.balance -= r.price; state.rodLevel = r.level; save(); updateHud(); renderSmith(); toast(`🔨 ${r.name} geliştirildi!`); };
+        b.onclick = () => { applyBalanceDelta(-r.price); state.rodLevel = r.level; save(); updateHud(); renderSmith(); toast(`🔨 ${r.name} geliştirildi!`); };
         row.appendChild(b); tools.appendChild(row);
       });
       PICKAXES.filter((p) => p.level > 1).forEach((p) => {
@@ -1023,7 +1024,7 @@
         const row = document.createElement('div'); row.className = 'row';
         row.innerHTML = `<div class="row-main"><div class="item-ico">⛏️</div><div><b>${p.name}</b><small>Kırma Gücü: ${p.power}x</small></div></div>`;
         const b = document.createElement('button'); b.textContent = own ? '✓ Geliştirildi' : fmt(p.price); b.disabled = own || state.balance < p.price; if (!own) b.className = 'warm';
-        b.onclick = () => { state.balance -= p.price; state.pickaxeLevel = p.level; save(); updateHud(); renderSmith(); toast(`⛏️ ${p.name} geliştirildi!`); };
+        b.onclick = () => { applyBalanceDelta(-p.price); state.pickaxeLevel = p.level; save(); updateHud(); renderSmith(); toast(`⛏️ ${p.name} geliştirildi!`); };
         row.appendChild(b); tools.appendChild(row);
       });
 
@@ -1031,7 +1032,7 @@
       const mrow = document.createElement('div'); mrow.className = 'row';
       mrow.innerHTML = `<div class="row-main"><div class="item-ico">⚡</div><div><b>Tekne Motoru</b><small>${state.hasBoat ? 'Yüksek seyir hızı' : 'Önce Marketten tekne al'}</small></div></div>`;
       const mb = document.createElement('button'); mb.textContent = state.hasMotor ? '✓ Geliştirildi' : fmt(MOTOR_PRICE); mb.disabled = !state.hasBoat || state.hasMotor || state.balance < MOTOR_PRICE; if (!state.hasMotor) mb.className = 'sky';
-      mb.onclick = () => { state.balance -= MOTOR_PRICE; state.hasMotor = true; save(); updateHud(); renderSmith(); toast('⚡ Tekne motoru takıldı!'); };
+      mb.onclick = () => { applyBalanceDelta(-MOTOR_PRICE); state.hasMotor = true; save(); updateHud(); renderSmith(); toast('⚡ Tekne motoru takıldı!'); };
       mrow.appendChild(mb); boatBox.appendChild(mrow);
 
       SAIL_COLORS.forEach((sc) => {
@@ -1039,7 +1040,7 @@
         const r = document.createElement('div'); r.className = 'row';
         r.innerHTML = `<div class="row-main"><div class="item-ico" style="background:${sc.hex}2e;border-color:${sc.hex}"><span class="swatch" style="background:${sc.hex};margin:0"></span></div><div><b>${sc.name}</b><small>Yelken Rengi</small></div></div>`;
         const b = document.createElement('button'); b.textContent = cur ? '✓ Seçili' : sc.price ? fmt(sc.price) : 'Seç'; b.disabled = cur || !state.hasBoat || (sc.price > 0 && state.balance < sc.price);
-        b.onclick = () => { state.balance -= sc.price; state.sailId = sc.id; save(); updateHud(); renderSmith(); };
+        b.onclick = () => { applyBalanceDelta(-sc.price); state.sailId = sc.id; save(); updateHud(); renderSmith(); };
         r.appendChild(b); boatBox.appendChild(r);
       });
     }
@@ -1099,7 +1100,10 @@
     function closeChat(send = false) {
       if (send) {
         const msg = chatInput.value.trim();
-        if (msg) chatBubble = { text: msg, until: performance.now() + 6500 };
+        if (msg) {
+          chatBubble = { text: msg, until: performance.now() + 6500 };
+          sendMpChat(msg);
+        }
       }
       chatInput.value = '';
       chatInput.blur();
@@ -2223,6 +2227,14 @@
           });
         });
       }
+      // Remote multiplayer players in the same scene & room!
+      if (!inExpedition) {
+        remotePlayers.forEach((rp) => {
+          if (rp.scene === 'town' && !rp.inExpedition) {
+            list.push({ y: rp.y, fn: () => drawRemotePlayer(rp) });
+          }
+        });
+      }
       if (!player.inBoat) list.push({ y: player.y, fn: () => drawChar(player.x, player.y, '#79a8b8', '#444f5c', 'Sen', player.moving ? Math.abs(Math.sin(t * 11)) * 3.5 : 0) });
       list.sort((a, b) => a.y - b.y).forEach((o) => o.fn());
       drawBoat(boat.x, boat.y);
@@ -2378,6 +2390,7 @@
         }
         ctx.textAlign = 'left';
       });
+      remotePlayers.forEach((rp) => { if (rp.scene === 'farm') drawRemotePlayer(rp); });
       drawChar(player.x, player.y, '#79a8b8', '#444f5c', 'Sen', player.moving ? Math.abs(Math.sin(t * 11)) * 3.5 : 0);
     }
 
@@ -2396,6 +2409,7 @@
         ctx.fillStyle = n.ore.color; ctx.beginPath(); ctx.arc(n.x - 7 + sx, n.y - 5, 7, 0, Math.PI * 2); ctx.arc(n.x + 8 + sx, n.y - 2, 6, 0, Math.PI * 2); ctx.fill();
       });
       mine.particles.forEach((p) => { ctx.fillStyle = p.color; ctx.globalAlpha = Math.max(0, p.life * 2); ctx.beginPath(); ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2); ctx.fill(); }); ctx.globalAlpha = 1;
+      remotePlayers.forEach((rp) => { if (rp.scene === 'mine') drawRemotePlayer(rp); });
       drawChar(player.x, player.y, '#79a8b8', '#444f5c', 'Sen', player.moving ? Math.abs(Math.sin(t * 11)) * 3.5 : 0);
     }
 
@@ -2516,9 +2530,179 @@
       ctx.restore();
     }
 
+    // ==================== REAL-TIME MULTIPLAYER & DISCORD WALLET SYNC ====================
+    const MP_PARAMS = new URLSearchParams(window.location.search);
+    const MP_KEY_SERVER = 'sci_activity_server';
+    const MP_KEY_USER = 'sci_activity_user';
+    const remotePlayers = new Map(); // id -> { id, username, avatarUrl, x, y, scene, inExpedition, facing, moving, inBoat, look, equipSlot, chatText, chatUntil }
+    let mpWs = null, mpSelfId = null, mpSyncedWallet = false, mpLastMoveAt = 0;
+
+    function resolveServerWsUrl() {
+      const param = MP_PARAMS.get('server') || localStorage.getItem(MP_KEY_SERVER);
+      if (param) {
+        if (/^wss?:\/\//i.test(param)) return param;
+        return param.replace(/^http/i, 'ws');
+      }
+      if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+        return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;
+      }
+      return '';
+    }
+
+    function getMpIdentity() {
+      const saved = JSON.parse(localStorage.getItem(MP_KEY_USER) || 'null') || {};
+      const userId = MP_PARAMS.get('userId') || window.SCI_DISCORD_USER?.id || saved.userId || '';
+      const username = MP_PARAMS.get('username') || window.SCI_DISCORD_USER?.username || saved.username || 'Sen';
+      const avatarUrl = MP_PARAMS.get('avatar') || window.SCI_DISCORD_USER?.avatarUrl || saved.avatarUrl || null;
+      const guildId = MP_PARAMS.get('guildId') || '1069194545847357530';
+      const room = MP_PARAMS.get('room') || guildId;
+      return { guildId, room, userId, username, avatarUrl };
+    }
+
+    function updateNetHud() {
+      const el = document.getElementById('hud-net');
+      if (!el) return;
+      if (mpWs && mpWs.readyState === 1) {
+        const count = 1 + remotePlayers.size;
+        el.textContent = `🟢 ${count} Çevrimiçi${mpSyncedWallet ? ' · ₺ Senk' : ''}`;
+      } else {
+        el.textContent = '⚪ Tek Oyuncu';
+      }
+    }
+
+    function applyBalanceDelta(delta) {
+      const d = Math.round(Number(delta) || 0);
+      if (!d) return;
+      state.balance = Math.max(0, (state.balance || 0) + d);
+      save();
+      updateHud();
+      if (mpWs && mpWs.readyState === 1 && mpSyncedWallet) {
+        mpWs.send(JSON.stringify({ type: 'balance_delta', delta: d }));
+      }
+    }
+
+    function sendMpChat(text) {
+      if (mpWs && mpWs.readyState === 1) {
+        mpWs.send(JSON.stringify({ type: 'chat', text }));
+      }
+    }
+
+    function sendMpMove(force = false) {
+      if (!mpWs || mpWs.readyState !== 1) return;
+      const now = performance.now();
+      if (!force && now - mpLastMoveAt < 75) return;
+      mpLastMoveAt = now;
+      mpWs.send(JSON.stringify({
+        type: 'move',
+        x: Math.round(player.x),
+        y: Math.round(player.y),
+        scene,
+        inExpedition,
+        facing: player.facing,
+        moving: player.moving,
+        inBoat: player.inBoat,
+        look: state.look,
+        equipSlot: activeSlot,
+      }));
+    }
+
+    function drawRemotePlayer(rp) {
+      const dScale = scene === 'town' ? Math.max(0.82, Math.min(1.16, 0.8 + (rp.y / TOWN_H) * 0.36)) : 1;
+      const look = rp.look || { hairStyle: 'short', hairColor: '#5c3c24', eyeColor: '#2d4a5e', hatStyle: 'none', shirtColor: '#4c667a' };
+      drawShadow(rp.x, rp.y + 6 * dScale, 15 * dScale, 6 * dScale, 0.25);
+      drawStylizedChar(ctx, rp.x, rp.y, look, rp.facing || 1, !!rp.moving, rp.equipSlot || 0, dScale, false);
+      const displayName = rp.username || 'Oyuncu';
+      const img = getAvatarImg(rp.avatarUrl);
+      ctx.save(); ctx.translate(rp.x, rp.y); ctx.scale(dScale, dScale);
+      ctx.font = 'bold 11px Segoe UI'; const tw = ctx.measureText(displayName).width, bw = tw + 30, bx = -bw / 2, by = -82;
+      ctx.fillStyle = 'rgba(42,38,32,0.86)'; ctx.strokeStyle = 'rgba(142,197,214,0.55)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.roundRect(bx, by, bw, 22, 11); ctx.fill(); ctx.stroke();
+      ctx.save(); ctx.beginPath(); ctx.arc(bx + 11, by + 11, 8.5, 0, Math.PI * 2); ctx.clip();
+      if (img) ctx.drawImage(img, bx + 2.5, by + 2.5, 17, 17); else { ctx.fillStyle = look.shirtColor || '#4c667a'; ctx.fillRect(bx + 2, by + 2, 18, 18); ctx.fillStyle = '#fff'; ctx.font = 'bold 9px Segoe UI'; ctx.textAlign = 'center'; ctx.fillText(displayName[0].toUpperCase(), bx + 11, by + 14.5); }
+      ctx.restore();
+      ctx.fillStyle = '#fbf6eb'; ctx.font = 'bold 11px Segoe UI'; ctx.textAlign = 'left'; ctx.fillText(displayName, bx + 23, by + 15);
+      if (rp.chatText && performance.now() < rp.chatUntil) {
+        const alpha = Math.min(1, (rp.chatUntil - performance.now()) / 900);
+        ctx.globalAlpha = alpha;
+        ctx.font = '600 12px Segoe UI';
+        const lw = Math.max(44, ctx.measureText(rp.chatText).width);
+        const spW = Math.min(230, lw + 24), spH = 30, spX = -spW / 2, spY = by - spH - 12;
+        ctx.fillStyle = 'rgba(255, 250, 238, 0.96)'; ctx.strokeStyle = 'rgba(104, 78, 52, 0.85)'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.roundRect(spX, spY, spW, spH, 12); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#33281e'; ctx.textAlign = 'center';
+        ctx.fillText(rp.chatText.slice(0, 36), 0, spY + 19);
+        ctx.textAlign = 'left'; ctx.globalAlpha = 1;
+      }
+      ctx.restore();
+    }
+
+    function connectMultiplayer() {
+      const url = resolveServerWsUrl();
+      if (!url) { updateNetHud(); return; }
+      try { if (mpWs) mpWs.close(); } catch {}
+      const ws = new WebSocket(url);
+      mpWs = ws;
+      ws.onopen = () => {
+        const idn = getMpIdentity();
+        ws.send(JSON.stringify({
+          type: 'join',
+          room: idn.room,
+          guildId: idn.guildId,
+          userId: idn.userId,
+          username: idn.username,
+          avatarUrl: idn.avatarUrl,
+          x: player.x, y: player.y, scene, inExpedition,
+          facing: player.facing, moving: player.moving, inBoat: player.inBoat,
+          look: state.look, equipSlot: activeSlot,
+        }));
+      };
+      ws.onmessage = (ev) => {
+        let msg; try { msg = JSON.parse(ev.data); } catch { return; }
+        if (msg.type === 'welcome') {
+          mpSelfId = msg.id;
+          mpSyncedWallet = !!msg.syncedWallet;
+          if (msg.username && !window.SCI_DISCORD_USER) window.SCI_DISCORD_USER = { id: msg.userId, username: msg.username, avatarUrl: msg.avatarUrl };
+          if (mpSyncedWallet && typeof msg.balance === 'number') { state.balance = msg.balance; save(); updateHud(); }
+          remotePlayers.clear();
+          (msg.players || []).forEach((p) => { if (p.id !== mpSelfId) remotePlayers.set(p.id, p); });
+          updateNetHud();
+        } else if (msg.type === 'player_join' && msg.player && msg.player.id !== mpSelfId) {
+          remotePlayers.set(msg.player.id, msg.player);
+          updateNetHud();
+          toast(`🟢 ${msg.player.username} kasabaya katıldı!`, '#8fbf88');
+        } else if (msg.type === 'player_move' && msg.id && msg.id !== mpSelfId) {
+          const prev = remotePlayers.get(msg.id) || {};
+          remotePlayers.set(msg.id, { ...prev, ...msg });
+        } else if (msg.type === 'player_leave' && msg.id) {
+          remotePlayers.delete(msg.id);
+          updateNetHud();
+        } else if (msg.type === 'chat' && msg.id && msg.id !== mpSelfId) {
+          const rp = remotePlayers.get(msg.id);
+          if (rp) { rp.chatText = msg.text; rp.chatUntil = performance.now() + 6500; }
+        } else if (msg.type === 'balance' && typeof msg.balance === 'number') {
+          state.balance = msg.balance; save(); updateHud();
+        }
+      };
+      ws.onclose = () => {
+        mpSyncedWallet = false;
+        updateNetHud();
+        setTimeout(() => { if (mpWs === ws) connectMultiplayer(); }, 4500);
+      };
+      ws.onerror = () => { try { ws.close(); } catch {} };
+    }
+
+    document.getElementById('hud-net')?.addEventListener('click', () => {
+      const cur = localStorage.getItem(MP_KEY_SERVER) || '';
+      const next = prompt('Multiplayer / Bot sunucu adresi (ör. wss://sunucun.com veya ws://localhost:3080):', cur);
+      if (next === null) return;
+      if (next.trim()) localStorage.setItem(MP_KEY_SERVER, next.trim());
+      else localStorage.removeItem(MP_KEY_SERVER);
+      connectMultiplayer();
+    });
+
     let last = performance.now();
-    function loop(now) { const dt = Math.min(0.05, (now - last) / 1000); last = now; update(dt); draw(); requestAnimationFrame(loop); }
-    updateHud(); requestAnimationFrame(loop);
+    function loop(now) { const dt = Math.min(0.05, (now - last) / 1000); last = now; update(dt); sendMpMove(false); draw(); requestAnimationFrame(loop); }
+    updateHud(); connectMultiplayer(); requestAnimationFrame(loop);
   </script>
 </body>
 </html>
