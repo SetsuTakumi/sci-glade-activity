@@ -4151,28 +4151,68 @@
 
     const DISCORD_CLIENT_ID = '1584511897086988383';
     const discordRpcPending = new Map();
+    let discordReadyWaiters = [];
+    let discordIsReady = false;
     let discordAuthBusy = false;
     let discordAuthError = '';
 
+    function sendAuthLog(msg) {
+      try {
+        const wsUrl = resolveServerWsUrl();
+        const httpBase = wsUrl.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:').replace(/\/$/, '');
+        fetch(`${httpBase}/api/auth/log`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ msg }),
+        }).catch(() => {});
+      } catch {}
+    }
+
     window.addEventListener('message', (ev) => {
-      const payload = Array.isArray(ev.data) ? ev.data[1] : ev.data;
+      const raw = ev.data;
+      const payload = Array.isArray(raw) ? raw[1] : raw;
       if (!payload || typeof payload !== 'object') return;
+      if (payload.cmd === 'DISPATCH' && payload.evt === 'READY') {
+        discordIsReady = true;
+        const waiters = discordReadyWaiters.splice(0);
+        waiters.forEach((w) => w.resolve(payload.data));
+        return;
+      }
       if (payload.nonce && discordRpcPending.has(payload.nonce)) {
         const entry = discordRpcPending.get(payload.nonce);
         discordRpcPending.delete(payload.nonce);
         clearTimeout(entry.timer);
-        if (payload.evt === 'ERROR') entry.reject(new Error(payload.data?.message || 'discord_rpc_error'));
+        if (payload.evt === 'ERROR') entry.reject(new Error(payload.data?.message || String(payload.data?.code || 'discord_rpc_error')));
         else entry.resolve(payload.data);
       }
     });
+
+    function waitDiscordReady() {
+      if (discordIsReady) return Promise.resolve();
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          discordReadyWaiters = discordReadyWaiters.filter((w) => w.resolve !== wrappedResolve);
+          reject(new Error('ready_timeout'));
+        }, 8000);
+        const wrappedResolve = (v) => { clearTimeout(timer); resolve(v); };
+        discordReadyWaiters.push({ resolve: wrappedResolve, reject });
+        const frameId = MP_PARAMS.get('frame_id') || '';
+        try {
+          window.parent.postMessage([0, { v: 1, client_id: DISCORD_CLIENT_ID, frame_id: frameId }], '*');
+        } catch (err) {
+          clearTimeout(timer);
+          reject(err);
+        }
+      });
+    }
 
     function discordRpc(cmd, args = {}) {
       return new Promise((resolve, reject) => {
         const nonce = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()));
         const timer = setTimeout(() => {
           discordRpcPending.delete(nonce);
-          reject(new Error('rpc_timeout'));
-        }, 15000);
+          reject(new Error(`rpc_timeout:${cmd}`));
+        }, 20000);
         discordRpcPending.set(nonce, { resolve, reject, timer });
         try {
           window.parent.postMessage([1, { cmd, args, nonce }], '*');
@@ -4201,16 +4241,26 @@
       discordAuthBusy = true;
       discordAuthError = '';
       try {
+        await waitDiscordReady().catch((e) => sendAuthLog(`READY_WARN: ${e?.message}`));
+        let authRes;
         try {
-          window.parent.postMessage([0, { v: 1, client_id: DISCORD_CLIENT_ID }], '*');
-        } catch {}
-        const authRes = await discordRpc('AUTHORIZE', {
-          client_id: DISCORD_CLIENT_ID,
-          response_type: 'code',
-          state: '',
-          prompt: 'none',
-          scope: ['identify'],
-        });
+          authRes = await discordRpc('AUTHORIZE', {
+            client_id: DISCORD_CLIENT_ID,
+            response_type: 'code',
+            state: '',
+            prompt: 'none',
+            scope: ['identify'],
+          });
+        } catch (e1) {
+          sendAuthLog(`AUTH_NONE_ERR: ${e1?.message}`);
+          // Retry with interactive consent prompt if user hasn't authorized yet
+          authRes = await discordRpc('AUTHORIZE', {
+            client_id: DISCORD_CLIENT_ID,
+            response_type: 'code',
+            state: '',
+            scope: ['identify'],
+          });
+        }
         const code = authRes?.code;
         if (!code) throw new Error('missing_code');
         const wsUrl = resolveServerWsUrl();
@@ -4222,8 +4272,9 @@
         });
         const tokenData = await tokenResp.json().catch(() => ({}));
         if (!tokenResp.ok || !tokenData.sessionToken || !tokenData.user) {
+          sendAuthLog(`TOKEN_ERR: ${tokenResp.status} ${tokenData.error || ''}`);
           if (tokenData.error === 'client_secret_missing') {
-            discordAuthError = 'Sunucuda DISCORD_CLIENT_SECRET henüz tanımlı değil. Yönetici eklediğinde otomatik bağlanacak.';
+            discordAuthError = 'Sunucuda DISCORD_CLIENT_SECRET henüz tanımlı değil.';
           } else {
             discordAuthError = `Discord doğrulaması başarısız (${tokenData.error || tokenResp.status}).`;
           }
@@ -4231,13 +4282,16 @@
         }
         try {
           await discordRpc('AUTHENTICATE', { access_token: tokenData.access_token });
-        } catch {}
+        } catch (e2) {
+          sendAuthLog(`AUTHENTICATE_WARN: ${e2?.message}`);
+        }
         window.SCI_SESSION_TOKEN = tokenData.sessionToken;
         window.SCI_DISCORD_USER = tokenData.user;
         sessionStorage.setItem('sci_session_token', tokenData.sessionToken);
-        toast(`🔒 ${tokenData.user.username} otomatik doğrulandı!`, '#8fbf88');
+        toast(`🔒 ${tokenData.user.username} otomatik bağlandı!`, '#8fbf88');
         return true;
       } catch (err) {
+        sendAuthLog(`AUTO_AUTH_FAIL: ${err?.message || err} host=${location.hostname} frame=${MP_PARAMS.has('frame_id')}`);
         discordAuthError = `Discord otomatik giriş tamamlanamadı (${err?.message || 'hata'}).`;
         return false;
       } finally {
