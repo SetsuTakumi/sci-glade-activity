@@ -1235,7 +1235,7 @@
       try {
         const wsUrl = (typeof resolveServerWsUrl === 'function' ? resolveServerWsUrl() : '');
         if (wsUrl) {
-          const httpBase = wsUrl.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:').replace(/\/ws.*$/, '').replace(/\/$/, '');
+          const httpBase = wsUrl.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:').replace(/\/$/, '');
           const gid = new URLSearchParams(location.search).get('guild_id') || '';
           const resp = await fetch(`${httpBase}/api/leaderboard${gid ? `?guildId=${encodeURIComponent(gid)}` : ''}`);
           if (resp.ok) {
