@@ -2151,7 +2151,13 @@
       { id: 'suv',       name: 'Lüks Zırhlı SUV',         ico: '🚙', kind: 'suv',       price: 45000000,    speedMult: 2.65, body: '#1e293b', accent: '#94a3b8', glow: '#38bdf8', desc: 'Ağır zırhlı konfor • 2.65× hız' },
       { id: 'super',     name: 'Apex Süper Spor',         ico: '🏁', kind: 'super',     price: 280000000,   speedMult: 3.05, body: '#f97316', accent: '#fef08a', glow: '#f97316', desc: 'GT kanat & neon alt • 3.05× hız' },
       { id: 'hyper',     name: 'Nebula Hiperkar',         ico: '⚡', kind: 'hyper',     price: 1500000000,  speedMult: 3.50, body: '#9333ea', accent: '#38bdf8', glow: '#c084fc', desc: '1.5 Milyar • Plazma izli • 3.50× hız' },
-      { id: 'sovereign', name: 'SCI İmparator Limuzin',   ico: '👑', kind: 'sovereign', price: 8000000000,  speedMult: 4.00, body: '#171324', accent: '#fde047', glow: '#fde047', desc: '8 Milyar • Altın taçlı VIP • 4.00× hız' },
+      { id: 'sovereign', name: 'SCI İmparator Limuzin',   ico: '👑', kind: 'sovereign', price: 8000000000,   speedMult: 4.00, body: '#171324', accent: '#fde047', glow: '#fde047', desc: '8 Milyar • Altın taçlı VIP • 4.00× hız' },
+      { id: 'ducati',    name: 'SCI Panigale V4 RR',      ico: '🏍️', kind: 'moto',      price: 420000000,    speedMult: 3.15, body: '#e11d48', accent: '#fef08a', glow: '#f43f5e', desc: 'Lüks Yarış Motoru • 3.15× hız' },
+      { id: 'h2r',       name: 'Ninja H2R Kozmik',        ico: '⚡', kind: 'moto',      price: 1200000000,   speedMult: 3.60, body: '#0f172a', accent: '#34d399', glow: '#10b981', desc: '1.2 Milyar • Hiper Motor • 3.60× hız' },
+      { id: 'ferrari',   name: 'Ferrari SF90 Stradale',   ico: '🔥', kind: 'ferrari',   price: 2400000000,   speedMult: 3.85, body: '#dc2626', accent: '#fde047', glow: '#ef4444', desc: '2.4 Milyar • Rosso Corsa V8 • 3.85× hız' },
+      { id: 'lambo',     name: 'Lamborghini Revuelto',    ico: '🐂', kind: 'lambo',     price: 3800000000,   speedMult: 4.10, body: '#f59e0b', accent: '#0f172a', glow: '#facc15', desc: '3.8 Milyar • Y-LED V12 Kamalı • 4.10× hız' },
+      { id: 'bugatti',   name: 'Bugatti Chiron Super',    ico: '💎', kind: 'bugatti',   price: 6500000000,   speedMult: 4.35, body: '#1d4ed8', accent: '#38bdf8', glow: '#38bdf8', desc: '6.5 Milyar • Çift Ton W16 • 4.35× hız' },
+      { id: 'rolls',     name: 'Rolls-Royce Boat Tail',   ico: '✨', kind: 'rolls',     price: 12000000000,  speedMult: 4.50, body: '#0f172a', accent: '#fde047', glow: '#fde047', desc: '12 Milyar • Kraliyet Yat-Sedan • 4.50× hız' },
     ];
     let carHeading = 0, carExhaust = [];
     const getActiveCar = () => (state.activeCarId && state.ownedCars.includes(state.activeCarId)) ? CARS.find((c) => c.id === state.activeCarId) || null : null;
@@ -2170,12 +2176,16 @@
       }
     }
     function drawCarModel(x, y, heading, car, moving) {
-      const isLim = car.kind === 'sovereign';
-      const isHyp = car.kind === 'hyper' || car.kind === 'super';
+      const isLim = car.kind === 'sovereign' || car.kind === 'rolls';
+      const isMoto = car.kind === 'moto';
+      const isLambo = car.kind === 'lambo';
+      const isFerrari = car.kind === 'ferrari';
+      const isBugatti = car.kind === 'bugatti';
+      const isHyp = car.kind === 'hyper' || car.kind === 'super' || isLambo || isFerrari || isBugatti;
       const isSct = car.kind === 'scooter';
       const isSuv = car.kind === 'suv';
-      const L = isLim ? 58 : (isSct ? 24 : (isSuv ? 44 : (isHyp ? 46 : 40)));
-      const W = isLim ? 22 : (isSct ? 11 : (isSuv ? 24 : (isHyp ? 22 : 20)));
+      const L = isLim ? 60 : (isMoto ? 34 : (isSct ? 24 : (isSuv ? 44 : (isHyp ? 48 : 40))));
+      const W = isLim ? 23 : (isMoto ? 12 : (isSct ? 11 : (isSuv ? 24 : (isHyp ? 23 : 20))));
       const bounce = moving ? Math.sin(t * 24) * 1.1 : Math.sin(t * 3.5) * 0.4;
       const wheelRot = moving ? t * 22 : 0;
 
@@ -2199,7 +2209,35 @@
       ctx.fillStyle = hl;
       ctx.beginPath(); ctx.moveTo(L * 0.44, -W * 0.38); ctx.lineTo(L * 0.44 + 68, -W * 1.05); ctx.lineTo(L * 0.44 + 68, W * 1.05); ctx.lineTo(L * 0.44, W * 0.38); ctx.closePath(); ctx.fill();
 
-      if (isSct) {
+      if (isMoto) {
+        // Luxury Superbike / Hyper Motorcycle (Panigale V4 / Ninja H2R)!
+        ctx.fillStyle = '#090b10';
+        ctx.beginPath(); ctx.roundRect(-L*0.50, -3.5, 11, 7, 3); ctx.fill();
+        ctx.beginPath(); ctx.roundRect(L*0.20, -3.2, 10, 6.4, 3); ctx.fill();
+        // Aggressive aerodynamic fairing body
+        ctx.fillStyle = car.body; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(L*0.48, 0); ctx.lineTo(L*0.24, -W*0.52); ctx.lineTo(-L*0.30, -W*0.42);
+        ctx.lineTo(-L*0.48, -2.5); ctx.lineTo(-L*0.48, 2.5); ctx.lineTo(-L*0.30, W*0.42);
+        ctx.lineTo(L*0.24, W*0.52); ctx.closePath(); ctx.fill(); ctx.stroke();
+        // Racing accent stripes + aero winglets
+        ctx.fillStyle = car.accent;
+        ctx.fillRect(-L*0.24, -W*0.54, 6, W*1.08);
+        ctx.fillRect(L*0.18, -W*0.62, 5, 2.5); ctx.fillRect(L*0.18, W*0.62 - 2.5, 5, 2.5);
+        // Rider helmet & visor
+        ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.ellipse(-2, 0, 6, 5, 0, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = car.accent; ctx.beginPath(); ctx.ellipse(2, 0, 2.5, 3.8, 0, 0, Math.PI*2); ctx.fill();
+        // Dual exhaust flames when moving!
+        if (moving) {
+          const fl = 6 + Math.sin(t * 45) * 4;
+          ctx.fillStyle = car.glow || '#fb923c';
+          ctx.beginPath(); ctx.moveTo(-L*0.48, -3); ctx.lineTo(-L*0.48 - fl, -2); ctx.lineTo(-L*0.48, 0); ctx.closePath(); ctx.fill();
+          ctx.beginPath(); ctx.moveTo(-L*0.48, 1); ctx.lineTo(-L*0.48 - fl, 2); ctx.lineTo(-L*0.48, 3); ctx.closePath(); ctx.fill();
+        }
+        // LED Headlight & tail
+        ctx.fillStyle = '#fefce8'; ctx.fillRect(L*0.40, -2.5, 4, 5);
+        ctx.fillStyle = '#ef4444'; ctx.fillRect(-L*0.48, -2.5, 2.5, 5);
+      } else if (isSct) {
         // Sleek electric scooter!
         ctx.fillStyle = '#0f172a'; ctx.fillRect(-L/2, -3, L, 6);
         ctx.fillStyle = car.body; ctx.beginPath(); ctx.roundRect(-L*0.45, -4.5, L*0.9, 9, 4); ctx.fill();
@@ -2217,9 +2255,35 @@
             ctx.fillRect(sx - 2 + Math.sin(wheelRot) * 1.5, sy - 1.5, 4, 3);
           }
         }
-        // Main contoured chassis
+        // Main contoured chassis (unique sculpted wedge for Lambo / Ferrari / Bugatti!)
         ctx.fillStyle = car.body; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.8;
-        ctx.beginPath(); ctx.roundRect(-L/2, -W/2, L, W, isHyp ? 9 : 6); ctx.fill(); ctx.stroke();
+        if (isLambo) {
+          // Razor-sharp Lamborghini stealth wedge silhouette!
+          ctx.beginPath();
+          ctx.moveTo(L*0.52, -W*0.26); ctx.lineTo(L*0.52, W*0.26);
+          ctx.lineTo(L*0.30, W*0.52); ctx.lineTo(-L*0.46, W*0.50);
+          ctx.lineTo(-L*0.52, W*0.32); ctx.lineTo(-L*0.52, -W*0.32);
+          ctx.lineTo(-L*0.46, -W*0.50); ctx.lineTo(L*0.30, -W*0.52);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+          // Y-shaped glowing LED accents!
+          ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(L*0.48, -W*0.28); ctx.lineTo(L*0.34, -W*0.18); ctx.moveTo(L*0.48, W*0.28); ctx.lineTo(L*0.34, W*0.18); ctx.stroke();
+          ctx.fillStyle = '#0f172a'; ctx.fillRect(-L*0.42, -W*0.26, L*0.28, W*0.52);
+        } else if (isFerrari) {
+          // Sleek aerodynamic Ferrari SF90 silhouette!
+          ctx.beginPath(); ctx.roundRect(-L/2, -W/2, L, W, 11); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#fde047';
+          ctx.beginPath(); ctx.moveTo(L*0.16, 0); ctx.lineTo(L*0.26, -3); ctx.lineTo(L*0.26, 3); ctx.closePath(); ctx.fill();
+        } else if (isBugatti) {
+          // Two-tone Bugatti Chiron teardrop with iconic C-line!
+          ctx.beginPath(); ctx.roundRect(-L/2, -W/2, L, W, 12); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath(); ctx.roundRect(-L/2, -W*0.48, L*0.48, W*0.96, 8); ctx.fill();
+          ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.arc(0, 0, W*0.46, -1.1, 1.1); ctx.stroke();
+        } else {
+          ctx.beginPath(); ctx.roundRect(-L/2, -W/2, L, W, isHyp ? 9 : 6); ctx.fill(); ctx.stroke();
+        }
         // Glossy metallic roof & trim
         ctx.fillStyle = 'rgba(255,255,255,0.16)';
         ctx.beginPath(); ctx.roundRect(-L*0.46, -W*0.42, L*0.92, W*0.32, 4); ctx.fill();
