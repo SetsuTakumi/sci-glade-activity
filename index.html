@@ -361,6 +361,31 @@
     </div>
   </div>
 
+  <!-- 5-LANE HIGHWAY OVERLAY -->
+  <div id="hw-modal" style="display:none;position:fixed;inset:0;z-index:180;background:rgba(10,12,20,0.92);align-items:center;justify-content:center;flex-direction:column;font-family:'Segoe UI',system-ui,sans-serif;">
+    <div style="width:min(760px,96vw);display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;background:rgba(24,26,38,0.96);border:1px solid rgba(253,224,71,0.35);border-radius:14px 14px 0 0;flex-wrap:wrap;">
+      <div style="display:flex;gap:10px;align-items:center;font-size:13px;color:#f8fafc;font-weight:700;flex-wrap:wrap;">
+        <span>🛣️ <b style="color:#fde047;">5 Şeritli Otoban</b></span>
+        <span id="hw-dist">📏 0 m</span>
+        <span id="hw-spd">⚡ 120 km/s</span>
+        <span id="hw-hp">❤️ 100%</span>
+        <span id="hw-cash" style="color:#86efac;">💰 0 ₺</span>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button id="hw-btn-retry" style="display:none;padding:6px 12px;border-radius:8px;border:none;background:#f59e0b;color:#111;font-weight:800;cursor:pointer;">Tekrar Oyna</button>
+        <button id="hw-btn-exit" style="padding:6px 12px;border-radius:8px;border:none;background:#22c55e;color:#052e16;font-weight:800;cursor:pointer;">Çık &amp; Parayı Al</button>
+      </div>
+    </div>
+    <div style="position:relative;width:min(760px,96vw);height:min(540px,76vh);overflow:hidden;border-radius:0 0 14px 14px;border:1px solid rgba(253,224,71,0.35);border-top:none;background:#1e293b;">
+      <canvas id="hw-canvas" width="760" height="540" style="width:100%;height:100%;display:block;"></canvas>
+      <div id="hw-banner" style="display:none;position:absolute;inset:0;background:rgba(0,0,0,0.62);align-items:center;justify-content:center;flex-direction:column;color:#fff;text-align:center;gap:8px;padding:20px;"></div>
+    </div>
+    <div style="margin-top:8px;font-size:12px;color:#cbd5e1;text-align:center;">
+      <b>A / D</b> (← / →): Şerit Değiştir &nbsp;•&nbsp; <b>W / ↑</b>: Gaz &nbsp;•&nbsp; <b>S / ↓</b>: Fren &nbsp;•&nbsp; <b>Sol 2 şerit TERS YÖN (dikkat!)</b> &nbsp;•&nbsp; <b>H / ESC</b>: Çık
+    </div>
+  </div>
+  <button id="btn-hw-float" title="5 Şeritli Otoban (H)" style="position:fixed;right:14px;bottom:14px;z-index:45;padding:8px 13px;border-radius:999px;border:1px solid rgba(253,224,71,0.55);background:rgba(20,24,38,0.88);color:#fde047;font-weight:800;font-size:12.5px;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,0.45);">🛣️ Otoban (H)</button>
+
   <!-- PET KENNEL MODAL -->
   <div id="pet-modal" class="modal">
     <div class="card" style="width:520px; max-width:94vw;">
@@ -2740,6 +2765,7 @@
       if (k === 'i' || k === 'ı' || e.code === 'KeyI') { e.preventDefault(); toggleInv(); return; }
       if (k === 'm' && !anyModal() && !e.repeat) { e.preventDefault(); openMap(); return; }
       if (k === 'c' && !anyModal() && !e.repeat) { e.preventDefault(); toggleCar(); return; }
+      if (k === 'h' && !anyModal() && !e.repeat) { e.preventDefault(); toggleHighway(); return; }
       if (k === 'escape') { closeAll(); return; }
       if (anyModal()) return;
       if (['1','2','3','4','5','6'].includes(k)) {
@@ -6086,6 +6112,172 @@
       draw();
       requestAnimationFrame(loop);
     }
+    // ---- 5-LANE STRAIGHT HIGHWAY MINIGAME ----
+    const hwModal = document.getElementById('hw-modal');
+    const hwCanvas = document.getElementById('hw-canvas');
+    const hwCtx = hwCanvas ? hwCanvas.getContext('2d') : null;
+    const hwBanner = document.getElementById('hw-banner');
+    const hwBtnExit = document.getElementById('hw-btn-exit');
+    const hwBtnRetry = document.getElementById('hw-btn-retry');
+    const hwBtnFloat = document.getElementById('btn-hw-float');
+    let hwOpen = false, hwState = null, hwRaf = 0, hwLast = 0;
+
+    function startHighwayRun() {
+      const myCar = getActiveCar() || CARS[1];
+      hwState = {
+        car: myCar, x: 760 / 2 + 72, y: 410, vx: 0,
+        speed: 220, maxSpeed: Math.round(420 + (myCar.speedMult || 1.5) * 145),
+        dist: 0, hp: 100, invuln: 0, shake: 0, dead: false, paid: false,
+        scroll: 0, spawnT: 0.4, traffic: [], particles: [], earned: 0,
+        friend: { x: 760 / 2 + 170, y: 425, color: '#38bdf8', bob: 0 },
+      };
+      if (hwBanner) hwBanner.style.display = 'none';
+      if (hwBtnRetry) hwBtnRetry.style.display = 'none';
+      hwLast = performance.now();
+    }
+    function finishHighway(exploded) {
+      if (!hwState || hwState.paid) return;
+      hwState.paid = true;
+      const payout = Math.max(0, Math.round(hwState.earned * (exploded ? 0.6 : 1.0)));
+      if (payout > 0) { applyBalanceDelta(payout); save(); updateHud(); }
+      if (hwBanner) {
+        hwBanner.style.display = 'flex';
+        hwBanner.innerHTML = exploded
+          ? `<div style="font-size:34px;">💥</div><div style="font-size:22px;font-weight:900;color:#fca5a5;">ARACIN PATLADI!</div><div style="font-size:14px;color:#e2e8f0;">Mesafe: <b>${Math.floor(hwState.dist)} m</b> • Kurtarılan (%60): <b style="color:#86efac;">+${fmt(payout)}</b></div>`
+          : `<div style="font-size:32px;">🏁</div><div style="font-size:20px;font-weight:900;color:#fde047;">Otobandan Güvenle Çıktın!</div><div style="font-size:14px;color:#e2e8f0;">Mesafe: <b>${Math.floor(hwState.dist)} m</b> • Kazanç: <b style="color:#86efac;">+${fmt(payout)}</b></div>`;
+      }
+      if (hwBtnRetry) hwBtnRetry.style.display = 'inline-block';
+    }
+    function toggleHighway() {
+      if (!hwModal) return;
+      if (hwOpen) {
+        if (hwState && !hwState.paid && !hwState.dead) finishHighway(false);
+        hwOpen = false; hwModal.style.display = 'none'; cancelAnimationFrame(hwRaf);
+      } else {
+        hwOpen = true; hwModal.style.display = 'flex'; startHighwayRun(); hwRaf = requestAnimationFrame(hwTick);
+      }
+    }
+    if (hwBtnFloat) hwBtnFloat.onclick = () => toggleHighway();
+    if (hwBtnExit) hwBtnExit.onclick = () => {
+      if (hwState && !hwState.paid && !hwState.dead) finishHighway(false);
+      hwOpen = false; if (hwModal) hwModal.style.display = 'none'; cancelAnimationFrame(hwRaf);
+    };
+    if (hwBtnRetry) hwBtnRetry.onclick = () => { startHighwayRun(); };
+
+    const HW_ROAD_X = 110, HW_ROAD_W = 540, HW_LANES = 5, HW_LANE_W = HW_ROAD_W / HW_LANES;
+    const hwLaneCenter = (i) => HW_ROAD_X + i * HW_LANE_W + HW_LANE_W / 2;
+    function hwSpawnTraffic(s) {
+      const lane = Math.floor(Math.random() * HW_LANES);
+      const oncoming = lane < 2;
+      const x = hwLaneCenter(lane);
+      if (s.traffic.some((c) => Math.abs(c.x - x) < 42 && c.y < 140)) return;
+      const cols = oncoming ? ['#ef4444', '#f97316', '#f43f5e', '#fbbf24'] : ['#64748b', '#0ea5e9', '#10b981', '#eab308', '#a855f7'];
+      s.traffic.push({ lane, x, y: -90, oncoming, w: 36, h: 66, speed: oncoming ? (220 + Math.random() * 140) : (90 + Math.random() * 90), color: cols[Math.floor(Math.random() * cols.length)] });
+    }
+    function hwDrawTopCar(x, y, w, h, color, oncoming, hpPct = 100, isPlayer = false) {
+      hwCtx.save(); hwCtx.translate(x, y);
+      hwCtx.fillStyle = 'rgba(0,0,0,0.38)'; hwCtx.beginPath(); hwCtx.roundRect(-w/2+3, -h/2+5, w, h, 8); hwCtx.fill();
+      hwCtx.fillStyle = color; hwCtx.strokeStyle = '#0f172a'; hwCtx.lineWidth = 2;
+      hwCtx.beginPath(); hwCtx.roundRect(-w/2, -h/2, w, h, isPlayer ? 10 : 7); hwCtx.fill(); hwCtx.stroke();
+      hwCtx.fillStyle = '#0f172a'; hwCtx.beginPath(); hwCtx.roundRect(-w*0.38, oncoming ? h*0.02 : -h*0.32, w*0.76, h*0.30, 4); hwCtx.fill();
+      if (oncoming) {
+        hwCtx.fillStyle = '#fef9c3'; hwCtx.fillRect(-w*0.38, h*0.42, 8, 5); hwCtx.fillRect(w*0.38-8, h*0.42, 8, 5);
+        const hg = hwCtx.createLinearGradient(0, h*0.46, 0, h*0.46 + 48);
+        hg.addColorStop(0, 'rgba(254,240,138,0.32)'); hg.addColorStop(1, 'rgba(254,240,138,0)');
+        hwCtx.fillStyle = hg; hwCtx.fillRect(-w*0.48, h*0.46, w*0.96, 48);
+      } else {
+        hwCtx.fillStyle = '#fef9c3'; hwCtx.fillRect(-w*0.38, -h*0.46, 8, 5); hwCtx.fillRect(w*0.38-8, -h*0.46, 8, 5);
+        hwCtx.fillStyle = '#ef4444'; hwCtx.fillRect(-w*0.38, h*0.42, 8, 4); hwCtx.fillRect(w*0.38-8, h*0.42, 8, 4);
+      }
+      if (isPlayer && hpPct < 40 && hpPct > 0) {
+        hwCtx.fillStyle = '#fb923c'; hwCtx.beginPath(); hwCtx.arc((Math.random()-0.5)*14, -h*0.25, 6 + Math.random()*5, 0, Math.PI*2); hwCtx.fill();
+      }
+      hwCtx.restore();
+    }
+    function hwTick(now) {
+      if (!hwOpen || !hwCtx || !hwState) return;
+      const dt = Math.min(0.05, (now - hwLast) / 1000); hwLast = now;
+      const s = hwState;
+      if (!s.dead) {
+        const steer = ((keys['d'] || keys['arrowright']) ? 1 : 0) - ((keys['a'] || keys['arrowleft']) ? 1 : 0);
+        s.vx += (steer * 360 - s.vx) * Math.min(1, dt * 11);
+        s.x = Math.max(HW_ROAD_X + 24, Math.min(HW_ROAD_X + HW_ROAD_W - 24, s.x + s.vx * dt));
+        if (keys['w'] || keys['arrowup']) s.speed = Math.min(s.maxSpeed, s.speed + 260 * dt);
+        else if (keys['s'] || keys['arrowdown']) s.speed = Math.max(130, s.speed - 360 * dt);
+        else s.speed += (Math.min(s.maxSpeed * 0.65, 320) - s.speed) * dt * 1.4;
+        s.scroll = (s.scroll + s.speed * dt) % 80;
+        const dm = (s.speed * dt) / 18;
+        s.dist += dm; s.earned += dm * (1.8 + (s.car.speedMult || 1.5) * 0.9 + (s.speed / 350));
+        s.invuln = Math.max(0, s.invuln - dt); s.shake = Math.max(0, s.shake - dt * 18);
+        if (s.hp < 70 && Math.random() < (s.hp < 35 ? 0.85 : 0.4)) {
+          s.particles.push({ x: s.x + (Math.random()-0.5)*16, y: s.y - 18, vx: (Math.random()-0.5)*30, vy: 60 + Math.random()*50, life: 0.48, maxLife: 0.48, r: s.hp < 35 ? 9 : 6, col: s.hp < 35 ? (Math.random()<0.4 ? '#fb923c' : '#1f2937') : '#94a3b8' });
+        }
+        s.friend.bob += dt; s.friend.y = 420 + Math.sin(s.friend.bob * 1.3) * 26; s.friend.x += (hwLaneCenter(4) - s.friend.x) * dt * 2;
+        s.spawnT -= dt;
+        if (s.spawnT <= 0) { hwSpawnTraffic(s); s.spawnT = Math.max(0.28, 0.72 - Math.min(0.4, s.dist / 6000)); }
+        for (let i = s.traffic.length - 1; i >= 0; i--) {
+          const c = s.traffic[i];
+          c.y += (c.oncoming ? (s.speed + c.speed) : (s.speed * 0.65 - c.speed * 0.25)) * dt;
+          if (c.y > 620) { s.traffic.splice(i, 1); continue; }
+          const dx = Math.abs(s.x - c.x), dy = Math.abs(s.y - c.y);
+          if (dx < 33 && dy < 58 && s.invuln <= 0) {
+            const isSideScrape = dx >= 21 && !c.oncoming;
+            const speedFactor = Math.max(0.8, s.speed / 300);
+            const dmg = c.oncoming ? Math.round(42 * speedFactor) : (isSideScrape ? 6 : Math.round(24 * speedFactor));
+            s.hp = Math.max(0, s.hp - dmg); s.invuln = isSideScrape ? 0.28 : 0.62; s.shake = c.oncoming ? 14 : (isSideScrape ? 3 : 8);
+            s.x += (s.x < c.x ? -1 : 1) * (isSideScrape ? 18 : 26);
+            if (!isSideScrape) s.speed = Math.max(140, s.speed * 0.58);
+            for (let k = 0; k < (c.oncoming ? 20 : 8); k++) {
+              const a = Math.random()*Math.PI*2, sp = 70 + Math.random()*190;
+              s.particles.push({ x: (s.x+c.x)/2, y: (s.y+c.y)/2, vx: Math.cos(a)*sp, vy: Math.sin(a)*sp, life: 0.4, maxLife: 0.4, r: 4+Math.random()*3, col: k%2===0 ? '#fde047' : '#ef4444' });
+            }
+            if (s.hp <= 0) {
+              s.dead = true;
+              for (let k = 0; k < 48; k++) {
+                const a = Math.random()*Math.PI*2, sp = 60 + Math.random()*280;
+                s.particles.push({ x: s.x, y: s.y, vx: Math.cos(a)*sp, vy: Math.sin(a)*sp, life: 0.9, maxLife: 0.9, r: 8+Math.random()*12, col: ['#fde047','#fb923c','#ef4444','#1f2937'][k%4] });
+              }
+              finishHighway(true);
+            } else { s.traffic.splice(i, 1); }
+          }
+        }
+      }
+      for (let i = s.particles.length - 1; i >= 0; i--) {
+        const p = s.particles[i]; p.x += p.vx*dt; p.y += p.vy*dt; p.life -= dt; if (p.life <= 0) s.particles.splice(i, 1);
+      }
+      hwCtx.save();
+      if (s.shake > 0) hwCtx.translate((Math.random()-0.5)*s.shake, (Math.random()-0.5)*s.shake);
+      hwCtx.fillStyle = '#1f3a2e'; hwCtx.fillRect(0, 0, 760, 540);
+      hwCtx.fillStyle = '#334155'; hwCtx.fillRect(HW_ROAD_X, 0, HW_ROAD_W, 540);
+      for (let y = -80 + s.scroll; y < 560; y += 40) {
+        hwCtx.fillStyle = Math.floor((y - s.scroll) / 40) % 2 === 0 ? '#ef4444' : '#f8fafc';
+        hwCtx.fillRect(HW_ROAD_X - 8, y, 8, 40); hwCtx.fillRect(HW_ROAD_X + HW_ROAD_W, y, 8, 40);
+      }
+      for (let i = 1; i < HW_LANES; i++) {
+        const lx = HW_ROAD_X + i * HW_LANE_W;
+        if (i === 2) { hwCtx.fillStyle = '#facc15'; hwCtx.fillRect(lx - 4, 0, 3, 540); hwCtx.fillRect(lx + 1, 0, 3, 540); }
+        else { hwCtx.fillStyle = 'rgba(248,250,252,0.72)'; for (let y = -80 + s.scroll; y < 560; y += 80) hwCtx.fillRect(lx - 2, y, 4, 42); }
+      }
+      hwCtx.fillStyle = 'rgba(239,68,68,0.28)'; hwCtx.font = 'bold 20px Segoe UI'; hwCtx.textAlign = 'center';
+      for (let i = 0; i < 2; i++) hwCtx.fillText('▼', hwLaneCenter(i), ((s.scroll * 2) % 160) + 40);
+      hwCtx.textAlign = 'left';
+      for (const c of s.traffic) hwDrawTopCar(c.x, c.y, c.w, c.h, c.color, c.oncoming);
+      hwDrawTopCar(s.friend.x, s.friend.y, 38, 66, s.friend.color, false);
+      hwCtx.fillStyle = '#e0f2fe'; hwCtx.font = 'bold 10px Segoe UI'; hwCtx.textAlign = 'center';
+      hwCtx.fillText('Arkadaş', s.friend.x, s.friend.y - 40); hwCtx.textAlign = 'left';
+      if (!s.dead && (s.invuln <= 0 || Math.floor(s.invuln * 20) % 2 === 0)) hwDrawTopCar(s.x, s.y, 40, 72, s.car.body || '#38bdf8', false, s.hp, true);
+      for (const p of s.particles) {
+        hwCtx.save(); hwCtx.globalAlpha = Math.max(0, p.life / p.maxLife); hwCtx.fillStyle = p.col;
+        hwCtx.beginPath(); hwCtx.arc(p.x, p.y, p.r * (1.2 - p.life/p.maxLife * 0.4), 0, Math.PI*2); hwCtx.fill(); hwCtx.restore();
+      }
+      hwCtx.restore();
+      const elD = document.getElementById('hw-dist'); if (elD) elD.textContent = `📏 ${Math.floor(s.dist)} m`;
+      const elS = document.getElementById('hw-spd'); if (elS) elS.textContent = `⚡ ${Math.round(s.speed * 0.55)} km/s`;
+      const elH = document.getElementById('hw-hp'); if (elH) elH.textContent = `❤️ ${Math.round(s.hp)}%`;
+      const elC = document.getElementById('hw-cash'); if (elC) elC.textContent = `💰 ${fmt(Math.round(s.earned))}`;
+      hwRaf = requestAnimationFrame(hwTick);
+    }
+
     updateHud();
     if (isInsideDiscordActivity()) {
       autoAuthDiscord(false).finally(() => connectMultiplayer());
