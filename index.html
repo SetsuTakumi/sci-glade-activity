@@ -647,7 +647,8 @@
     let currentBiome = GALACTIC_ZONES[0];
 
     const player = { x: 1200, y: 865, speed: 235, inBoat: false, facing: 1, moving: false };
-    const boat = { x: 1820, y: 1340 };
+    const BOAT_DOCK_X = 1820, BOAT_DOCK_Y = 1340;
+    const boat = { x: BOAT_DOCK_X, y: BOAT_DOCK_Y };
     const cam = { x: 1200, y: 865 };
     const keys = {};
     let mouseDown = false, isCharging = false, castCharge = 0, chargeDir = 1;
@@ -2600,9 +2601,15 @@
             player.x = Math.max(195, Math.min(MINE_W - 195, nx));
             player.y = Math.max(205, Math.min(MINE_H - 135, ny));
           } else if (player.inBoat) {
-            player.x = Math.max(40, Math.min(TOWN_W - 40, nx));
-            const minWaterY = inExpedition ? 980 : coastWaterY(player.x) + 46;
-            player.y = Math.max(minWaterY, Math.min(TOWN_H - 65, ny));
+            if (!inExpedition) {
+              // Home town: locked to pier lane — only sail right to portal or back left to dock!
+              player.x = Math.max(BOAT_DOCK_X, Math.min(TOWN_W - 40, nx));
+              player.y = BOAT_DOCK_Y;
+            } else {
+              // Expedition zone: free movement on water!
+              player.x = Math.max(40, Math.min(TOWN_W - 40, nx));
+              player.y = Math.max(980, Math.min(TOWN_H - 65, ny));
+            }
             boat.x = player.x; boat.y = player.y;
             if (!inExpedition && player.x > TOWN_W - 95) {
               const z = getZone(currentZoneId);
@@ -2614,7 +2621,7 @@
               });
             } else if (inExpedition && player.x < 95) {
               startPortalWarp({ planet: 'Ana Üs', name: 'SCI Kasabası', ico: '🏡', portalA: '#52c47c', portalB: '#8ec5d6' }, () => {
-                inExpedition = false; player.x = TOWN_W - 180; boat.x = TOWN_W - 180; cam.x = player.x;
+                inExpedition = false; player.x = TOWN_W - 180; player.y = BOAT_DOCK_Y; boat.x = TOWN_W - 180; boat.y = BOAT_DOCK_Y; cam.x = player.x;
                 updateHud(); sendMpMove(true);
                 toast('🏡 SCI Kasabasına döndün.');
               });
