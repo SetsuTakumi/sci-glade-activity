@@ -1159,7 +1159,7 @@
       if (scene === 'farm') {
         if (Math.hypot(wx - FARM_W / 2, wy - (FARM_H - 75)) < 110) return () => enterScene('town');
         if (Math.hypot(wx - FARM_W / 2, wy - 315) < 120) return () => enterScene('house');
-        if (Math.hypot(wx - (FARM_W / 2 + 195), wy - (FARM_H - 135)) < 75) return () => openPetModal();
+        if (Math.hypot(wx - (FARM_W / 2 + 375), wy - (FARM_H - 225)) < 80) return () => openPetModal();
         return null;
       }
       if (scene === 'house') {
@@ -4461,7 +4461,7 @@
       }
       // Illustrated Pet Kennel right beside the farm entrance + owned pets & incubating eggs!
       {
-        const kx = FARM_W / 2 + 195, ky = FARM_H - 135;
+        const kx = FARM_W / 2 + 375, ky = FARM_H - 225;
         drawShadow(kx, ky + 28, 62, 18, 0.30);
         if (SPR_KENNEL.complete && SPR_KENNEL.naturalWidth > 0) {
           ctx.drawImage(SPR_KENNEL, kx - 58, ky - 112, 116, 148);
