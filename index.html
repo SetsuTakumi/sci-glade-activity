@@ -241,6 +241,7 @@
   <div class="hud-bottom">
     <div></div>
     <div class="btn-row">
+      <button id="btn-boat-route" class="sky" style="display:none; padding:10px 15px; font-size:13px;">🌀 Bölge / Rota Seç</button>
       <button id="btn-farm-defense" class="warm" style="display:none; padding:10px 15px; font-size:13px;">🛡️ Tarla & Savunma</button>
       <button id="btn-scene-back" class="sage" style="display:none; padding:10px 16px; font-size:13px;">🏡 Kasabaya Dön</button>
     </div>
@@ -450,6 +451,15 @@
     </div>
   </div>
 
+  <!-- BOAT ROUTE / GALACTIC ZONE SELECTOR -->
+  <div id="route-modal" class="modal">
+    <div class="card" style="width:620px; max-width:95vw;">
+      <h2><span>🌀 Gemi Rotası — Gezegen & Bölge Seçimi</span><button id="btn-close-route">✕</button></h2>
+      <div id="route-summary" class="inv-stats" style="margin-bottom:8px;"></div>
+      <div id="route-list" class="box" style="max-height:390px; overflow-y:auto; display:grid; grid-template-columns:1fr 1fr; gap:8px;"></div>
+    </div>
+  </div>
+
   <!-- CREW -->
   <div id="invite-modal" class="modal">
     <div class="card" style="width:460px;">
@@ -602,8 +612,39 @@
     const TOWN_W = 2400, TOWN_H = 1480;
     const FARM_W = 1760, FARM_H = 1220;
     const MINE_W = 1400, MINE_H = 980;
+    const CAFE_W = 860, CAFE_H = 560;
+    const GALACTIC_ZONES = [
+      { id: 'shore',     tier: 0,  planet: 'Dünya',      name: 'Kıyı Gölü',             ico: '🏖️', minLevel: 1,    mult: 1.0,  grassA: '#659160', grassB: '#4f7a4d', sand: '#e6d3aa', seaTop: '#5ca0ad', seaBot: '#1d4d5e', fog: 'rgba(182,218,206,0.08)', oreTint: '#9ee8ff', mineWall: '#2b2622', mineFloor: '#3d3731', mobTint: '#6c9658', bossTint: '#9333ea', portalA: '#38bdf8', portalB: '#67e8f9', pineBias: 0.45 },
+      { id: 'reef',      tier: 1,  planet: 'Dünya',      name: 'Mercan Resifi',         ico: '🌊', minLevel: 15,   mult: 1.35, grassA: '#5f9478', grassB: '#46755d', sand: '#f0dfbe', seaTop: '#4eb3c4', seaBot: '#165269', fog: 'rgba(162,226,228,0.10)', oreTint: '#5eead4', mineWall: '#1f2e30', mineFloor: '#2e4144', mobTint: '#2dd4bf', bossTint: '#0ea5e9', portalA: '#14b8a6', portalB: '#38bdf8', pineBias: 0.25 },
+      { id: 'glacier',   tier: 2,  planet: 'Dünya',      name: 'Buzul Okyanusu',        ico: '🧊', minLevel: 35,   mult: 1.75, grassA: '#7ea2b3', grassB: '#5c7c8f', sand: '#d6e4ec', seaTop: '#6cb6d6', seaBot: '#1b4766', fog: 'rgba(204,234,250,0.14)', oreTint: '#bae6fd', mineWall: '#1e2c3a', mineFloor: '#32485c', mobTint: '#60a5fa', bossTint: '#0284c7', portalA: '#60a5fa', portalB: '#e0f2fe', pineBias: 0.80 },
+      { id: 'lava',      tier: 3,  planet: 'Volkanik',   name: 'Lav Körfezi',           ico: '🌋', minLevel: 60,   mult: 2.25, grassA: '#6b5347', grassB: '#4f3a31', sand: '#7c5d4c', seaTop: '#d97706', seaBot: '#7c2d12', fog: 'rgba(249,115,22,0.12)',  oreTint: '#fb923c', mineWall: '#2e1a16', mineFloor: '#472821', mobTint: '#ea580c', bossTint: '#dc2626', portalA: '#f97316', portalB: '#fde047', pineBias: 0.15 },
+      { id: 'moon',      tier: 4,  planet: 'Ay',         name: 'Ay Krater Havuzu',      ico: '🌙', minLevel: 95,   mult: 2.85, grassA: '#70747d', grassB: '#545861', sand: '#a3a8b2', seaTop: '#4f5d78', seaBot: '#1d2433', fog: 'rgba(203,213,225,0.12)', oreTint: '#e2e8f0', mineWall: '#22242b', mineFloor: '#363945', mobTint: '#94a3b8', bossTint: '#c084fc', portalA: '#94a3b8', portalB: '#f1f5f9', pineBias: 0.10 },
+      { id: 'mars',      tier: 5,  planet: 'Mars',       name: 'Mars Kızıl Kanalı',     ico: '🔴', minLevel: 140,  mult: 3.6,  grassA: '#9a5842', grassB: '#7a412e', sand: '#c27b5c', seaTop: '#b45340', seaBot: '#5c2119', fog: 'rgba(220,120,90,0.13)',  oreTint: '#f87171', mineWall: '#351c17', mineFloor: '#4f2c24', mobTint: '#dc2626', bossTint: '#f59e0b', portalA: '#ef4444', portalB: '#fdba74', pineBias: 0.10 },
+      { id: 'venus',     tier: 6,  planet: 'Venüs',      name: 'Venüs Asit Denizi',     ico: '☁️', minLevel: 195,  mult: 4.5,  grassA: '#8f8746', grassB: '#6d6632', sand: '#c2b66d', seaTop: '#a3a637', seaBot: '#4d4a16', fog: 'rgba(234,218,120,0.15)', oreTint: '#facc15', mineWall: '#2e2b16', mineFloor: '#464122', mobTint: '#a3e635', bossTint: '#eab308', portalA: '#eab308', portalB: '#bef264', pineBias: 0.20 },
+      { id: 'europa',    tier: 7,  planet: 'Jüpiter',    name: 'Europa Buzaltı',        ico: '💧', minLevel: 260,  mult: 5.6,  grassA: '#64849c', grassB: '#48657a', sand: '#c4d4e0', seaTop: '#3e80a8', seaBot: '#14334d', fog: 'rgba(147,197,253,0.14)', oreTint: '#7dd3fc', mineWall: '#172736', mineFloor: '#274057', mobTint: '#38bdf8', bossTint: '#818cf8', portalA: '#0ea5e9', portalB: '#a5b4fc', pineBias: 0.40 },
+      { id: 'titan',     tier: 8,  planet: 'Satürn',     name: 'Titan Metan Gölü',      ico: '🪐', minLevel: 335,  mult: 7.0,  grassA: '#997c4d', grassB: '#755c36', sand: '#cfb07a', seaTop: '#8f6b32', seaBot: '#3d2c12', fog: 'rgba(245,198,120,0.14)', oreTint: '#fcd34d', mineWall: '#2e2315', mineFloor: '#4a3822', mobTint: '#f59e0b', bossTint: '#fb923c', portalA: '#f59e0b', portalB: '#fef08a', pineBias: 0.30 },
+      { id: 'neptune',   tier: 9,  planet: 'Neptün',     name: 'Neptün Elmas Yağmuru',  ico: '🌀', minLevel: 420,  mult: 8.6,  grassA: '#3e62a8', grassB: '#2a457c', sand: '#8baae0', seaTop: '#2563eb', seaBot: '#172554', fog: 'rgba(96,165,250,0.15)',  oreTint: '#60a5fa', mineWall: '#131d38', mineFloor: '#1f305c', mobTint: '#3b82f6', bossTint: '#22d3ee', portalA: '#2563eb', portalB: '#67e8f9', pineBias: 0.50 },
+      { id: 'pluto',     tier: 10, planet: 'Plüton',     name: 'Plüton Karanlık Deniz', ico: '❄️', minLevel: 515,  mult: 10.5, grassA: '#4a4e69', grassB: '#32354a', sand: '#8a8ca3', seaTop: '#312e81', seaBot: '#13112b', fog: 'rgba(165,180,252,0.14)', oreTint: '#a5b4fc', mineWall: '#181826', mineFloor: '#2a2940', mobTint: '#818cf8', bossTint: '#c084fc', portalA: '#6366f1', portalB: '#c4b5fd', pineBias: 0.60 },
+      { id: 'asteroid',  tier: 11, planet: 'Derin Uzay', name: 'Asteroit Kuşağı',       ico: '☄️', minLevel: 620,  mult: 13.0, grassA: '#5b5861', grassB: '#3f3c45', sand: '#8f8b94', seaTop: '#4c3f59', seaBot: '#1c1624', fog: 'rgba(216,180,254,0.12)', oreTint: '#f472b6', mineWall: '#221d26', mineFloor: '#362e3d', mobTint: '#a855f7', bossTint: '#f43f5e', portalA: '#ec4899', portalB: '#a855f7', pineBias: 0.15 },
+      { id: 'nebula',    tier: 12, planet: 'Nebula',     name: 'Nebula Okyanusu',       ico: '✨', minLevel: 730,  mult: 16.0, grassA: '#7e488f', grassB: '#592e69', sand: '#c48ed6', seaTop: '#a21caf', seaBot: '#3b0764', fog: 'rgba(240,171,252,0.15)', oreTint: '#f0abfc', mineWall: '#2b1236', mineFloor: '#451f54', mobTint: '#e879f9', bossTint: '#22d3ee', portalA: '#d946ef', portalB: '#38bdf8', pineBias: 0.30 },
+      { id: 'blackhole', tier: 13, planet: 'Kara Delik', name: 'Olay Ufku',             ico: '🕳️', minLevel: 835,  mult: 20.0, grassA: '#2b2436', grassB: '#1a1521', sand: '#5a4566', seaTop: '#581c87', seaBot: '#09060d', fog: 'rgba(192,132,252,0.16)', oreTint: '#c084fc', mineWall: '#120d17', mineFloor: '#241a2e', mobTint: '#9333ea', bossTint: '#f59e0b', portalA: '#7e22ce', portalB: '#fb923c', pineBias: 0.25 },
+      { id: 'andromeda', tier: 14, planet: 'Galaksi',    name: 'Andromeda Boşluğu',     ico: '🌌', minLevel: 925,  mult: 26.0, grassA: '#2c4c6e', grassB: '#1a3047', sand: '#6f96bf', seaTop: '#1d4ed8', seaBot: '#0c142e', fog: 'rgba(103,232,249,0.16)', oreTint: '#67e8f9', mineWall: '#0e1929', mineFloor: '#1a2d47', mobTint: '#06b6d4', bossTint: '#e879f9', portalA: '#06b6d4', portalB: '#d946ef', pineBias: 0.35 },
+      { id: 'infinity',  tier: 15, planet: 'Efsane',     name: 'Sonsuzluk Denizi',      ico: '👑', minLevel: 1000, mult: 36.0, grassA: '#8a6d2e', grassB: '#634d1e', sand: '#e6ca7e', seaTop: '#b45309', seaBot: '#291a04', fog: 'rgba(253,224,71,0.16)',  oreTint: '#fde047', mineWall: '#29200b', mineFloor: '#423414', mobTint: '#facc15', bossTint: '#f43f5e', portalA: '#fde047', portalB: '#f43f5e', pineBias: 0.35 },
+    ];
+    let currentZoneId = 'shore';
+    const getZone = (id = currentZoneId) => GALACTIC_ZONES.find((z) => z.id === id) || GALACTIC_ZONES[0];
+    let portalAnim = { active: false, t: 0, dur: 1.15, label: '', ico: '🌀', cA: '#38bdf8', cB: '#c084fc', warped: false, onWarp: null };
+    function startPortalWarp(zone, onWarp) {
+      portalAnim = {
+        active: true, t: 0, dur: 1.15,
+        label: `${zone.planet} · ${zone.name}`,
+        ico: zone.ico, cA: zone.portalA || '#38bdf8', cB: zone.portalB || '#c084fc',
+        warped: false, onWarp,
+      };
+      try { playSfx('upgrade'); } catch {}
+    }
     let scene = 'town', inExpedition = false, selectedSeed = 'havuc', activeSlot = 0;
-    let currentBiome = BIOMES[0];
+    let currentBiome = GALACTIC_ZONES[0];
 
     const player = { x: 1200, y: 865, speed: 235, inBoat: false, facing: 1, moving: false };
     const boat = { x: 1820, y: 1340 };
@@ -671,10 +712,14 @@
       [295, 705], [488, 705], [1908, 705], [2098, 705], [1085, 345], [1302, 345],
     ].map(([x, y], i) => ({ x, y, r: 12 + (i % 4) * 3, ph: i * 0.9 }));
     let expRegion = { mine: { id: 'mine', x: 1080, y: 350, w: 176, h: 108, sign: '⛏️ Gizli Maden', doorX: 1168, doorY: 458 }, trees: [], bushes: [], grasses: [], chest: { x: 820, y: 680, reward: 7500, opened: false }, mobs: [], loots: [], buried: null, pillar: null };
-    let playerHp = 100, swordSwing = 0;
+    let playerHp = 100, swordSwing = 0, mineCooldown = 0;
+    const dash = { timer: 0, cd: 0, iFrames: 0, vx: 0, vy: 0, trail: [] };
+    let mobAoes = [];
     const raid = { active: false, wave: 0, nextTimer: 0, spawnedCount: 0 };
     function spawnRaidWave(wave) {
       if (!expRegion.pillar) return;
+      const z = getZone(currentZoneId);
+      const diff = 1 + (z.tier || 0) * 0.28;
       raid.active = true; raid.wave = wave; raid.nextTimer = 0;
       const count = 3 + wave * 2;
       const px = expRegion.pillar.x, py = expRegion.pillar.y;
@@ -683,86 +728,103 @@
         const dist = 210 + Math.random() * 140;
         const isBoss = (wave % 3 === 0 && i === 0);
         const isSkel = !isBoss && i % 2 === 1;
-        const maxHp = isBoss ? (8 + wave * 2) : (isSkel ? 2 + wave : 3 + wave);
+        const maxHp = Math.round((isBoss ? (8 + wave * 2) : (isSkel ? 2 + wave : 3 + wave)) * diff);
         expRegion.mobs.push({
           id: Date.now() + i, type: isBoss ? 'boss' : (isSkel ? 'skeleton' : 'zombie'),
           raidMob: true,
           x: Math.max(120, Math.min(TOWN_W - 120, px + Math.cos(ang) * dist)),
           y: Math.max(220, Math.min(860, py + Math.sin(ang) * dist * 0.65)),
           hp: maxHp, maxHp,
-          speed: (isBoss ? 86 : (isSkel ? 102 : 82)) + Math.min(36, wave * 5),
-          hurt: 0, attackCd: 0, facing: 1,
+          speed: (isBoss ? 86 : (isSkel ? 102 : 82)) + Math.min(48, wave * 5 + (z.tier || 0) * 2),
+          hurt: 0, attackCd: 0, skillCd: 1.8 + Math.random() * 2.2,
+          telegraph: null, dashVx: 0, dashVy: 0, dashTime: 0,
+          facing: 1,
         });
       }
       toast(`⚔️ RAİD DALGA ${wave} başladı! (${count} düşman)`, '#f7dba0');
     }
 
-    function generateExpeditionRegion() {
-      const choices = BIOMES.filter((b) => b.name !== currentBiome?.name);
-      currentBiome = choices[Math.floor(Math.random() * choices.length)];
+    function generateExpeditionRegion(zoneId = null) {
+      if (zoneId) currentZoneId = zoneId;
+      const z = getZone(currentZoneId);
+      currentBiome = { ...z, chestMult: z.mult, bushCnt: 10, grassCnt: 26 };
+      const diff = 1 + (z.tier || 0) * 0.28;
       const mx = 680 + Math.random() * 980, my = 280 + Math.random() * 140;
       const trees = [], bushes = [], grasses = [], mobs = [], loots = [];
-      // Fewer trees, MORE bushes & lush meadow grass for clean expedition look!
-      for (let i = 0; i < 11; i++) {
-        const tx = 140 + Math.random() * (TOWN_W - 280), ty = 150 + Math.random() * 560;
-        if (Math.hypot(tx - (mx + 88), ty - (my + 68)) < 185) continue;
-        trees.push({ x: tx, y: ty, s: 0.60 + Math.random() * 0.28, pine: Math.random() < (currentBiome.pineBias ?? 0.5), ph: Math.random() * 6.28 });
+      // Reduced tree density (5 trees) so islands stay clean and easy to fight/dodge on!
+      for (let i = 0; i < 5; i++) {
+        const tx = 160 + Math.random() * (TOWN_W - 320), ty = 155 + Math.random() * 480;
+        if (Math.hypot(tx - (mx + 88), ty - (my + 68)) < 210) continue;
+        trees.push({ x: tx, y: ty, s: 0.58 + Math.random() * 0.24, pine: Math.random() < (z.pineBias ?? 0.4), ph: Math.random() * 6.28 });
       }
-      for (let i = 0; i < Math.max(22, (currentBiome.bushCnt || 14) + 10); i++) {
-        const bx = 110 + Math.random() * (TOWN_W - 220), by = 180 + Math.random() * 650;
-        if (Math.hypot(bx - (mx + 88), by - (my + 68)) < 130) continue;
-        bushes.push({ x: bx, y: by, s: 0.42 + Math.random() * 0.24, ph: Math.random() * 6.28 });
+      for (let i = 0; i < 14; i++) {
+        const bx = 110 + Math.random() * (TOWN_W - 220), by = 180 + Math.random() * 640;
+        if (Math.hypot(bx - (mx + 88), by - (my + 68)) < 135) continue;
+        bushes.push({ x: bx, y: by, s: 0.42 + Math.random() * 0.22, ph: Math.random() * 6.28 });
       }
-      for (let i = 0; i < Math.max(58, (currentBiome.grassCnt || 32) + 28); i++) {
+      for (let i = 0; i < 42; i++) {
         const gx = 80 + Math.random() * (TOWN_W - 160), gy = 160 + Math.random() * 700;
         grasses.push({ x: gx, y: gy, s: 0.28 + Math.random() * 0.16, ph: Math.random() * 6.28, flip: i % 2 ? -1 : 1 });
       }
-      // Spawn Zombies & Skeletons patrolling the wild coast!
-      for (let i = 0; i < 6; i++) {
-        const isSkel = i % 2 === 1;
+      // Zone-scaled monsters with dodgeable dash & AoE skills!
+      const mobCount = Math.min(10, 5 + Math.floor((z.tier || 0) / 3));
+      for (let i = 0; i < mobCount; i++) {
+        const isBoss = (z.tier >= 3 && i === 0);
+        const isSkel = !isBoss && i % 2 === 1;
+        const maxHp = Math.round((isBoss ? 10 : (isSkel ? 3 : 4)) * diff);
         mobs.push({
-          id: i, type: isSkel ? 'skeleton' : 'zombie',
+          id: i, type: isBoss ? 'boss' : (isSkel ? 'skeleton' : 'zombie'),
           x: 340 + Math.random() * (TOWN_W - 680),
           y: 360 + Math.random() * 420,
-          hp: isSkel ? 3 : 4, maxHp: isSkel ? 3 : 4,
-          speed: isSkel ? 105 : 78, hurt: 0, attackCd: 0, facing: 1,
+          hp: maxHp, maxHp,
+          speed: (isBoss ? 92 : (isSkel ? 106 : 80)) + Math.min(35, (z.tier || 0) * 2.5),
+          hurt: 0, attackCd: 0, skillCd: 1.6 + Math.random() * 2.5,
+          telegraph: null, dashVx: 0, dashVy: 0, dashTime: 0,
+          facing: 1,
         });
       }
-      // Random sparkling ground loot pickups!
+      // Zone-scaled ground treasures
       for (let i = 0; i < 7; i++) {
         loots.push({
           x: 240 + Math.random() * (TOWN_W - 480),
           y: 280 + Math.random() * 540,
-          reward: Math.round(450 + Math.random() * 1450),
-          emoji: ['💰', '🪙', '🌿', '📦'][i % 4],
+          reward: Math.round((450 + Math.random() * 1450) * z.mult),
+          emoji: z.tier >= 10 ? '💎' : z.tier >= 5 ? '✨' : ['💰', '🪙', '🌿', '📦'][i % 4],
           taken: false,
         });
       }
-      const buried = { x: 380 + Math.random() * (TOWN_W - 760), y: 420 + Math.random() * 380, reward: Math.round(14000 + Math.random() * 20000), dug: false };
+      const buried = { x: 380 + Math.random() * (TOWN_W - 760), y: 420 + Math.random() * 380, reward: Math.round((14000 + Math.random() * 20000) * z.mult), dug: false };
       const pillar = { x: Math.max(360, Math.min(TOWN_W - 360, (mx < TOWN_W / 2 ? mx + 520 : mx - 420))), y: 510 + Math.random() * 140 };
       raid.active = false; raid.wave = 0; raid.nextTimer = 0;
+      mobAoes = [];
       expRegion = {
-        mine: { id: 'mine', x: mx, y: my, w: 176, h: 108, sign: '⛏️ Gizli Maden', doorX: mx + 88, doorY: my + 108, prompt: 'Tıkla: Gizli Maden' },
+        mine: { id: 'mine', x: mx, y: my, w: 176, h: 108, sign: `⛏️ ${z.name} Madeni`, doorX: mx + 88, doorY: my + 108, prompt: 'Tıkla: Gizli Maden' },
         trees, bushes, grasses, mobs, loots, buried, pillar,
-        chest: { x: 460 + Math.random() * 1400, y: 630 + Math.random() * 165, reward: Math.round((5500 + Math.random() * 9500) * (currentBiome.chestMult || 1)), opened: false },
+        chest: { x: 460 + Math.random() * 1400, y: 630 + Math.random() * 165, reward: Math.round((5500 + Math.random() * 9500) * z.mult), opened: false },
       };
       playerHp = 100;
     }
 
-    // Procedural mine (regenerated from 0 on EVERY entry!)
+    // Procedural mine (regenerated from 0 on EVERY entry, scaled to current zone!)
     let mine = { nodes: [], lanterns: [], depth: 1, particles: [] };
     function generateFreshMine() {
+      const z = getZone(currentZoneId);
+      const tier = z.tier || 0;
       const nodes = [];
       const lanterns = [{ x: MINE_W / 2 - 125, y: 195 }, { x: MINE_W / 2 + 125, y: 195 }, { x: 340, y: 480 }, { x: 1060, y: 480 }, { x: 480, y: 760 }, { x: 920, y: 760 }];
-      const totalW = ORES.reduce((s, o) => s + o.weight, 0);
+      const weighted = ORES.map((o, idx) => ({
+        ore: o,
+        w: Math.max(2, o.weight + (idx >= 3 ? tier * 2.2 : -tier * 1.1)),
+      }));
+      const totalW = weighted.reduce((s, o) => s + o.w, 0);
       for (let i = 0; i < 30; i++) {
         let r = Math.random() * totalW, ore = ORES[0];
-        for (const o of ORES) { if (r < o.weight) { ore = o; break; } r -= o.weight; }
+        for (const item of weighted) { if (r < item.w) { ore = item.ore; break; } r -= item.w; }
         const x = 220 + Math.random() * (MINE_W - 440), y = 235 + Math.random() * (MINE_H - 420);
         if (Math.hypot(x - MINE_W / 2, y - 185) < 120) continue;
-        nodes.push({ ore, x, y, hp: ore.hp, maxHp: ore.hp, shake: 0 });
+        nodes.push({ ore, x, y, hp: Math.max(1, ore.hp + Math.floor(tier / 4)), maxHp: Math.max(1, ore.hp + Math.floor(tier / 4)), shake: 0 });
       }
-      mine = { nodes, lanterns, depth: 1 + Math.floor(Math.random() * 18), particles: [] };
+      mine = { nodes, lanterns, depth: 1 + tier * 5 + Math.floor(Math.random() * 6), particles: [] };
     }
 
     // Procedural Painterly Textures
@@ -912,6 +974,8 @@
       document.getElementById('btn-scene-back').style.display = scene !== 'town' ? 'inline-block' : 'none';
       const fdBtn = document.getElementById('btn-farm-defense');
       if (fdBtn) fdBtn.style.display = scene === 'farm' ? 'inline-block' : 'none';
+      const routeBtn = document.getElementById('btn-boat-route');
+      if (routeBtn) routeBtn.style.display = player.inBoat ? 'inline-block' : 'none';
       renderSeedHud(); renderHotbar();
     }
     if (typeof state.waterCharges !== 'number') state.waterCharges = 10;
@@ -991,7 +1055,8 @@
       fs.mode = 'idle'; isCharging = false; castCharge = 0; player.inBoat = false; seedMenuOpen = false; scene = next;
       if (next === 'farm') { activeSlot = 2; player.x = FARM_W / 2; player.y = FARM_H - 130; toast('🌾 Kişisel tarlana geldin. (Göletten kova doldurabilir, evine girebilirsin)'); }
       else if (next === 'house') { activeSlot = 0; player.x = HOUSE_W / 2; player.y = HOUSE_H - 96; toast('🏠 Özel odana hoş geldin! Tasarım/davet için masaya tıkla.'); }
-      else if (next === 'mine') { activeSlot = 5; generateFreshMine(); player.x = MINE_W / 2; player.y = 180; toast(`⛏️ Gizli Maden Kat ${mine.depth} sıfırdan oluştu!`); }
+      else if (next === 'cafe') { activeSlot = 0; player.x = CAFE_W / 2; player.y = CAFE_H - 96; toast('☕ Sahil Kafesine hoş geldin! Sipariş için tezgaha tıkla.'); }
+      else if (next === 'mine') { activeSlot = 5; generateFreshMine(); player.x = MINE_W / 2; player.y = 180; toast(`⛏️ ${getZone().name} Madeni · Kat ${mine.depth}`); }
       else { activeSlot = 0; player.x = inExpedition ? expRegion.mine.doorX : 1200; player.y = inExpedition ? expRegion.mine.doorY + 60 : 865; }
       cam.x = player.x; cam.y = player.y; updateHud();
     }
@@ -1027,7 +1092,7 @@
       if (b.id === 'market') openMarket();
       else if (b.id === 'blacksmith') openSmith();
       else if (b.id === 'farmhouse') enterScene('farm');
-      else if (b.id === 'cafe') openCafe();
+      else if (b.id === 'cafe') enterScene('cafe');
       else if (b.id === 'townhall') openLeaderboard();
       else toast(`✨ ${b.sign} yakında açılacak!`);
     }
@@ -1042,6 +1107,11 @@
       if (scene === 'house') {
         if (Math.hypot(wx - HOUSE_W / 2, wy - (HOUSE_H - 42)) < 90) return () => enterScene('farm');
         if (Math.hypot(wx - (HOUSE_W - 150), wy - 205) < 88) return () => openRoomModal();
+        return null;
+      }
+      if (scene === 'cafe') {
+        if (Math.hypot(wx - CAFE_W / 2, wy - (CAFE_H - 42)) < 95) return () => enterScene('town');
+        if (wx > CAFE_W / 2 - 210 && wx < CAFE_W / 2 + 210 && wy > 110 && wy < 250) return () => openCafe();
         return null;
       }
       if (scene === 'mine') {
@@ -1153,8 +1223,51 @@
     }
 
     // Modals
-    const marketModal = document.getElementById('market-modal'), smithModal = document.getElementById('smith-modal'), mapModal = document.getElementById('map-modal'), inviteModal = document.getElementById('invite-modal'), invModal = document.getElementById('inv-modal'), bookModal = document.getElementById('book-modal'), charModal = document.getElementById('char-modal'), playersModal = document.getElementById('players-modal'), settingsModal = document.getElementById('settings-modal'), farmModal = document.getElementById('farm-modal'), lbModal = document.getElementById('leaderboard-modal'), cafeModal = document.getElementById('cafe-modal'), roomModal = document.getElementById('room-modal'), syncModal = document.getElementById('sync-modal');
-    const ALL_MODALS = [marketModal, smithModal, mapModal, inviteModal, invModal, bookModal, charModal, playersModal, settingsModal, farmModal, lbModal, cafeModal, roomModal, syncModal];
+    const marketModal = document.getElementById('market-modal'), smithModal = document.getElementById('smith-modal'), mapModal = document.getElementById('map-modal'), inviteModal = document.getElementById('invite-modal'), invModal = document.getElementById('inv-modal'), bookModal = document.getElementById('book-modal'), charModal = document.getElementById('char-modal'), playersModal = document.getElementById('players-modal'), settingsModal = document.getElementById('settings-modal'), farmModal = document.getElementById('farm-modal'), lbModal = document.getElementById('leaderboard-modal'), cafeModal = document.getElementById('cafe-modal'), roomModal = document.getElementById('room-modal'), syncModal = document.getElementById('sync-modal'), routeModal = document.getElementById('route-modal');
+    const ALL_MODALS = [marketModal, smithModal, mapModal, inviteModal, invModal, bookModal, charModal, playersModal, settingsModal, farmModal, lbModal, cafeModal, roomModal, syncModal, routeModal];
+    function openRouteModal() {
+      closeAll();
+      renderRouteModal();
+      if (routeModal) routeModal.classList.add('open');
+    }
+    function renderRouteModal() {
+      const sum = document.getElementById('route-summary');
+      const list = document.getElementById('route-list');
+      if (!sum || !list) return;
+      const cur = getZone(currentZoneId);
+      sum.innerHTML = `<span class="stat-pill">📍 Şu An: <b>${cur.ico} ${cur.planet} · ${cur.name}</b></span><span class="stat-pill">💎 Ödül: <b>x${cur.mult}</b></span>`;
+      list.innerHTML = '';
+      GALACTIC_ZONES.forEach((z) => {
+        const card = document.createElement('div');
+        card.className = 'row';
+        card.style.marginBottom = '0';
+        if (z.id === currentZoneId) card.style.borderColor = 'rgba(247,219,160,0.85)';
+        card.innerHTML = `<div class="row-main"><div class="item-ico" style="background:${z.portalA}28;border-color:${z.portalA}66;">${z.ico}</div><div><b>${z.name}</b><small>${z.planet} · x${z.mult} · Zorluk ${z.tier + 1}</small></div></div>`;
+        const b = document.createElement('button');
+        b.className = z.id === currentZoneId && inExpedition ? 'sage' : 'sky';
+        b.textContent = z.id === currentZoneId && inExpedition ? 'Buradasın' : '🌀 Git';
+        b.style.cssText = 'padding:5px 10px;font-size:11px;border-radius:10px;white-space:nowrap;';
+        b.onclick = () => {
+          closeAll();
+          startPortalWarp(z, () => {
+            scene = 'town';
+            generateExpeditionRegion(z.id);
+            inExpedition = true;
+            player.inBoat = true;
+            player.x = 220; player.y = 1090;
+            boat.x = 220; boat.y = 1090;
+            cam.x = 220; cam.y = 1090;
+            updateHud();
+            sendMpMove(true);
+            toast(`🌀 ${z.ico} ${z.planet} · ${z.name} bölgesine portaldan geçildi!`, z.portalB || '#f7dba0');
+          });
+        };
+        card.appendChild(b);
+        list.appendChild(card);
+      });
+    }
+    document.getElementById('btn-close-route')?.addEventListener('click', () => closeAll());
+    document.getElementById('btn-boat-route')?.addEventListener('click', () => openRouteModal());
     const CAFE_ITEMS = [
       { id: 'espresso', ico: '☕', name: 'Espresso', desc: '60 sn boyunca +%45 hareket hızı boostu', price: 1500, boostSec: 60, mult: 1.45, heal: 20 },
       { id: 'latte', ico: '🧋', name: 'Buzlu Latte', desc: '120 sn boyunca +%65 süper hız boostu', price: 3200, boostSec: 120, mult: 1.65, heal: 35 },
@@ -1477,15 +1590,16 @@
         el.innerHTML = '<div class="empty-msg">Şu an ses kanalında başka çevrimiçi oyuncu yok.<br/>Aynı ses kanalındaki herkes otomatik olarak burada görünür!</div>';
         return;
       }
-      const invKind = player.inBoat ? 'boat' : (scene === 'farm' ? 'farm' : (scene === 'house' ? 'house' : (inExpedition ? 'expedition' : 'town')));
+      const invKind = player.inBoat ? 'boat' : (scene === 'farm' ? 'farm' : (scene === 'house' ? 'house' : (scene === 'cafe' ? 'cafe' : (inExpedition ? 'expedition' : 'town'))));
       const invLabel = invKind === 'boat' ? '🚤 Tekneye Çağır'
         : invKind === 'farm' ? '🌾 Tarlaya Çağır'
         : invKind === 'house' ? '🏠 Eve Çağır'
+        : invKind === 'cafe' ? '☕ Kafeye Çağır'
         : invKind === 'expedition' ? '⚔️ Bölgeye Çağır'
         : '📍 Yanıma Çağır';
       remotePlayers.forEach((rp) => {
         const r = document.createElement('div'); r.className = 'row';
-        const sc = rp.inBoat ? '🚤 Teknede' : rp.scene === 'farm' ? '🌾 Tarlada' : rp.scene === 'house' ? '🏠 Evde' : rp.scene === 'mine' ? '⛏️ Madende' : rp.inExpedition ? '⚔️ Bölgede' : '🏡 Kasabada';
+        const sc = rp.inBoat ? '🚤 Teknede' : rp.scene === 'farm' ? '🌾 Tarlada' : rp.scene === 'house' ? '🏠 Evde' : rp.scene === 'cafe' ? '☕ Kafede' : rp.scene === 'mine' ? '⛏️ Madende' : rp.inExpedition ? '⚔️ Bölgede' : '🏡 Kasabada';
         r.innerHTML = `<div class="row-main"><div class="item-ico">${rp.avatarUrl ? `<img src="${rp.avatarUrl}" style="width:100%;height:100%;border-radius:9px;object-fit:cover;">` : '👤'}</div><div><b>${rp.username}</b><small>${sc}</small></div></div>`;
         const actions = document.createElement('div');
         actions.style.cssText = 'display:flex;gap:6px;align-items:center;';
@@ -1502,6 +1616,7 @@
             y: Math.round(player.y),
             inExpedition: !!inExpedition,
             inBoat: !!player.inBoat,
+            zoneId: currentZoneId,
             instanceOwner: getMyInstanceOwner(),
           }));
           toast(`📨 ${rp.username} davet edildi!`, '#8ec5d6');
@@ -2212,7 +2327,31 @@
         return;
       }
       keys[k] = true;
-      if (k === ' ' && !e.repeat) { e.preventDefault(); if (fs.mode === 'bite') { fs.mode = 'reeling'; fs.progress = 0.28; fs.tension = 0.1; fs.dir = H_DIRS[Math.floor(Math.random()*2)]; fs.ox = 0; } else if (fs.mode === 'idle' && scene === 'town' && activeSlot === 1 && (player.inBoat || player.y > 820)) { if ((state.rodLevel || 0) < 1) { toast('🎣 Önce Marketten Bambu Olta al!'); } else { isCharging = true; castCharge = 0.08; chargeDir = 1; } } else if (fs.mode === 'waiting') fs.mode = 'idle'; }
+      if (k === ' ' && !e.repeat) {
+        e.preventDefault();
+        if (fs.mode === 'bite') { fs.mode = 'reeling'; fs.progress = 0.28; fs.tension = 0.1; fs.dir = H_DIRS[Math.floor(Math.random()*2)]; fs.ox = 0; }
+        else if (fs.mode === 'idle' && scene === 'town' && activeSlot === 1 && (player.inBoat || player.y > 820)) {
+          if ((state.rodLevel || 0) < 1) { toast('🎣 Önce Marketten Bambu Olta al!'); }
+          else { isCharging = true; castCharge = 0.08; chargeDir = 1; }
+        } else if (fs.mode === 'waiting') {
+          fs.mode = 'idle';
+        } else if (fs.mode === 'idle' && !player.inBoat && dash.cd <= 0 && dash.timer <= 0) {
+          let ddx = 0, ddy = 0;
+          if (keys['a'] || keys['arrowleft']) ddx -= 1;
+          if (keys['d'] || keys['arrowright']) ddx += 1;
+          if (keys['w'] || keys['arrowup']) ddy -= 1;
+          if (keys['s'] || keys['arrowdown']) ddy += 1;
+          if (!ddx && !ddy) ddx = player.facing || 1;
+          const dl = Math.hypot(ddx, ddy) || 1;
+          dash.vx = (ddx / dl) * 650;
+          dash.vy = (ddy / dl) * 650;
+          dash.timer = 0.20;
+          dash.iFrames = 0.30;
+          dash.cd = 0.78;
+          if (ddx !== 0) player.facing = ddx > 0 ? 1 : -1;
+          try { playSfx('sword'); } catch {}
+        }
+      }
     });
     window.addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); keys[k] = false; if (k === ' ' && isCharging) releaseCast(); });
     window.addEventListener('wheel', (e) => { if (!anyModal()) selectSlot((activeSlot + (e.deltaY > 0 ? 1 : 5)) % 6); });
@@ -2277,9 +2416,11 @@
       }
       if (scene === 'mine') {
         if (activeSlot !== 5) return toast('⛏️ Kazmayı eline al (6).');
+        if (mineCooldown > 0) return;
         for (let i = mine.nodes.length - 1; i >= 0; i--) {
           const n = mine.nodes[i];
           if (Math.hypot(wx - n.x, wy - n.y) < 42) {
+            mineCooldown = 0.42;
             const pwr = (PICKAXES[(state.pickaxeLevel || 1) - 1]?.power) || 1;
             n.hp -= pwr; n.shake = 0.22; playSfx('mine');
             for (let p = 0; p < 7; p++) mine.particles.push({ x: n.x, y: n.y - 10, vx: (Math.random() - 0.5) * 150, vy: -50 - Math.random() * 90, life: 0.45, color: n.ore.color });
@@ -2301,6 +2442,7 @@
         return;
       }
       if (inExpedition && !player.inBoat && activeSlot === 6) {
+        if (Math.abs(wx - player.x) > 4) player.facing = wx >= player.x ? 1 : -1;
         swingSword();
         return;
       }
@@ -2344,16 +2486,20 @@
     function swingSword() {
       if ((state.swordLevel || 0) < 1) { toast('⚔️ Önce Marketten Tahta Kılıç al!'); return; }
       const sw = SWORDS[(state.swordLevel || 1) - 1] || SWORDS[0];
-      if (swordSwing > 0.04) return;
-      swordSwing = sw.cd; playSfx('sword');
+      if (swordSwing > 0) return;
+      swordSwing = Math.max(0.36, sw.cd); playSfx('sword');
       if (!inExpedition || !expRegion.mobs) return;
+      const dir = player.facing >= 0 ? 1 : -1;
       let hit = false;
       for (const mb of expRegion.mobs) {
         if (mb.hp <= 0) continue;
-        const dist = Math.hypot(mb.x - player.x, mb.y - player.y);
-        if (dist < sw.range) {
+        const dx = mb.x - player.x, dy = mb.y - player.y;
+        const dist = Math.hypot(dx, dy);
+        // Hit ONLY the facing 180-degree half (left or right side)!
+        const inFacingHalf = dir > 0 ? dx >= -10 : dx <= 10;
+        if (dist < sw.range && inFacingHalf) {
           hit = true;
-          const ang = Math.atan2(mb.y - player.y, mb.x - player.x);
+          const ang = Math.atan2(dy, dx);
           damageMob(mb, sw.dmg, Math.cos(ang) * 38, Math.sin(ang) * 38, sw.edge);
         }
       }
@@ -2404,18 +2550,37 @@
       for (let i = mine.particles.length - 1; i >= 0; i--) { const p = mine.particles[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 260 * dt; p.life -= dt; if (p.life <= 0) mine.particles.splice(i, 1); }
       if (isCharging) { castCharge += chargeDir * dt * 1.15; if (castCharge >= 1) { castCharge = 1; chargeDir = -1; } if (castCharge <= 0.08) { castCharge = 0.08; chargeDir = 1; } }
 
+      if (dash.cd > 0) dash.cd = Math.max(0, dash.cd - dt);
+      if (dash.iFrames > 0) dash.iFrames = Math.max(0, dash.iFrames - dt);
+      if (mineCooldown > 0) mineCooldown = Math.max(0, mineCooldown - dt);
+      for (let i = dash.trail.length - 1; i >= 0; i--) { dash.trail[i].life -= dt; if (dash.trail[i].life <= 0) dash.trail.splice(i, 1); }
+      if (portalAnim.active) {
+        portalAnim.t += dt;
+        if (!portalAnim.warped && portalAnim.t >= portalAnim.dur * 0.5) {
+          portalAnim.warped = true;
+          if (typeof portalAnim.onWarp === 'function') portalAnim.onWarp();
+        }
+        if (portalAnim.t >= portalAnim.dur) portalAnim.active = false;
+        return;
+      }
       if (fs.mode === 'idle' && !isCharging) {
         let dx = 0, dy = 0;
         if (keys['a'] || keys['arrowleft']) { dx -= 1; player.facing = -1; }
         if (keys['d'] || keys['arrowright']) { dx += 1; player.facing = 1; }
         if (keys['w'] || keys['arrowup']) dy -= 1;
         if (keys['s'] || keys['arrowdown']) dy += 1;
-        player.moving = !!(dx || dy);
+        const isDashing = dash.timer > 0;
+        if (isDashing) {
+          dash.timer = Math.max(0, dash.timer - dt);
+          dash.trail.push({ x: player.x, y: player.y, facing: player.facing, life: 0.22 });
+        }
+        player.moving = isDashing || !!(dx || dy);
         if (player.moving) {
           const sprinting = !player.inBoat && !!keys['shift'];
           const boost = (!player.inBoat && Date.now() < speedBoostUntil) ? speedBoostMult : 1;
-          const l = Math.hypot(dx, dy), spd = player.inBoat ? (state.hasMotor ? 420 : 310) : ((sprinting ? player.speed * 1.58 : player.speed) * boost);
-          let nx = player.x + (dx / l) * spd * dt, ny = player.y + (dy / l) * spd * dt;
+          const l = Math.hypot(dx, dy) || 1, spd = player.inBoat ? (state.hasMotor ? 420 : 310) : ((sprinting ? player.speed * 1.58 : player.speed) * boost);
+          let nx = isDashing ? player.x + dash.vx * dt : player.x + (dx / l) * spd * dt;
+          let ny = isDashing ? player.y + dash.vy * dt : player.y + (dy / l) * spd * dt;
           if (scene === 'farm') {
             const tx = Math.max(125, Math.min(FARM_W - 125, nx));
             const ty = Math.max(110, Math.min(FARM_H - 65, ny));
@@ -2428,6 +2593,9 @@
           } else if (scene === 'house') {
             player.x = Math.max(95, Math.min(HOUSE_W - 95, nx));
             player.y = Math.max(180, Math.min(HOUSE_H - 55, ny));
+          } else if (scene === 'cafe') {
+            player.x = Math.max(95, Math.min(CAFE_W - 95, nx));
+            player.y = Math.max(255, Math.min(CAFE_H - 55, ny));
           } else if (scene === 'mine') {
             player.x = Math.max(195, Math.min(MINE_W - 195, nx));
             player.y = Math.max(205, Math.min(MINE_H - 135, ny));
@@ -2437,12 +2605,19 @@
             player.y = Math.max(minWaterY, Math.min(TOWN_H - 65, ny));
             boat.x = player.x; boat.y = player.y;
             if (!inExpedition && player.x > TOWN_W - 95) {
-              generateExpeditionRegion(); inExpedition = true;
-              player.x = 180; boat.x = 180; cam.x = 180;
-              toast(`🧭 Yeni bölge: ${currentBiome.name}! (Gizli Maden burada!)`, '#f7dba0');
+              const z = getZone(currentZoneId);
+              startPortalWarp(z, () => {
+                generateExpeditionRegion(z.id); inExpedition = true;
+                player.x = 180; boat.x = 180; cam.x = 180;
+                updateHud(); sendMpMove(true);
+                toast(`🌀 ${z.ico} ${z.planet} · ${z.name} bölgesine portaldan geçildi!`, z.portalB || '#f7dba0');
+              });
             } else if (inExpedition && player.x < 95) {
-              inExpedition = false; player.x = TOWN_W - 180; boat.x = TOWN_W - 180; cam.x = player.x;
-              toast('🏡 SCI Kasabasına döndün.');
+              startPortalWarp({ planet: 'Ana Üs', name: 'SCI Kasabası', ico: '🏡', portalA: '#52c47c', portalB: '#8ec5d6' }, () => {
+                inExpedition = false; player.x = TOWN_W - 180; boat.x = TOWN_W - 180; cam.x = player.x;
+                updateHud(); sendMpMove(true);
+                toast('🏡 SCI Kasabasına döndün.');
+              });
             }
           } else {
             nx = Math.max(70, Math.min(TOWN_W - 70, nx)); ny = Math.max(95, Math.min(TOWN_H - 40, ny));
@@ -2541,28 +2716,95 @@
         if (d.life <= 0) dmgTexts.splice(i, 1);
       }
       if (scene === 'town' && inExpedition && !player.inBoat && expRegion.mobs) {
+        const z = getZone(currentZoneId);
+        const zDmgMult = 1 + (z.tier || 0) * 0.14;
+        const applyPlayerHit = (rawDmg, pushX = 0) => {
+          if (dash.iFrames > 0) {
+            spawnDmgText(player.x, player.y - 46, 'DODGE!', '#67e8f9');
+            return false;
+          }
+          playerHp = Math.max(0, playerHp - Math.round(rawDmg * zDmgMult));
+          if (pushX) player.x = Math.max(90, Math.min(TOWN_W - 90, player.x + pushX));
+          updateHud();
+          if (playerHp <= 0) {
+            inExpedition = false; raid.active = false; raid.wave = 0; mobAoes = [];
+            playerHp = 100; player.inBoat = false;
+            player.x = 1200; player.y = 865; boat.x = 1820; boat.y = 1340;
+            cam.x = player.x; cam.y = player.y; updateHud();
+            toast('💀 Canın bitti! Güvenle kasabaya döndün.', '#eb7369');
+            return true;
+          }
+          return false;
+        };
+        // Update AoE skill rings
+        for (let i = mobAoes.length - 1; i >= 0; i--) {
+          const a = mobAoes[i];
+          a.t += dt;
+          if (a.t >= a.dur) {
+            spawnHitSparks(a.x, a.y, a.color || '#f43f5e', 12);
+            if (Math.hypot(player.x - a.x, player.y - a.y) <= a.r) {
+              if (applyPlayerHit(a.dmg, 0)) { mobAoes = []; break; }
+            }
+            mobAoes.splice(i, 1);
+          }
+        }
         for (const mb of expRegion.mobs) {
           if (mb.hp <= 0) continue;
           if (mb.hurt > 0) mb.hurt = Math.max(0, mb.hurt - dt);
           if (mb.attackCd > 0) mb.attackCd = Math.max(0, mb.attackCd - dt);
+          if (mb.skillCd === undefined) mb.skillCd = 1.6 + Math.random() * 2.2;
+          if (mb.skillCd > 0) mb.skillCd = Math.max(0, mb.skillCd - dt);
           const dx = player.x - mb.x, dy = player.y - mb.y, dist = Math.hypot(dx, dy);
+
+          // Executing telegraphed dash lunge
+          if (mb.dashTime > 0) {
+            mb.dashTime = Math.max(0, mb.dashTime - dt);
+            mb.x = Math.max(80, Math.min(TOWN_W - 80, mb.x + mb.dashVx * dt));
+            mb.y = Math.max(200, Math.min(885, mb.y + mb.dashVy * dt));
+            if (dist <= 34 && mb.attackCd <= 0) {
+              mb.attackCd = 0.9;
+              if (applyPlayerHit(mb.type === 'boss' ? 28 : 20, mb.dashVx >= 0 ? 28 : -28)) break;
+            }
+            continue;
+          }
+          // Charging a telegraphed attack (player can dodge with Space!)
+          if (mb.telegraph) {
+            mb.telegraph.t += dt;
+            if (mb.telegraph.t >= mb.telegraph.dur) {
+              const tg = mb.telegraph; mb.telegraph = null;
+              if (tg.kind === 'dash') {
+                const len = Math.hypot(tg.tx - mb.x, tg.ty - mb.y) || 1;
+                mb.dashVx = ((tg.tx - mb.x) / len) * 520;
+                mb.dashVy = ((tg.ty - mb.y) / len) * 520;
+                mb.dashTime = 0.24;
+              }
+            }
+            continue;
+          }
+          // Trigger dodgeable Dash or AoE skill periodically when in range
+          if (dist < 300 && dist > 65 && mb.skillCd <= 0) {
+            mb.skillCd = mb.type === 'boss' ? 2.6 : 4.2 + Math.random() * 1.5;
+            if (mb.type === 'boss' || Math.random() < 0.45) {
+              mobAoes.push({
+                x: player.x, y: player.y, r: mb.type === 'boss' ? 88 : 64,
+                t: 0, dur: mb.type === 'boss' ? 0.85 : 0.95,
+                dmg: mb.type === 'boss' ? 26 : 18,
+                color: mb.type === 'boss' ? '#c084fc' : '#f43f5e',
+              });
+            } else {
+              mb.facing = dx >= 0 ? 1 : -1;
+              mb.telegraph = { kind: 'dash', t: 0, dur: 0.62, tx: player.x, ty: player.y };
+            }
+            continue;
+          }
           if (dist < 330 && dist > 26) {
             mb.facing = dx >= 0 ? 1 : -1;
             mb.x += (dx / dist) * mb.speed * dt;
             mb.y = Math.max(200, Math.min(885, mb.y + (dy / dist) * mb.speed * dt));
           } else if (dist <= 32 && mb.attackCd <= 0) {
-            const dmg = mb.type === 'boss' ? 24 : (mb.type === 'skeleton' ? 14 : 18);
-            playerHp = Math.max(0, playerHp - dmg);
+            const dmg = mb.type === 'boss' ? 22 : (mb.type === 'skeleton' ? 13 : 16);
             mb.attackCd = 1.25;
-            player.x = Math.max(90, Math.min(TOWN_W - 90, player.x + (dx >= 0 ? 22 : -22)));
-            updateHud();
-            if (playerHp <= 0) {
-              inExpedition = false; raid.active = false; raid.wave = 0; playerHp = 100; player.inBoat = false;
-              player.x = 1200; player.y = 865; boat.x = 1820; boat.y = 1340;
-              cam.x = player.x; cam.y = player.y; updateHud();
-              toast('💀 Canın bitti! Güvenle kasabaya döndün.', '#eb7369');
-              break;
-            }
+            if (applyPlayerHit(dmg, dx >= 0 ? 22 : -22)) break;
           }
         }
         // Check Raid wave clear -> escalating loot reward + spawn next tougher wave!
@@ -3669,9 +3911,36 @@
             ctx.fillText(lt.emoji, lt.x, lt.y + bob + 2); ctx.textAlign = 'left';
           }});
         });
+        // Draw dodgeable AoE ground warning rings before monsters!
+        mobAoes.forEach((a) => {
+          const p = Math.min(1, a.t / a.dur);
+          list.push({ y: a.y - 40, fn: () => {
+            ctx.save();
+            ctx.fillStyle = `${a.color}26`;
+            ctx.strokeStyle = a.color;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath(); ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = `${a.color}55`;
+            ctx.beginPath(); ctx.arc(a.x, a.y, a.r * p, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+          }});
+        });
         // Crisp Pixel-Art Zombies, Skeletons & Bosses patrolling the wild coast!
+        const activeZ = getZone(currentZoneId);
         (expRegion.mobs || []).forEach((mb) => {
           if (mb.hp <= 0) return;
+          if (mb.telegraph && mb.telegraph.kind === 'dash') {
+            list.push({ y: mb.y - 20, fn: () => {
+              const p = Math.min(1, mb.telegraph.t / mb.telegraph.dur);
+              ctx.save();
+              ctx.strokeStyle = `rgba(244,63,94,${(0.45 + p * 0.5).toFixed(2)})`;
+              ctx.lineWidth = 6 + p * 4;
+              ctx.setLineDash([12, 8]);
+              ctx.beginPath(); ctx.moveTo(mb.x, mb.y); ctx.lineTo(mb.telegraph.tx, mb.telegraph.ty); ctx.stroke();
+              ctx.setLineDash([]);
+              ctx.restore();
+            }});
+          }
           list.push({ y: mb.y, fn: () => {
             const bob = Math.abs(Math.sin(t * 7 + mb.id)) * 2.5;
             const walkF = Math.sin(t * 8 + mb.id) > 0 ? 1 : -1;
@@ -3682,7 +3951,7 @@
             const P = isBoss ? 2.8 : 2;
             const px = (gx, gy, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(gx * P), Math.round(gy * P), Math.round(w * P), Math.round(h * P)); };
             if (mb.hurt > 0) ctx.filter = 'brightness(2.0) saturate(0.2)';
-            const skin = isBoss ? '#9333ea' : (isSkel ? '#e5e7eb' : '#6c9658');
+            const skin = isBoss ? (activeZ.bossTint || '#9333ea') : (isSkel ? '#e5e7eb' : (activeZ.mobTint || '#6c9658'));
             const skinDark = isBoss ? '#581c87' : (isSkel ? '#9ca3af' : '#4a6b3d');
             const cloth = isBoss ? '#3b0764' : (isSkel ? '#cbd5e1' : '#4b5563');
             const outline = '#1f1614';
@@ -3973,25 +4242,88 @@
       }
       remotePlayers.forEach((rp) => { if (rp.scene === 'farm' && rp.instanceOwner && rp.instanceOwner === getMyInstanceOwner()) drawRemotePlayer(rp); });
       drawActivePet();
-      drawActivePet();
       drawChar(player.x, player.y, '#79a8b8', '#444f5c', 'Sen', player.moving ? Math.abs(Math.sin(t * 11)) * 3.5 : 0);
     }
 
     function drawMine() {
+      const z = getZone(currentZoneId);
+      const wallCol = z.mineWall || '#2b2622';
+      const floorCol = z.mineFloor || '#3d3731';
+      const glowCol = z.oreTint || '#9ee8ff';
+      // Deep atmospheric cavern surround (zero flat gray void!)
+      ctx.fillStyle = '#0e0c0b';
+      ctx.fillRect(-1200, -1200, MINE_W + 2400, MINE_H + 2400);
+      // Textured stone floor arena
+      const fg = ctx.createRadialGradient(MINE_W / 2, MINE_H / 2, 120, MINE_W / 2, MINE_H / 2, MINE_W * 0.62);
+      fg.addColorStop(0, floorCol);
+      fg.addColorStop(0.75, wallCol);
+      fg.addColorStop(1, '#12100f');
+      ctx.fillStyle = fg;
+      ctx.beginPath(); ctx.roundRect(145, 130, MINE_W - 290, MINE_H - 230, 56); ctx.fill();
       if (BG_MINE.complete && BG_MINE.naturalWidth > 0) {
-        ctx.drawImage(BG_MINE, 0, 0, MINE_W, MINE_H);
-      } else {
-        ctx.fillStyle = '#242320'; ctx.fillRect(0, 0, MINE_W, MINE_H);
+        ctx.save();
+        ctx.beginPath(); ctx.roundRect(145, 130, MINE_W - 290, MINE_H - 230, 56); ctx.clip();
+        ctx.globalAlpha = 0.55;
+        ctx.drawImage(BG_MINE, 145, 130, MINE_W - 290, MINE_H - 230);
+        ctx.restore();
       }
-      // Solid dark cave rock border sealing off fake side tunnels & out-of-bounds edges
-      ctx.fillStyle = '#1b1917';
-      ctx.fillRect(0, 0, 165, MINE_H);
-      ctx.fillRect(MINE_W - 165, 0, 165, MINE_H);
-      ctx.fillRect(0, MINE_H - 115, MINE_W, 115);
-      ctx.fillRect(0, 0, MINE_W / 2 - 90, 148);
-      ctx.fillRect(MINE_W / 2 + 90, 0, MINE_W / 2 - 90, 148);
-      ctx.fillStyle = 'rgba(42,38,32,0.84)'; ctx.beginPath(); ctx.roundRect(MINE_W / 2 - 48, 128, 96, 26, 13); ctx.fill();
-      ctx.fillStyle = '#f7dba0'; ctx.font = 'bold 12px Segoe UI'; ctx.textAlign = 'center'; ctx.fillText('ÇIKIŞ (Tıkla)', MINE_W / 2, 145); ctx.textAlign = 'left';
+      // Minecart rail tracks running vertically from entrance
+      ctx.strokeStyle = 'rgba(20,16,14,0.42)'; ctx.lineWidth = 5;
+      for (let ry = 185; ry < MINE_H - 150; ry += 28) {
+        ctx.fillStyle = 'rgba(72,52,36,0.65)';
+        ctx.fillRect(MINE_W / 2 - 26, ry, 52, 6);
+      }
+      ctx.strokeStyle = 'rgba(180,190,200,0.42)'; ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(MINE_W / 2 - 17, 170); ctx.lineTo(MINE_W / 2 - 17, MINE_H - 140);
+      ctx.moveTo(MINE_W / 2 + 17, 170); ctx.lineTo(MINE_W / 2 + 17, MINE_H - 140);
+      ctx.stroke();
+      // Subtle floor stone pebbles
+      for (let i = 0; i < 42; i++) {
+        const rx = 200 + ((i * 251) % (MINE_W - 400));
+        const ry = 210 + ((i * 193) % (MINE_H - 360));
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(255,245,220,0.06)' : 'rgba(0,0,0,0.18)';
+        ctx.beginPath(); ctx.ellipse(rx, ry, 8 + (i % 7) * 2, 5 + (i % 4), (i % 5) * 0.4, 0, Math.PI * 2); ctx.fill();
+      }
+      // Sculpted rocky cave border around the entire arena
+      ctx.strokeStyle = '#1f1a17'; ctx.lineWidth = 26;
+      ctx.beginPath(); ctx.roundRect(145, 130, MINE_W - 290, MINE_H - 230, 56); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,235,200,0.08)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.roundRect(156, 142, MINE_W - 312, MINE_H - 254, 48); ctx.stroke();
+      // Decorative boulders & glowing wall crystals along cavern perimeter
+      for (let i = 0; i < 20; i++) {
+        const side = i % 4;
+        const bx = side === 0 ? 148 : side === 1 ? MINE_W - 148 : 220 + ((i * 187) % (MINE_W - 440));
+        const by = side === 2 ? 132 : side === 3 ? MINE_H - 102 : 200 + ((i * 139) % (MINE_H - 340));
+        if (side === 2 && Math.abs(bx - MINE_W / 2) < 95) continue;
+        ctx.fillStyle = '#29221d';
+        ctx.beginPath(); ctx.arc(bx, by, 26 + (i % 3) * 10, 0, Math.PI * 2); ctx.fill();
+        if (i % 3 === 0) {
+          ctx.fillStyle = glowCol;
+          ctx.globalAlpha = 0.55 + Math.sin(t * 3 + i) * 0.15;
+          ctx.beginPath(); ctx.moveTo(bx, by - 14); ctx.lineTo(bx + 7, by + 2); ctx.lineTo(bx - 6, by + 4); ctx.closePath(); ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+      }
+      // Flickering warm wall torches / lanterns
+      (mine.lanterns || []).forEach((lt, idx) => {
+        const flick = 0.85 + Math.sin(t * 9 + idx * 1.9) * 0.12;
+        const lg = ctx.createRadialGradient(lt.x, lt.y, 4, lt.x, lt.y, 130 * flick);
+        lg.addColorStop(0, 'rgba(255,198,102,0.34)');
+        lg.addColorStop(0.5, 'rgba(255,140,60,0.10)');
+        lg.addColorStop(1, 'rgba(255,120,40,0)');
+        ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(lt.x, lt.y, 130 * flick, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(lt.x, lt.y, 5, 0, Math.PI * 2); ctx.fill();
+      });
+      // Mine Exit Arch + Sign
+      ctx.fillStyle = 'rgba(24,19,15,0.92)'; ctx.beginPath(); ctx.roundRect(MINE_W / 2 - 58, 114, 116, 28, 14); ctx.fill();
+      ctx.strokeStyle = 'rgba(242,201,125,0.55)'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = '#f7dba0'; ctx.font = 'bold 12px Segoe UI'; ctx.textAlign = 'center';
+      ctx.fillText('🚪 ÇIKIŞ (Tıkla)', MINE_W / 2, 132);
+      ctx.fillStyle = 'rgba(24,19,15,0.78)'; ctx.beginPath(); ctx.roundRect(MINE_W / 2 - 125, 76, 250, 24, 12); ctx.fill();
+      ctx.fillStyle = glowCol; ctx.font = 'bold 11.5px Segoe UI';
+      ctx.fillText(`${z.ico} ${z.name} Madeni · Kat ${mine.depth}`, MINE_W / 2, 92);
+      ctx.textAlign = 'left';
       mine.nodes.forEach((n) => {
         const sx = n.shake > 0 ? Math.sin(t * 70) * 4 : 0;
         const cx = n.x + sx, cy = n.y;
@@ -4096,10 +4428,69 @@
       drawChar(player.x, player.y, '#79a8b8', '#444f5c', 'Sen', player.moving ? Math.abs(Math.sin(t * 11)) * 3.5 : 0);
     }
 
+    function drawCafe() {
+      ctx.fillStyle = '#16110e'; ctx.fillRect(-600, -600, CAFE_W + 1200, CAFE_H + 1200);
+      // Warm hardwood floor
+      ctx.fillStyle = '#7e5334'; ctx.fillRect(60, 150, CAFE_W - 120, CAFE_H - 190);
+      ctx.strokeStyle = 'rgba(30,18,10,0.22)'; ctx.lineWidth = 2;
+      for (let fy = 150; fy < CAFE_H - 40; fy += 34) {
+        ctx.beginPath(); ctx.moveTo(60, fy); ctx.lineTo(CAFE_W - 60, fy); ctx.stroke();
+      }
+      // Cream cafe wall & wainscoting
+      ctx.fillStyle = '#f2e3c9'; ctx.fillRect(60, 40, CAFE_W - 120, 115);
+      ctx.fillStyle = '#5c3c24'; ctx.fillRect(60, 128, CAFE_W - 120, 28);
+      ctx.strokeStyle = '#382417'; ctx.lineWidth = 6; ctx.strokeRect(60, 40, CAFE_W - 120, CAFE_H - 80);
+      // Warm awning / menu board
+      ctx.fillStyle = '#243528'; ctx.fillRect(CAFE_W / 2 - 125, 58, 250, 56);
+      ctx.strokeStyle = '#c89b5a'; ctx.lineWidth = 3; ctx.strokeRect(CAFE_W / 2 - 125, 58, 250, 56);
+      ctx.fillStyle = '#f7dba0'; ctx.font = 'bold 14px Georgia'; ctx.textAlign = 'center';
+      ctx.fillText('☕ SAHİL KAFESİ', CAFE_W / 2, 82);
+      ctx.fillStyle = '#e5dccb'; ctx.font = '11px Segoe UI';
+      ctx.fillText('Espresso · Latte · Pasta · Adaçayı', CAFE_W / 2, 102);
+      // Side sunlit windows
+      [150, CAFE_W - 245].forEach((wx) => {
+        ctx.fillStyle = '#9dd4ea'; ctx.fillRect(wx, 58, 95, 58);
+        ctx.strokeStyle = '#5c3c24'; ctx.lineWidth = 4; ctx.strokeRect(wx, 58, 95, 58);
+        ctx.beginPath(); ctx.moveTo(wx + 47.5, 58); ctx.lineTo(wx + 47.5, 116); ctx.moveTo(wx, 87); ctx.lineTo(wx + 95, 87); ctx.stroke();
+      });
+      // Main Espresso Counter
+      ctx.fillStyle = '#4f3320'; ctx.beginPath(); ctx.roundRect(CAFE_W / 2 - 205, 185, 410, 52, 10); ctx.fill();
+      ctx.fillStyle = '#d4aa7d'; ctx.beginPath(); ctx.roundRect(CAFE_W / 2 - 210, 178, 420, 16, 6); ctx.fill();
+      // Espresso machine & pastry dome
+      ctx.fillStyle = '#cbd5e1'; ctx.fillRect(CAFE_W / 2 - 150, 152, 48, 30);
+      ctx.fillStyle = '#334155'; ctx.fillRect(CAFE_W / 2 - 144, 166, 36, 12);
+      ctx.fillStyle = 'rgba(220,242,255,0.45)'; ctx.beginPath(); ctx.arc(CAFE_W / 2 + 120, 178, 22, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = '#f472b6'; ctx.beginPath(); ctx.arc(CAFE_W / 2 + 120, 176, 9, Math.PI, 0); ctx.fill();
+      // Clickable counter hint badge
+      ctx.fillStyle = 'rgba(28,22,18,0.86)'; ctx.beginPath(); ctx.roundRect(CAFE_W / 2 - 74, 240, 148, 22, 11); ctx.fill();
+      ctx.fillStyle = '#f7dba0'; ctx.font = 'bold 11px Segoe UI';
+      ctx.fillText('☕ Sipariş Ver (Tıkla)', CAFE_W / 2, 255);
+      // Friendly barista behind counter
+      drawStylizedChar(ctx, CAFE_W / 2, 178, { hairStyle: 'long', hairColor: '#4a2e1b', eyeColor: '#2d4a5e', hatStyle: 'none', shirtColor: '#2f5e42' }, 1, false, 0, 0.92, false);
+      // Round wooden cafe tables & chairs
+      [[200, 345], [660, 345], [200, 445], [660, 445]].forEach(([tx, ty]) => {
+        drawShadow(tx, ty + 16, 42, 14, 0.28);
+        ctx.fillStyle = '#3f2818';
+        [tx - 38, tx + 38].forEach((cx) => { ctx.beginPath(); ctx.arc(cx, ty + 2, 12, 0, Math.PI * 2); ctx.fill(); });
+        ctx.fillStyle = '#b07a4c'; ctx.beginPath(); ctx.ellipse(tx, ty, 32, 20, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#634025'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = '#f8f4ec'; ctx.beginPath(); ctx.arc(tx - 6, ty - 2, 4.5, 0, Math.PI * 2); ctx.fill();
+      });
+      // Door mat & Exit label
+      ctx.fillStyle = '#69442a'; ctx.beginPath(); ctx.roundRect(CAFE_W / 2 - 48, CAFE_H - 58, 96, 22, 6); ctx.fill();
+      ctx.fillStyle = 'rgba(42,38,32,0.9)'; ctx.beginPath(); ctx.roundRect(CAFE_W / 2 - 58, CAFE_H - 86, 116, 24, 12); ctx.fill();
+      ctx.fillStyle = '#f7dba0'; ctx.font = 'bold 11.5px Segoe UI';
+      ctx.fillText('🚪 ÇIKIŞ (Kasaba)', CAFE_W / 2, CAFE_H - 70); ctx.textAlign = 'left';
+      // Remote players inside cafe
+      remotePlayers.forEach((rp) => { if (rp.scene === 'cafe') drawRemotePlayer(rp); });
+      drawActivePet();
+      drawChar(player.x, player.y, '#79a8b8', '#444f5c', 'Sen', player.moving ? Math.abs(Math.sin(t * 11)) * 3.5 : 0);
+    }
+
     function getClampedCam() {
       const vw = window.innerWidth, vh = window.innerHeight;
-      const mapW = scene === 'farm' ? FARM_W : scene === 'mine' ? MINE_W : scene === 'house' ? HOUSE_W : TOWN_W;
-      const mapH = scene === 'farm' ? FARM_H : scene === 'mine' ? MINE_H : scene === 'house' ? HOUSE_H : TOWN_H;
+      const mapW = scene === 'farm' ? FARM_W : scene === 'mine' ? MINE_W : scene === 'house' ? HOUSE_W : scene === 'cafe' ? CAFE_W : TOWN_W;
+      const mapH = scene === 'farm' ? FARM_H : scene === 'mine' ? MINE_H : scene === 'house' ? HOUSE_H : scene === 'cafe' ? CAFE_H : TOWN_H;
       const cx = vw >= mapW ? mapW / 2 : Math.max(vw / 2, Math.min(mapW - vw / 2, cam.x));
       const cy = vh >= mapH ? mapH / 2 : Math.max(vh / 2, Math.min(mapH - vh / 2, cam.y));
       return { cx, cy, vw, vh };
@@ -4108,12 +4499,52 @@
     function draw() {
       ctx.save(); ctx.scale(DPR, DPR);
       const { cx, cy, vw, vh } = getClampedCam();
-      ctx.fillStyle = scene === 'mine' || scene === 'house' ? '#1c1a17' : '#2d4732'; ctx.fillRect(0, 0, vw, vh);
+      ctx.fillStyle = scene === 'mine' ? '#0e0c0b' : scene === 'house' || scene === 'cafe' ? '#16110e' : '#2d4732'; ctx.fillRect(0, 0, vw, vh);
       ctx.translate(vw / 2 - cx, vh / 2 - cy);
-      if (scene === 'farm') drawFarm(); else if (scene === 'mine') drawMine(); else if (scene === 'house') drawHouse(); else drawTown();
+      if (scene === 'farm') drawFarm(); else if (scene === 'mine') drawMine(); else if (scene === 'house') drawHouse(); else if (scene === 'cafe') drawCafe(); else drawTown();
+      // Dash wind afterimage trail
+      if (dash.trail.length) {
+        dash.trail.forEach((tr) => {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, tr.life * 2.2) * 0.45;
+          ctx.fillStyle = '#a5f3fc';
+          ctx.beginPath(); ctx.ellipse(tr.x, tr.y - 16, 12, 20, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        });
+      }
       ctx.restore();
 
       ctx.save(); ctx.scale(DPR, DPR);
+      if (portalAnim.active) {
+        const pr = Math.min(1, portalAnim.t / portalAnim.dur);
+        const swell = Math.sin(pr * Math.PI);
+        const px = vw / 2, py = vh / 2;
+        const maxR = Math.hypot(vw, vh) * 0.72;
+        ctx.fillStyle = `rgba(6,4,14,${(swell * 0.92).toFixed(2)})`;
+        ctx.fillRect(0, 0, vw, vh);
+        const pg = ctx.createRadialGradient(px, py, 8, px, py, Math.max(20, maxR * swell));
+        pg.addColorStop(0, '#ffffff');
+        pg.addColorStop(0.28, portalAnim.cB);
+        pg.addColorStop(0.62, portalAnim.cA);
+        pg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(portalAnim.t * 4.5);
+        ctx.fillStyle = pg;
+        ctx.globalAlpha = Math.min(1, swell * 1.15);
+        ctx.beginPath(); ctx.arc(0, 0, Math.max(20, maxR * swell), 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.65)'; ctx.lineWidth = 4;
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          ctx.beginPath(); ctx.arc(0, 0, (40 + i * 38) * swell, a, a + 1.1); ctx.stroke();
+        }
+        ctx.restore();
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 26px Georgia'; ctx.textAlign = 'center';
+        ctx.fillText(`${portalAnim.ico} ${portalAnim.label}`, px, py + 8);
+        ctx.font = 'bold 13px Segoe UI'; ctx.fillStyle = '#e2e8f0';
+        ctx.fillText('🌀 Portaldan Geçiliyor...', px, py + 34);
+        ctx.textAlign = 'left';
+      }
       if (scene !== 'mine' && weather === 'rain') { ctx.strokeStyle = 'rgba(210,232,242,0.34)'; ctx.lineWidth = 1.2; for (const d of RAINDROPS) { const rx = (d.x - t * 60 + vw) % vw, ry = (d.y + t * d.sp) % vh; ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx - 4, ry + 14); ctx.stroke(); } }
       const vig = ctx.createRadialGradient(vw / 2, vh / 2, Math.min(vw, vh) * 0.36, vw / 2, vh / 2, Math.max(vw, vh) * 0.74);
       vig.addColorStop(0, 'rgba(255,244,214,0.04)'); vig.addColorStop(1, 'rgba(20,18,14,0.28)'); ctx.fillStyle = vig; ctx.fillRect(0, 0, vw, vh);
@@ -4438,7 +4869,7 @@
       const av = document.getElementById('inv-toast-av');
       const msg = document.getElementById('inv-toast-msg');
       if (!box || !msg) return;
-      const place = inv.kind === 'boat' ? 'tekneye' : inv.kind === 'farm' ? 'tarlaya' : inv.kind === 'house' ? 'eve' : inv.kind === 'expedition' ? 'bölgeye' : 'yanına';
+      const place = inv.kind === 'boat' ? 'tekneye' : inv.kind === 'farm' ? 'tarlaya' : inv.kind === 'house' ? 'eve' : inv.kind === 'cafe' ? 'kafeye' : inv.kind === 'expedition' ? 'bölgeye' : 'yanına';
       msg.textContent = `${inv.fromName} seni ${place} çağırdı!`;
       if (av) {
         if (inv.fromAvatar) { av.src = inv.fromAvatar; av.style.display = 'block'; }
@@ -4452,18 +4883,30 @@
       if (!pendingInvite) return;
       const inv = pendingInvite; pendingInvite = null;
       closeAll();
-      scene = inv.scene || 'town';
-      inExpedition = !!inv.inExpedition;
-      player.inBoat = !!inv.inBoat;
-      player.x = (Number(inv.x) || 1200) + 28;
-      player.y = Number(inv.y) || 865;
-      joinedInstanceOwner = (scene === 'farm' || scene === 'house' || inExpedition) ? (inv.instanceOwner || '') : '';
-      boatOwnerId = (inv.kind === 'boat' && inv.inBoat) ? (inv.fromId || '') : '';
-      if (mpWs && mpWs.readyState === 1) {
-        mpWs.send(JSON.stringify({ type: 'invite_reply', targetId: inv.fromId, accepted: true, kind: inv.kind }));
-      }
-      sendMpMove(true);
-      toast(`✅ ${inv.fromName} daveti kabul edildi!`, '#8fbf88');
+      const targetZone = getZone(inv.zoneId || currentZoneId);
+      const doTeleport = () => {
+        scene = inv.scene || 'town';
+        inExpedition = !!inv.inExpedition;
+        if (inExpedition && inv.zoneId) {
+          currentZoneId = targetZone.id;
+          generateExpeditionRegion(targetZone.id);
+        }
+        player.inBoat = !!inv.inBoat;
+        player.x = (Number(inv.x) || 1200) + 28;
+        player.y = Number(inv.y) || 865;
+        if (player.inBoat) { boat.x = player.x; boat.y = player.y; }
+        cam.x = player.x; cam.y = player.y;
+        joinedInstanceOwner = (scene === 'farm' || scene === 'house' || inExpedition) ? (inv.instanceOwner || '') : '';
+        boatOwnerId = (inv.kind === 'boat' && inv.inBoat) ? (inv.fromId || '') : '';
+        updateHud();
+        if (mpWs && mpWs.readyState === 1) {
+          mpWs.send(JSON.stringify({ type: 'invite_reply', targetId: inv.fromId, accepted: true, kind: inv.kind }));
+        }
+        sendMpMove(true);
+        toast(`✅ ${inv.fromName} yanına ışınlandın!`, '#8fbf88');
+      };
+      if (inv.inExpedition) startPortalWarp(targetZone, doTeleport);
+      else doTeleport();
     });
     document.getElementById('inv-toast-no')?.addEventListener('click', () => {
       const box = document.getElementById('invite-toast');
@@ -4491,6 +4934,7 @@
         inBoat: player.inBoat,
         look: state.look,
         equipSlot: activeSlot,
+        zoneId: currentZoneId,
         instanceOwner: getMyInstanceOwner(),
         fishState: (fs.mode !== 'idle' && scene === 'town') ? {
           mode: fs.mode,
