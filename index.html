@@ -208,6 +208,33 @@
     .book-card.locked { opacity: 0.58; }
     .book-card.locked .item-ico { filter: grayscale(1); opacity: 0.55; }
     .swatch { width: 18px; height: 18px; border-radius: 999px; display: inline-block; border: 1.5px solid rgba(255,255,255,0.45); vertical-align: middle; margin-right: 4px; }
+    .shop-cat-title {
+      font-family: Georgia, serif; font-size: 13px; color: #f7dba0; margin: 14px 0 8px;
+      padding-bottom: 4px; border-bottom: 1px dashed rgba(242,201,125,0.28);
+      display: flex; align-items: center; gap: 6px;
+    }
+    .shop-cat-title:first-child { margin-top: 2px; }
+    .shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+    .shop-grid-tight { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+    .shop-card {
+      background: rgba(24,20,16,0.84); border: 1px solid rgba(247,232,200,0.12);
+      border-radius: 13px; padding: 10px 8px; display: flex; flex-direction: column;
+      align-items: center; text-align: center; gap: 5px; transition: border-color 0.15s, transform 0.12s;
+    }
+    .shop-card:hover { border-color: rgba(242,201,125,0.45); transform: translateY(-1px); }
+    .shop-card .ico { font-size: 26px; line-height: 1.1; }
+    .shop-card b { font-size: 12px; color: #fbf6eb; }
+    .shop-card small { font-size: 10.5px; color: #bfb49f; }
+    .shop-card button { width: 100%; padding: 5px 6px; font-size: 11px; border-radius: 9px; margin-top: auto; box-shadow: none; }
+    .sack-card {
+      background: linear-gradient(180deg, rgba(130,96,56,0.32), rgba(54,38,22,0.72));
+      border: 1.5px solid rgba(212,168,96,0.42); border-radius: 18px 18px 14px 14px;
+    }
+    .sack-card .ico {
+      width: 44px; height: 42px; display: flex; align-items: center; justify-content: center;
+      border-radius: 14px 14px 18px 18px; background: rgba(196,154,88,0.25);
+      border: 1px solid rgba(242,201,125,0.4); font-size: 24px;
+    }
   </style>
 </head>
 <body>
@@ -403,26 +430,23 @@
     </div>
   </div>
 
-  <!-- MARKET (Satın Alımlar: İlk Aletler & Tohumlar) -->
+  <!-- MARKET (Geniş, sade, kategorili mağaza) -->
   <div id="market-modal" class="modal">
-    <div class="card" style="width:620px; display:flex; flex-direction:column; overflow:hidden; max-height:calc(100vh - 28px);">
+    <div class="card" style="width:min(1120px, 96vw); display:flex; flex-direction:column; overflow:hidden; max-height:calc(100vh - 28px);">
       <h2><span>🛒 Kasaba Pazarı</span><div style="display:flex;gap:8px;"><button id="btn-sell-all" class="sage">💰 Hepsini Sat</button><button id="btn-close-market">✕</button></div></h2>
       <div id="mkt-summary" class="inv-stats"></div>
-      <div class="cols" style="flex:1; min-height:0; overflow:hidden;">
-        <div class="box" style="display:flex; flex-direction:column; min-height:0;"><h3 style="flex-shrink:0;">🧰 İlk Aletler & Tekne</h3><div id="mkt-gear" class="scroll-cat" style="flex:1; min-height:0;"></div></div>
-        <div class="box" style="display:flex; flex-direction:column; min-height:0;"><h3 style="flex-shrink:0;">🌱 Tohumlar & Organik Gübre</h3><div id="mkt-seeds" class="scroll-cat" style="flex:1; min-height:0;"></div></div>
-      </div>
+      <div id="mkt-body" class="scroll-cat" style="flex:1; min-height:0; padding-right:4px;"></div>
     </div>
   </div>
 
-  <!-- BLACKSMITH (Demircilik: Olta, Kazma & Tekne Geliştirme) -->
+  <!-- BLACKSMITH (Genişletilmiş Demircilik Atölyesi) -->
   <div id="smith-modal" class="modal">
-    <div class="card" style="width:620px; display:flex; flex-direction:column; overflow:hidden; max-height:calc(100vh - 28px);">
+    <div class="card" style="width:min(980px, 95vw); display:flex; flex-direction:column; overflow:hidden; max-height:calc(100vh - 28px);">
       <h2><span>🔨 Demircilik Atölyesi</span><button id="btn-close-smith">✕</button></h2>
       <div id="smith-summary" class="inv-stats"></div>
-      <div class="cols" style="flex:1; min-height:0; overflow:hidden;">
-        <div class="box" style="display:flex; flex-direction:column; min-height:0;"><h3 style="flex-shrink:0;">🎣 Olta & ⛏️ Kazma Geliştirme</h3><div id="smith-tools" class="scroll-cat" style="flex:1; min-height:0;"></div></div>
-        <div class="box" style="display:flex; flex-direction:column; min-height:0;"><h3 style="flex-shrink:0;">⛵ Tekne & Yelken Geliştirme</h3><div id="smith-boat" class="scroll-cat" style="flex:1; min-height:0;"></div></div>
+      <div class="cols" style="flex:1; min-height:0; overflow:hidden; grid-template-columns:1.15fr 1fr; gap:14px;">
+        <div class="box" style="display:flex; flex-direction:column; min-height:0;"><h3 style="flex-shrink:0;">🎣 Alet & Silah Geliştirme</h3><div id="smith-tools" class="scroll-cat" style="flex:1; min-height:0;"></div></div>
+        <div class="box" style="display:flex; flex-direction:column; min-height:0;"><h3 style="flex-shrink:0;">⛵ Tekne & Atölye</h3><div id="smith-boat" class="scroll-cat" style="flex:1; min-height:0;"></div></div>
       </div>
     </div>
   </div>
@@ -1993,6 +2017,31 @@
         });
       }
     }
+    const FERT_TIERS = [
+      { id: 't1', name: 'Normal Gübre', ico: '🛍️', pct: 20, mult: 0.80, price: 650 },
+      { id: 't2', name: 'Kaliteli Gübre', ico: '🧺', pct: 35, mult: 0.65, price: 1450 },
+      { id: 't3', name: 'Süper Gübre', ico: '🌟', pct: 50, mult: 0.50, price: 2900 },
+    ];
+    const SHOP_MAGNETS = [
+      { id: 'lucky', name: 'Şans Mıknatısı', ico: '🍀', desc: '+%35 Nadir', price: 1800 },
+      { id: 'heavy', name: 'Ağırlık Mık.', ico: '🏋️', desc: '+%45 İri', price: 2400 },
+      { id: 'gold', name: 'Altın Mıknatısı', ico: '💰', desc: '+%50 Para', price: 3200 },
+      { id: 'xp', name: 'Bilge Mıknatısı', ico: '📚', desc: '+%65 XP', price: 2800 },
+      { id: 'chest', name: 'Hazine Mık.', ico: '🧰', desc: '+%45 Sandık', price: 4200 },
+    ];
+    const SHOP_OUTFITS = [
+      { id: 'forest', name: 'Ormancı', ico: '🧥', color: '#2f6a47', hat: 'cap', price: 2200 },
+      { id: 'ocean', name: 'Denizci', ico: '⚓', color: '#1d4ed8', hat: 'straw', price: 2800 },
+      { id: 'crimson', name: 'Kızıl Pelerin', ico: '🧣', color: '#b91c1c', hat: 'none', price: 3500 },
+      { id: 'royal', name: 'Kraliyet', ico: '👑', color: '#6d28d9', hat: 'crown', price: 12000 },
+      { id: 'sunset', name: 'Gün Batımı', ico: '🌅', color: '#ea580c', hat: 'beanie', price: 4200 },
+      { id: 'shadow', name: 'Gece Avcısı', ico: '🦇', color: '#1f2937', hat: 'wizard', price: 6800 },
+    ];
+    if (!state.fertilizers) state.fertilizers = { t1: Number(state.fertilizer) || 0, t2: 0, t3: 0 };
+    if (!state.magnets) state.magnets = {};
+    if (!Array.isArray(state.ownedOutfits)) state.ownedOutfits = [];
+    if (!Array.isArray(state.eggNest)) state.eggNest = [];
+    const totalFert = () => (state.fertilizers.t1 || 0) + (state.fertilizers.t2 || 0) + (state.fertilizers.t3 || 0);
     let mktBuyQty = 1;
     function renderMarket() {
       const mSum = document.getElementById('mkt-summary');
@@ -2004,7 +2053,7 @@
         qWrap.style.cssText = 'display:inline-flex; gap:4px; align-items:center; margin-left:auto;';
         const qLbl = document.createElement('small'); qLbl.textContent = 'Adet:'; qLbl.style.cssText = 'color:#cfc6b4; margin-right:2px;';
         qWrap.appendChild(qLbl);
-        [1, 5, 10, 25].forEach((q) => {
+        [1, 5, 10, 25, 50].forEach((q) => {
           const qb = document.createElement('button');
           qb.textContent = `${q}x`;
           qb.style.cssText = 'padding:4px 9px; font-size:11px; border-radius:999px; box-shadow:none;';
@@ -2014,86 +2063,136 @@
         });
         mSum.appendChild(qWrap);
       }
-      const btnStyle = 'padding:5px 10px; font-size:11px; border-radius:10px; white-space:nowrap; flex-shrink:0; box-shadow:none;';
-      const gear = document.getElementById('mkt-gear'); gear.innerHTML = '';
+      const body = document.getElementById('mkt-body');
+      if (!body) return;
+      body.innerHTML = '';
+      const addSection = (title, tight = false) => {
+        const h = document.createElement('div'); h.className = 'shop-cat-title'; h.textContent = title;
+        const g = document.createElement('div'); g.className = tight ? 'shop-grid-tight' : 'shop-grid';
+        body.appendChild(h); body.appendChild(g);
+        return g;
+      };
+      const addCard = (grid, { ico, name, sub = '', price, owned = false, btnText = null, btnClass = 'warm', extraCls = '', onClick, onAlt = null, altText = '' }) => {
+        const c = document.createElement('div'); c.className = `shop-card ${extraCls}`;
+        c.innerHTML = `<div class="ico">${ico}</div><b>${name}</b>${sub ? `<small>${sub}</small>` : ''}`;
+        const b = document.createElement('button');
+        b.className = owned ? '' : btnClass;
+        b.textContent = btnText || fmt(price);
+        b.disabled = !owned && state.balance < price;
+        b.onclick = onClick;
+        c.appendChild(b);
+        if (onAlt) {
+          const ab = document.createElement('button');
+          ab.textContent = altText; ab.style.marginTop = '3px';
+          ab.onclick = onAlt;
+          c.appendChild(ab);
+        }
+        grid.appendChild(c);
+      };
 
-      // Starter buyable gear (start with nothing, buy with starting cash!)
-      const r1 = document.createElement('div'); r1.className = 'row';
-      r1.innerHTML = `<div class="row-main"><div class="item-ico">🎣</div><div><b>Bambu Olta (Lv.1)</b><small>İlk olta • Geliştirmek için Demircilik</small></div></div>`;
-      const rb1 = document.createElement('button'); rb1.style.cssText = btnStyle;
-      rb1.textContent = state.rodLevel >= 1 ? '✓ Alındı' : fmt(1200);
-      rb1.disabled = state.rodLevel >= 1 || state.balance < 1200;
-      if (state.rodLevel < 1) rb1.className = 'warm';
-      rb1.onclick = () => { applyBalanceDelta(-1200); state.rodLevel = 1; playSfx('upgrade'); save(); updateHud(); renderMarket(); toast('🎣 Bambu Olta alındı!'); };
-      r1.appendChild(rb1); gear.appendChild(r1);
+      // 1. Aletler & Tekne (hide already-owned gear!)
+      const unownedGear = [];
+      if ((state.rodLevel || 0) < 1) unownedGear.push({ ico: '🎣', name: 'Bambu Olta', price: 1200, buy: () => { state.rodLevel = 1; toast('🎣 Bambu Olta alındı!'); } });
+      if ((state.pickaxeLevel || 0) < 1) unownedGear.push({ ico: '⛏️', name: 'Tahta Kazma', price: 1500, buy: () => { state.pickaxeLevel = 1; toast('⛏️ Tahta Kazma alındı!'); } });
+      if ((state.swordLevel || 0) < 1) unownedGear.push({ ico: '⚔️', name: 'Tahta Kılıç', price: 1800, buy: () => { state.swordLevel = 1; toast('⚔️ Tahta Kılıç alındı!'); } });
+      if ((state.gunLevel || 0) < 1) unownedGear.push({ ico: '🔫', name: 'Tabanca', price: GUNS[1].price, buy: () => { state.gunLevel = 1; toast('🔫 Tabanca alındı!'); } });
+      if (!state.hasBoat) unownedGear.push({ ico: '⛵', name: 'Balıkçı Teknesi', price: BOAT_PRICE, cls: 'sky', buy: () => { state.hasBoat = true; toast('⛵ Tekne alındı!'); } });
+      if (unownedGear.length) {
+        const gGrid = addSection('🧰 Aletler & Tekne', true);
+        unownedGear.forEach((it) => {
+          addCard(gGrid, {
+            ico: it.ico, name: it.name, price: it.price, btnClass: it.cls || 'warm',
+            onClick: () => { applyBalanceDelta(-it.price); it.buy(); playSfx('upgrade'); save(); updateHud(); renderMarket(); },
+          });
+        });
+      }
 
-      const p1 = document.createElement('div'); p1.className = 'row';
-      p1.innerHTML = `<div class="row-main"><div class="item-ico">⛏️</div><div><b>Tahta Kazma (Lv.1)</b><small>İlk kazma • Geliştirmek için Demircilik</small></div></div>`;
-      const pb1 = document.createElement('button'); pb1.style.cssText = btnStyle;
-      pb1.textContent = (state.pickaxeLevel || 0) >= 1 ? '✓ Alındı' : fmt(1500);
-      pb1.disabled = (state.pickaxeLevel || 0) >= 1 || state.balance < 1500;
-      if ((state.pickaxeLevel || 0) < 1) pb1.className = 'warm';
-      pb1.onclick = () => { applyBalanceDelta(-1500); state.pickaxeLevel = 1; playSfx('upgrade'); save(); updateHud(); renderMarket(); toast('⛏️ Tahta Kazma alındı!'); };
-      p1.appendChild(pb1); gear.appendChild(p1);
-
-      const s1 = document.createElement('div'); s1.className = 'row';
-      s1.innerHTML = `<div class="row-main"><div class="item-ico">⚔️</div><div><b>Tahta Kılıç (Lv.1)</b><small>İlk kılıç • Geliştirmek için Demircilik</small></div></div>`;
-      const sb1 = document.createElement('button'); sb1.style.cssText = btnStyle;
-      sb1.textContent = (state.swordLevel || 0) >= 1 ? '✓ Alındı' : fmt(1800);
-      sb1.disabled = (state.swordLevel || 0) >= 1 || state.balance < 1800;
-      if ((state.swordLevel || 0) < 1) sb1.className = 'warm';
-      sb1.onclick = () => { applyBalanceDelta(-1800); state.swordLevel = 1; playSfx('upgrade'); save(); updateHud(); renderMarket(); toast('⚔️ Tahta Kılıç alındı!'); };
-      s1.appendChild(sb1); gear.appendChild(s1);
-
-      // Consumable Fishing Baits (Yemler)
-      BAITS.forEach((bt) => {
-        const qty = state.baits?.[bt.id] || 0;
-        const btRow = document.createElement('div'); btRow.className = 'row';
-        btRow.innerHTML = `<div class="row-main"><div class="item-ico">${bt.ico}</div><div><b>${bt.name}</b> <span class="qty-pill" style="padding:1px 6px;font-size:10px">${qty}x</span><small>+%${Math.round(bt.bite * 100)} hız · +%${Math.round(bt.luck * 100)} şans · x${bt.priceMult.toFixed(2)} değer</small></div></div>`;
-        const bWrap = document.createElement('div'); bWrap.style.cssText = 'display:flex; gap:4px;';
-        const eqBtn = document.createElement('button'); eqBtn.style.cssText = btnStyle;
-        eqBtn.textContent = state.baitId === bt.id ? '✓ Takılı' : 'Tak';
-        eqBtn.disabled = qty <= 0 || state.baitId === bt.id;
-        eqBtn.onclick = () => { state.baitId = bt.id; save(); renderMarket(); toast(`${bt.ico} ${bt.name} takıldı!`); };
-        const buyBtn = document.createElement('button'); buyBtn.style.cssText = btnStyle;
-        const tot = bt.price * mktBuyQty;
-        buyBtn.textContent = fmt(tot); buyBtn.className = 'sage'; buyBtn.disabled = state.balance < tot;
-        buyBtn.onclick = () => { applyBalanceDelta(-tot); state.baits[bt.id] = (state.baits[bt.id] || 0) + mktBuyQty; if (state.baitId === 'none') state.baitId = bt.id; save(); updateHud(); renderMarket(); };
-        bWrap.appendChild(eqBtn); bWrap.appendChild(buyBtn);
-        btRow.appendChild(bWrap); gear.appendChild(btRow);
+      // 2. Gübreler (3 tier sacks side-by-side, max %50!)
+      const fGrid = addSection('🛍️ Gübreler (3 Seviye)');
+      FERT_TIERS.forEach((ft) => {
+        const tot = ft.price * mktBuyQty;
+        const ownedQty = state.fertilizers[ft.id] || 0;
+        addCard(fGrid, {
+          ico: ft.ico, name: ft.name, sub: `%${ft.pct} hızlı · ${ownedQty}x`,
+          price: tot, btnClass: 'sage', extraCls: 'sack-card',
+          onClick: () => {
+            applyBalanceDelta(-tot);
+            state.fertilizers[ft.id] = (state.fertilizers[ft.id] || 0) + mktBuyQty;
+            state.fertilizer = totalFert();
+            save(); updateHud(); renderMarket();
+          },
+        });
       });
 
-      const g1 = document.createElement('div'); g1.className = 'row';
-      g1.innerHTML = `<div class="row-main"><div class="item-ico">🔫</div><div><b>Tabanca (Lv.1)</b><small>Keşif adasında zombilere karşı • Geliştirme: Demircilik</small></div></div>`;
-      const gb1 = document.createElement('button'); gb1.style.cssText = btnStyle;
-      const ownsGun = (state.gunLevel || 0) >= 1;
-      gb1.textContent = ownsGun ? '✓ Alındı' : fmt(GUNS[1].price);
-      gb1.disabled = ownsGun || state.balance < GUNS[1].price;
-      if (!ownsGun) gb1.className = 'warm';
-      gb1.onclick = () => { applyBalanceDelta(-GUNS[1].price); state.gunLevel = 1; playSfx('upgrade'); save(); updateHud(); renderMarket(); toast('🔫 Tabanca alındı! Daha güçlü silahlar için Demirciliğe uğra.'); };
-      g1.appendChild(gb1); gear.appendChild(g1);
+      // 3. Tohumlar & Meyveler
+      const sGrid = addSection('🌱 Tohumlar & Meyveler', true);
+      CROPS.forEach((cr) => {
+        const tot = cr.seedPrice * mktBuyQty;
+        addCard(sGrid, {
+          ico: cr.emoji, name: cr.name, sub: `${state.seeds[cr.id] || 0}x · ⏱ ${fmtTime(cr.growSec)}`,
+          price: tot, btnClass: 'sage',
+          onClick: () => { applyBalanceDelta(-tot); state.seeds[cr.id] = (state.seeds[cr.id] || 0) + mktBuyQty; selectedSeed = cr.id; save(); updateHud(); renderMarket(); },
+        });
+      });
 
-      const brow = document.createElement('div'); brow.className = 'row';
-      brow.innerHTML = `<div class="row-main"><div class="item-ico">⛵</div><div><b>Balıkçı Teknesi</b><small>Sağa git → Rastgele Bölge & Gizli Maden</small></div></div>`;
-      const bb = document.createElement('button'); bb.style.cssText = btnStyle; bb.textContent = state.hasBoat ? '✓ Alındı' : fmt(BOAT_PRICE); bb.disabled = state.hasBoat || state.balance < BOAT_PRICE; if (!state.hasBoat) bb.className = 'sky';
-      bb.onclick = () => { applyBalanceDelta(-BOAT_PRICE); state.hasBoat = true; save(); updateHud(); renderMarket(); toast('⛵ Tekne alındı! Motor ve yelken için Demirciliğe uğra.'); };
-      brow.appendChild(bb); gear.appendChild(brow);
+      // 4. Yemler
+      const bGrid = addSection('🪱 Balık Yemleri', true);
+      BAITS.forEach((bt) => {
+        const qty = state.baits?.[bt.id] || 0;
+        const tot = bt.price * mktBuyQty;
+        addCard(bGrid, {
+          ico: bt.ico, name: bt.name, sub: `${qty}x · +%${Math.round(bt.luck * 100)} şans`,
+          price: tot, btnClass: 'sky',
+          onClick: () => { applyBalanceDelta(-tot); state.baits[bt.id] = (state.baits[bt.id] || 0) + mktBuyQty; if (state.baitId === 'none') state.baitId = bt.id; save(); updateHud(); renderMarket(); },
+          onAlt: qty > 0 && state.baitId !== bt.id ? () => { state.baitId = bt.id; save(); renderMarket(); toast(`${bt.ico} ${bt.name} takıldı!`); } : null,
+          altText: state.baitId === bt.id ? '✓ Takılı' : 'Tak',
+        });
+      });
 
-      const seeds = document.getElementById('mkt-seeds'); seeds.innerHTML = '';
-      const fTotal = 1200 * mktBuyQty;
-      const frow = document.createElement('div'); frow.className = 'row';
-      frow.innerHTML = `<div class="row-main"><div class="item-ico">🌿</div><div><b>Organik Gübre</b><small>Büyümeyi %40 hızlandırır · Elinde: ${state.fertilizer}x</small></div></div>`;
-      const fb = document.createElement('button'); fb.style.cssText = btnStyle; fb.textContent = fmt(fTotal); fb.className = 'sage'; fb.disabled = state.balance < fTotal;
-      fb.onclick = () => { applyBalanceDelta(-fTotal); state.fertilizer += mktBuyQty; save(); updateHud(); renderMarket(); };
-      frow.appendChild(fb); seeds.appendChild(frow);
+      // 5. Mıknatıslar (Magnets)
+      const mgGrid = addSection('🧲 Mıknatıslar', true);
+      SHOP_MAGNETS.forEach((mg) => {
+        const qty = state.magnets[mg.id] || 0;
+        const tot = mg.price * mktBuyQty;
+        addCard(mgGrid, {
+          ico: mg.ico, name: mg.name, sub: `${qty}x · ${mg.desc}`,
+          price: tot, btnClass: 'sky',
+          onClick: () => { applyBalanceDelta(-tot); state.magnets[mg.id] = (state.magnets[mg.id] || 0) + mktBuyQty; save(); updateHud(); renderMarket(); toast(`${mg.ico} ${mktBuyQty}× ${mg.name} alındı!`); },
+        });
+      });
 
-      CROPS.forEach((c) => {
-        const sTotal = c.seedPrice * mktBuyQty;
-        const r = document.createElement('div'); r.className = 'row';
-        r.innerHTML = `<div class="row-main"><div class="item-ico">${c.emoji}</div><div><b>${c.name}</b> <span class="qty-pill" style="padding:1px 6px;font-size:10px">${state.seeds[c.id]||0}x</span><small style="display:block;">Satış: ${fmt(c.sellPrice)}</small><small style="display:block;color:#b8ad98;">⏱ ${fmtTime(c.growSec)}</small></div></div>`;
-        const b = document.createElement('button'); b.style.cssText = btnStyle; b.textContent = fmt(sTotal); b.className = 'sage'; b.disabled = state.balance < sTotal;
-        b.onclick = () => { applyBalanceDelta(-sTotal); state.seeds[c.id] = (state.seeds[c.id]||0) + mktBuyQty; selectedSeed = c.id; save(); updateHud(); renderMarket(); };
-        r.appendChild(b); seeds.appendChild(r);
+      // 6. Hayvan & Yumurta (eggs hatch inside the kennel nest!)
+      const pGrid = addSection('🐾 Hayvan & Yumurta', true);
+      (typeof PET_EGGS !== 'undefined' ? PET_EGGS : []).forEach((eg) => {
+        addCard(pGrid, {
+          ico: eg.ico, name: eg.name, sub: `⏱ ${eg.hatchSec || 20}sn`,
+          price: eg.price, btnClass: 'warm',
+          onClick: () => {
+            applyBalanceDelta(-eg.price);
+            state.eggNest.push({ eggId: eg.id, readyAt: Date.now() + (eg.hatchSec || 20) * 1000 });
+            save(); updateHud(); renderMarket();
+            toast(`${eg.ico} Yumurta kulübedeki yuvaya konuldu! (${eg.hatchSec || 20}sn)`, '#f7dba0');
+          },
+        });
+      });
+
+      // 7. Kıyafetler
+      const oGrid = addSection('👕 Kıyafetler', true);
+      SHOP_OUTFITS.forEach((of) => {
+        const owns = state.ownedOutfits.includes(of.id);
+        addCard(oGrid, {
+          ico: of.ico, name: of.name, price: of.price, owned: owns,
+          btnText: owns ? 'Giy' : fmt(of.price), btnClass: owns ? 'sage' : 'warm',
+          onClick: () => {
+            if (!owns) {
+              applyBalanceDelta(-of.price);
+              state.ownedOutfits.push(of.id);
+            }
+            state.look = { ...(state.look || {}), shirtColor: of.color, hatStyle: of.hat };
+            save(); updateHud(); renderMarket();
+            toast(`${of.ico} ${of.name} kuşanıldı!`);
+          },
+        });
       });
     }
 
@@ -2405,10 +2504,14 @@
               p.watered = true;
               p.readyAt = Date.now() + Math.max(1000, (p.readyAt - Date.now()) * 0.72);
               save(); renderHotbar(); playSfx('water'); toast('💧 Sulandı!');
-            } else if (activeSlot === 4 && !p.fertilized && state.fertilizer > 0) {
-              state.fertilizer--; p.fertilized = true;
-              p.readyAt = Date.now() + Math.max(1000, (p.readyAt - Date.now()) * 0.6);
-              save(); updateHud(); toast('🌿 Gübrelendi!');
+            } else if (activeSlot === 4 && !p.fertilized && totalFert() > 0) {
+              const tier = (state.fertilizers.t3 > 0) ? 't3' : (state.fertilizers.t2 > 0) ? 't2' : 't1';
+              const ft = FERT_TIERS.find((x) => x.id === tier);
+              state.fertilizers[tier] = Math.max(0, (state.fertilizers[tier] || 0) - 1);
+              state.fertilizer = totalFert();
+              p.fertilized = true;
+              p.readyAt = Date.now() + Math.max(1000, (p.readyAt - Date.now()) * ft.mult);
+              save(); updateHud(); toast(`${ft.ico} ${ft.name} kullanıldı! (%${ft.pct} hızlı)`);
             }
             return;
           }
@@ -3526,6 +3629,7 @@
     const BG_FARM = loadImg('farm_bg.jpg');
     const BG_MINE = loadImg('mine_bg.jpg');
     const SPR_OAK = loadImg('assets/oak_tree.png');
+    const SPR_KENNEL = loadImg('assets/kennel.png');
     const SPR_PINE = loadImg('assets/pine_tree.png');
     const SPR_BUSH = loadImg('assets/bush.png');
     const SPR_GRASS = loadImg('assets/grass.png');
@@ -4227,24 +4331,43 @@
         ctx.fillStyle = '#d9b468'; ctx.beginPath(); ctx.ellipse(sx, sy - 66, 20, 5.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.beginPath(); ctx.roundRect(sx - 10, sy - 79, 20, 14, [6, 6, 2, 2]); ctx.fill(); ctx.stroke();
       }
-      // Cozy Pet Kennel right beside the farm entrance!
+      // Illustrated Pet Kennel right beside the farm entrance + owned pets & incubating eggs!
       {
         const kx = FARM_W / 2 + 195, ky = FARM_H - 135;
-        drawShadow(kx, ky + 20, 48, 16, 0.3);
-        ctx.fillStyle = '#92623a'; ctx.strokeStyle = '#3b2412'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.roundRect(kx - 36, ky - 18, 72, 42, 6); ctx.fill(); ctx.stroke();
-        // Cute arched kennel doorway
-        ctx.fillStyle = '#1f1712';
-        ctx.beginPath(); ctx.roundRect(kx - 13, ky - 2, 26, 26, [13, 13, 0, 0]); ctx.fill();
-        // Cozy red wooden pitched roof
-        ctx.fillStyle = '#b91c1c';
-        ctx.beginPath(); ctx.moveTo(kx - 44, ky - 14); ctx.lineTo(kx, ky - 50); ctx.lineTo(kx + 44, ky - 14); ctx.closePath(); ctx.fill(); ctx.stroke();
-        // Tiny paw badge on roof
-        ctx.font = '15px Segoe UI Emoji'; ctx.textAlign = 'center';
-        ctx.fillText('🐾', kx, ky - 22);
-        // Hover label
-        ctx.fillStyle = 'rgba(42,38,32,0.86)'; ctx.beginPath(); ctx.roundRect(kx - 46, ky - 76, 92, 22, 11); ctx.fill();
-        ctx.fillStyle = '#f7dba0'; ctx.font = 'bold 11px Segoe UI'; ctx.fillText('Evcil Hayvan', kx, ky - 61);
+        drawShadow(kx, ky + 28, 62, 18, 0.30);
+        if (SPR_KENNEL.complete && SPR_KENNEL.naturalWidth > 0) {
+          ctx.drawImage(SPR_KENNEL, kx - 58, ky - 112, 116, 148);
+        } else {
+          ctx.fillStyle = '#92623a'; ctx.strokeStyle = '#3b2412'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.roundRect(kx - 36, ky - 18, 72, 42, 6); ctx.fill(); ctx.stroke();
+        }
+        // Incubating eggs resting inside the straw nest
+        if (Array.isArray(state.eggNest) && state.eggNest.length) {
+          state.eggNest.slice(0, 3).forEach((slot, i) => {
+            const eg = (typeof PET_EGGS !== 'undefined' && PET_EGGS.find((e) => e.id === slot.eggId)) || { ico: '🥚' };
+            const ex = kx + (i - Math.min(state.eggNest.length - 1, 2) / 2) * 18;
+            const ey = ky + 10 + Math.sin(t * 7 + i) * 2;
+            const left = Math.max(0, Math.ceil((slot.readyAt - Date.now()) / 1000));
+            ctx.font = '18px Segoe UI'; ctx.textAlign = 'center';
+            ctx.fillText(eg.ico, ex, ey);
+            ctx.font = 'bold 9px Segoe UI'; ctx.fillStyle = '#fef08a';
+            ctx.fillText(`${left}s`, ex, ey - 16);
+          });
+        }
+        // Show owned pets relaxing right beside the kennel!
+        if (Array.isArray(state.pets) && state.pets.length && typeof PET_SPECIES !== 'undefined') {
+          const idlePets = state.pets.filter((p) => !(state.petFollow && p.id === state.activePetId)).slice(0, 5);
+          idlePets.forEach((p, idx) => {
+            const sp = PET_SPECIES[p.species] || PET_SPECIES.cat;
+            const px = kx - 48 + idx * 24;
+            const py = ky + 44 + Math.sin(t * 3 + idx) * 2;
+            ctx.font = '20px Segoe UI'; ctx.textAlign = 'center';
+            ctx.fillText(sp.ico, px, py);
+          });
+        }
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(42,38,32,0.88)'; ctx.beginPath(); ctx.roundRect(kx - 48, ky - 134, 96, 22, 11); ctx.fill();
+        ctx.fillStyle = '#f7dba0'; ctx.font = 'bold 11px Segoe UI'; ctx.fillText('🐾 Kulübe', kx, ky - 119);
         ctx.textAlign = 'left';
       }
       remotePlayers.forEach((rp) => { if (rp.scene === 'farm' && rp.instanceOwner && rp.instanceOwner === getMyInstanceOwner()) drawRemotePlayer(rp); });
@@ -5151,11 +5274,32 @@
       galaxydragon: { name: 'Galaktik Ejderha', ico: '🌌', rarity: 'Mistik', color: '#a855f7', buff: 'para', buffBase: 35, mystic: true },
     };
     const PET_EGGS = [
-      { id: 'common', name: 'Sıradan Yumurta', ico: '🥚', price: 2500, pools: [['Yaygın', 0.65], ['Nadir', 0.30], ['Destansı', 0.05]] },
-      { id: 'rare', name: 'Nadir Yumurta', ico: '🥈', price: 12000, pools: [['Yaygın', 0.25], ['Nadir', 0.55], ['Destansı', 0.18], ['Mistik', 0.02]] },
-      { id: 'epic', name: 'Destansı Yumurta', ico: '💜', price: 45000, pools: [['Nadir', 0.45], ['Destansı', 0.42], ['Mistik', 0.13]] },
-      { id: 'mystic', name: 'Mistik Yumurta', ico: '🌟', price: 180000, pools: [['Destansı', 0.55], ['Mistik', 0.45]] },
+      { id: 'common', name: 'Sıradan Yumurta', ico: '🥚', price: 2500, hatchSec: 15, pools: [['Yaygın', 0.65], ['Nadir', 0.30], ['Destansı', 0.05]] },
+      { id: 'rare', name: 'Nadir Yumurta', ico: '🥈', price: 12000, hatchSec: 30, pools: [['Yaygın', 0.25], ['Nadir', 0.55], ['Destansı', 0.18], ['Mistik', 0.02]] },
+      { id: 'epic', name: 'Destansı Yumurta', ico: '💜', price: 45000, hatchSec: 45, pools: [['Nadir', 0.45], ['Destansı', 0.42], ['Mistik', 0.13]] },
+      { id: 'mystic', name: 'Mistik Yumurta', ico: '🌟', price: 180000, hatchSec: 60, pools: [['Destansı', 0.55], ['Mistik', 0.45]] },
     ];
+    function checkEggHatch() {
+      if (!Array.isArray(state.eggNest) || !state.eggNest.length) return;
+      const now = Date.now();
+      let hatched = false;
+      for (let i = state.eggNest.length - 1; i >= 0; i--) {
+        const slot = state.eggNest[i];
+        if (now >= slot.readyAt) {
+          state.eggNest.splice(i, 1);
+          const eg = PET_EGGS.find((e) => e.id === slot.eggId) || PET_EGGS[0];
+          let r = Math.random(), rarity = eg.pools[0][0];
+          for (const [rn, ch] of eg.pools) { r -= ch; if (r <= 0) { rarity = rn; break; } }
+          const cands = Object.entries(PET_SPECIES).filter(([, s]) => s.rarity === rarity);
+          const [spId, sp] = cands[Math.floor(Math.random() * cands.length)];
+          createPet(spId);
+          hatched = true;
+          toast(`🐣 Yuvadaki yumurta çatladı: ${sp.ico} ${sp.name} (${sp.rarity})!`, sp.mystic ? '#c084fc' : '#f7dba0');
+        }
+      }
+      if (hatched) { save(); if (petModal?.classList.contains('open')) renderPetModal(); }
+    }
+    setInterval(checkEggHatch, 1500);
     const petPos = { x: 1200, y: 865, walkAcc: 0 };
     if (!Array.isArray(state.pets)) state.pets = [];
     if (state.petFollow === undefined) state.petFollow = true;
@@ -5212,21 +5356,31 @@
         const b = document.createElement('button');
         b.style.cssText = 'display:flex;flex-direction:column;align-items:flex-start;padding:8px 10px;border-radius:10px;';
         b.disabled = state.balance < eg.price;
-        b.innerHTML = `<b>${eg.ico} ${eg.name}</b><small style="color:#f7dba0;">${fmt(eg.price)}</small>`;
+        b.innerHTML = `<b>${eg.ico} ${eg.name}</b><small style="color:#f7dba0;">${fmt(eg.price)} · ⏱ ${eg.hatchSec}sn</small>`;
         b.onclick = () => {
           applyBalanceDelta(-eg.price);
-          let r = Math.random(), rarity = eg.pools[0][0];
-          for (const [rn, ch] of eg.pools) { r -= ch; if (r <= 0) { rarity = rn; break; } }
-          const cands = Object.entries(PET_SPECIES).filter(([, s]) => s.rarity === rarity);
-          const [spId, sp] = cands[Math.floor(Math.random() * cands.length)];
-          createPet(spId);
-          toast(`${eg.ico} Yumurtadan ${sp.ico} ${sp.name} (${sp.rarity}) çıktı!`, sp.mystic ? '#c084fc' : '#f7dba0');
+          state.eggNest.push({ eggId: eg.id, readyAt: Date.now() + eg.hatchSec * 1000 });
+          save();
+          toast(`${eg.ico} Yumurta yuvaya konuldu! (${eg.hatchSec}sn sonra çatlar)`, '#f7dba0');
           renderPetModal();
         };
         eggsEl.appendChild(b);
       });
 
       listEl.innerHTML = '';
+      if (state.eggNest && state.eggNest.length) {
+        const nestBox = document.createElement('div');
+        nestBox.style.cssText = 'margin-bottom:8px;display:flex;flex-wrap:wrap;gap:6px;';
+        state.eggNest.forEach((slot) => {
+          const eg = PET_EGGS.find((e) => e.id === slot.eggId) || PET_EGGS[0];
+          const left = Math.max(0, Math.ceil((slot.readyAt - Date.now()) / 1000));
+          const pill = document.createElement('span');
+          pill.className = 'stat-pill';
+          pill.textContent = `${eg.ico} Yuvada (${left}sn)`;
+          nestBox.appendChild(pill);
+        });
+        listEl.appendChild(nestBox);
+      }
       if (!state.pets.length) {
         const pickRow = document.createElement('div');
         pickRow.style.cssText = 'display:flex;gap:8px;';
