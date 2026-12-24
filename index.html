@@ -2882,6 +2882,10 @@
         for (let i = mine.nodes.length - 1; i >= 0; i--) {
           const n = mine.nodes[i];
           if (Math.hypot(wx - n.x, wy - n.y) < 42) {
+            if (Math.hypot(player.x - n.x, player.y - n.y) > 95) {
+              toast('⛏️ Madeni kırmak için daha yakına gel!', '#fde047');
+              return;
+            }
             mineCooldown = 0.42;
             const pwr = (PICKAXES[(state.pickaxeLevel || 1) - 1]?.power) || 1;
             n.hp -= pwr; n.shake = 0.22; playSfx('mine');
@@ -4718,7 +4722,7 @@
         });
       } else {
         remotePlayers.forEach((rp) => {
-          if (rp.scene === 'town' && rp.inExpedition && rp.instanceOwner && rp.instanceOwner === getMyInstanceOwner()) {
+          if (rp.scene === 'town' && rp.inExpedition) {
             list.push({ y: rp.y, fn: () => drawRemotePlayer(rp) });
           }
         });
