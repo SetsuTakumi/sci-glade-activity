@@ -328,6 +328,18 @@
     </div>
   </div>
 
+  <!-- PET KENNEL MODAL -->
+  <div id="pet-modal" class="modal">
+    <div class="card" style="width:520px; max-width:94vw;">
+      <h2><span>🐾 Evcil Hayvan Kulübesi</span><button id="btn-close-pet">✕</button></h2>
+      <div id="pet-summary" class="inv-stats" style="margin-bottom:10px;"></div>
+      <div style="font-size:12px;font-weight:700;color:#f7dba0;margin-bottom:6px;">🥚 Yumurtalar (Şansa Göre Çıkar)</div>
+      <div id="pet-eggs" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;"></div>
+      <div style="font-size:12px;font-weight:700;color:#f7dba0;margin-bottom:6px;">🐾 Hayvanların</div>
+      <div id="pet-list" style="display:flex;flex-direction:column;gap:7px;max-height:220px;overflow-y:auto;"></div>
+    </div>
+  </div>
+
   <!-- CAFE MODAL -->
   <div id="cafe-modal" class="modal">
     <div class="card" style="width:460px; max-width:94vw;">
@@ -1015,6 +1027,7 @@
       if (scene === 'farm') {
         if (Math.hypot(wx - FARM_W / 2, wy - (FARM_H - 75)) < 110) return () => enterScene('town');
         if (Math.hypot(wx - FARM_W / 2, wy - 315) < 120) return () => enterScene('house');
+        if (Math.hypot(wx - (FARM_W / 2 + 195), wy - (FARM_H - 135)) < 75) return () => openPetModal();
         return null;
       }
       if (scene === 'house') {
@@ -3704,7 +3717,10 @@
           }
         });
       }
-      if (!player.inBoat) list.push({ y: player.y, fn: () => drawChar(player.x, player.y, '#79a8b8', '#444f5c', 'Sen', player.moving ? Math.abs(Math.sin(t * 11)) * 3.5 : 0) });
+      if (!player.inBoat) {
+        list.push({ y: petPos.y, fn: () => drawActivePet() });
+        list.push({ y: player.y, fn: () => drawChar(player.x, player.y, '#79a8b8', '#444f5c', 'Sen', player.moving ? Math.abs(Math.sin(t * 11)) * 3.5 : 0) });
+      }
       list.sort((a, b) => a.y - b.y).forEach((o) => o.fn());
       // Render pixel hit sparks, bullets & floating damage numbers on top!
       mine.particles.forEach((p) => {
@@ -3917,7 +3933,29 @@
         ctx.fillStyle = '#d9b468'; ctx.beginPath(); ctx.ellipse(sx, sy - 66, 20, 5.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.beginPath(); ctx.roundRect(sx - 10, sy - 79, 20, 14, [6, 6, 2, 2]); ctx.fill(); ctx.stroke();
       }
+      // Cozy Pet Kennel right beside the farm entrance!
+      {
+        const kx = FARM_W / 2 + 195, ky = FARM_H - 135;
+        drawShadow(kx, ky + 20, 48, 16, 0.3);
+        ctx.fillStyle = '#92623a'; ctx.strokeStyle = '#3b2412'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(kx - 36, ky - 18, 72, 42, 6); ctx.fill(); ctx.stroke();
+        // Cute arched kennel doorway
+        ctx.fillStyle = '#1f1712';
+        ctx.beginPath(); ctx.roundRect(kx - 13, ky - 2, 26, 26, [13, 13, 0, 0]); ctx.fill();
+        // Cozy red wooden pitched roof
+        ctx.fillStyle = '#b91c1c';
+        ctx.beginPath(); ctx.moveTo(kx - 44, ky - 14); ctx.lineTo(kx, ky - 50); ctx.lineTo(kx + 44, ky - 14); ctx.closePath(); ctx.fill(); ctx.stroke();
+        // Tiny paw badge on roof
+        ctx.font = '15px Segoe UI Emoji'; ctx.textAlign = 'center';
+        ctx.fillText('🐾', kx, ky - 22);
+        // Hover label
+        ctx.fillStyle = 'rgba(42,38,32,0.86)'; ctx.beginPath(); ctx.roundRect(kx - 46, ky - 76, 92, 22, 11); ctx.fill();
+        ctx.fillStyle = '#f7dba0'; ctx.font = 'bold 11px Segoe UI'; ctx.fillText('Evcil Hayvan', kx, ky - 61);
+        ctx.textAlign = 'left';
+      }
       remotePlayers.forEach((rp) => { if (rp.scene === 'farm' && rp.instanceOwner && rp.instanceOwner === getMyInstanceOwner()) drawRemotePlayer(rp); });
+      drawActivePet();
+      drawActivePet();
       drawChar(player.x, player.y, '#79a8b8', '#444f5c', 'Sen', player.moving ? Math.abs(Math.sin(t * 11)) * 3.5 : 0);
     }
 
@@ -3979,6 +4017,7 @@
       });
       mine.particles.forEach((p) => { ctx.fillStyle = p.color; ctx.globalAlpha = Math.max(0, p.life * 2); ctx.beginPath(); ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2); ctx.fill(); }); ctx.globalAlpha = 1;
       remotePlayers.forEach((rp) => { if (rp.scene === 'mine') drawRemotePlayer(rp); });
+      drawActivePet();
       drawChar(player.x, player.y, '#79a8b8', '#444f5c', 'Sen', player.moving ? Math.abs(Math.sin(t * 11)) * 3.5 : 0);
     }
 
@@ -4035,6 +4074,7 @@
       ctx.fillText('🚪 ÇIKIŞ (Tarla)', HOUSE_W / 2, HOUSE_H - 70); ctx.textAlign = 'left';
       // Remote players inside the same private house room
       remotePlayers.forEach((rp) => { if (rp.scene === 'house' && rp.instanceOwner && rp.instanceOwner === getMyInstanceOwner()) drawRemotePlayer(rp); });
+      drawActivePet();
       drawChar(player.x, player.y, '#79a8b8', '#444f5c', 'Sen', player.moving ? Math.abs(Math.sin(t * 11)) * 3.5 : 0);
     }
 
@@ -4626,10 +4666,193 @@
     });
 
     let last = performance.now();
+    // ==================== PET KENNEL & FOLLOWING PETS ====================
+    const PET_SPECIES = {
+      cat: { name: 'Kedi', ico: '🐱', rarity: 'Yaygın', color: '#f59e0b', buff: 'para', buffBase: 4 },
+      dog: { name: 'Köpek', ico: '🐶', rarity: 'Yaygın', color: '#b45309', buff: 'xp', buffBase: 5 },
+      bunny: { name: 'Tavşan', ico: '🐰', rarity: 'Yaygın', color: '#f8fafc', buff: 'sans', buffBase: 4 },
+      fox: { name: 'Kızıl Tilki', ico: '🦊', rarity: 'Nadir', color: '#ea580c', buff: 'para', buffBase: 9 },
+      owl: { name: 'Kar Baykuşu', ico: '🦉', rarity: 'Nadir', color: '#cbd5e1', buff: 'xp', buffBase: 10 },
+      deer: { name: 'Orman Geyiği', ico: '🦌', rarity: 'Nadir', color: '#a16207', buff: 'sans', buffBase: 9 },
+      wolf: { name: 'Buz Kurdu', ico: '🐺', rarity: 'Destansı', color: '#60a5fa', buff: 'hasar', buffBase: 16 },
+      goldcat: { name: 'Altın Kedi', ico: '✨', rarity: 'Destansı', color: '#facc15', buff: 'para', buffBase: 18 },
+      phoenix: { name: 'Anka Yavrusu', ico: '🔥', rarity: 'Destansı', color: '#f97316', buff: 'xp', buffBase: 18 },
+      firedragon: { name: 'Ateş Ejderhası', ico: '🐉', rarity: 'Mistik', color: '#ef4444', buff: 'hasar', buffBase: 30, mystic: true },
+      icedragon: { name: 'Buz Ejderhası', ico: '🐲', rarity: 'Mistik', color: '#38bdf8', buff: 'sans', buffBase: 30, mystic: true },
+      galaxydragon: { name: 'Galaktik Ejderha', ico: '🌌', rarity: 'Mistik', color: '#a855f7', buff: 'para', buffBase: 35, mystic: true },
+    };
+    const PET_EGGS = [
+      { id: 'common', name: 'Sıradan Yumurta', ico: '🥚', price: 2500, pools: [['Yaygın', 0.65], ['Nadir', 0.30], ['Destansı', 0.05]] },
+      { id: 'rare', name: 'Nadir Yumurta', ico: '🥈', price: 12000, pools: [['Yaygın', 0.25], ['Nadir', 0.55], ['Destansı', 0.18], ['Mistik', 0.02]] },
+      { id: 'epic', name: 'Destansı Yumurta', ico: '💜', price: 45000, pools: [['Nadir', 0.45], ['Destansı', 0.42], ['Mistik', 0.13]] },
+      { id: 'mystic', name: 'Mistik Yumurta', ico: '🌟', price: 180000, pools: [['Destansı', 0.55], ['Mistik', 0.45]] },
+    ];
+    const petPos = { x: 1200, y: 865, walkAcc: 0 };
+    if (!Array.isArray(state.pets)) state.pets = [];
+    if (state.petFollow === undefined) state.petFollow = true;
+    const petModal = document.getElementById('pet-modal');
+    function petXpNeed(lv) { return 40 + lv * 25; }
+    function addPetXp(pet, amt) {
+      if (!pet) return;
+      pet.xp = (pet.xp || 0) + amt;
+      while ((pet.level || 1) < 100 && pet.xp >= petXpNeed(pet.level || 1)) {
+        pet.xp -= petXpNeed(pet.level || 1);
+        pet.level = (pet.level || 1) + 1;
+        toast(`🎉 ${pet.name} seviye atladı → Lv.${pet.level}!`, '#facc15');
+      }
+    }
+    function petBuffText(pet) {
+      const sp = PET_SPECIES[pet.species] || PET_SPECIES.cat;
+      const pct = Math.round(sp.buffBase * (1 + ((pet.level || 1) - 1) * 0.08));
+      const lbl = sp.buff === 'para' ? 'Para' : sp.buff === 'xp' ? 'XP' : sp.buff === 'sans' ? 'Şans' : 'Hasar';
+      return `+${pct}% ${lbl}`;
+    }
+    function createPet(speciesId, customName) {
+      const sp = PET_SPECIES[speciesId];
+      const pet = {
+        id: 'p_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+        species: speciesId,
+        name: customName || sp.name,
+        level: 1,
+        xp: 0,
+        hunger: 100,
+      };
+      state.pets.push(pet);
+      state.activePetId = pet.id;
+      state.petFollow = true;
+      save();
+      return pet;
+    }
+    function openPetModal() {
+      if (!petModal) return;
+      closeAll();
+      petModal.classList.add('open');
+      renderPetModal();
+    }
+    document.getElementById('btn-close-pet')?.addEventListener('click', () => petModal?.classList.remove('open'));
+    function renderPetModal() {
+      const sum = document.getElementById('pet-summary');
+      const eggsEl = document.getElementById('pet-eggs');
+      const listEl = document.getElementById('pet-list');
+      if (!sum || !eggsEl || !listEl) return;
+      const active = state.pets.find((p) => p.id === state.activePetId) || null;
+      sum.innerHTML = `<div>💰 Bakiye: <b>${fmt(state.balance)}</b></div><div>🐾 Sahip: <b>${state.pets.length}</b></div><div>${active ? `✨ Aktif: <b>${active.name} (Lv.${active.level})</b>` : 'Başlangıç için ücretsiz Kedi/Köpek seç!'}</div>`;
+
+      eggsEl.innerHTML = '';
+      PET_EGGS.forEach((eg) => {
+        const b = document.createElement('button');
+        b.style.cssText = 'display:flex;flex-direction:column;align-items:flex-start;padding:8px 10px;border-radius:10px;';
+        b.disabled = state.balance < eg.price;
+        b.innerHTML = `<b>${eg.ico} ${eg.name}</b><small style="color:#f7dba0;">${fmt(eg.price)}</small>`;
+        b.onclick = () => {
+          applyBalanceDelta(-eg.price);
+          let r = Math.random(), rarity = eg.pools[0][0];
+          for (const [rn, ch] of eg.pools) { r -= ch; if (r <= 0) { rarity = rn; break; } }
+          const cands = Object.entries(PET_SPECIES).filter(([, s]) => s.rarity === rarity);
+          const [spId, sp] = cands[Math.floor(Math.random() * cands.length)];
+          createPet(spId);
+          toast(`${eg.ico} Yumurtadan ${sp.ico} ${sp.name} (${sp.rarity}) çıktı!`, sp.mystic ? '#c084fc' : '#f7dba0');
+          renderPetModal();
+        };
+        eggsEl.appendChild(b);
+      });
+
+      listEl.innerHTML = '';
+      if (!state.pets.length) {
+        const pickRow = document.createElement('div');
+        pickRow.style.cssText = 'display:flex;gap:8px;';
+        [['cat', '🐱 Ücretsiz Kedi Seç'], ['dog', '🐶 Ücretsiz Köpek Seç']].forEach(([sid, txt]) => {
+          const btn = document.createElement('button');
+          btn.className = 'warm'; btn.style.flex = '1'; btn.textContent = txt;
+          btn.onclick = () => { createPet(sid); toast(`${txt} alındı!`); renderPetModal(); };
+          pickRow.appendChild(btn);
+        });
+        listEl.appendChild(pickRow);
+        return;
+      }
+      state.pets.forEach((pet) => {
+        const sp = PET_SPECIES[pet.species] || PET_SPECIES.cat;
+        const isAct = state.activePetId === pet.id;
+        const row = document.createElement('div'); row.className = 'row';
+        row.innerHTML = `<div class="row-main"><div class="item-ico" style="font-size:20px;">${sp.ico}</div><div><b>${pet.name}</b> <small style="color:#f7dba0;">Lv.${pet.level} · ${sp.rarity}</small><br/><small>${petBuffText(pet)} · Tokluk %${pet.hunger || 100} · XP ${pet.xp}/${petXpNeed(pet.level)}</small></div></div>`;
+        const acts = document.createElement('div'); acts.style.cssText = 'display:flex;gap:4px;';
+        const fBtn = document.createElement('button');
+        fBtn.textContent = (isAct && state.petFollow) ? 'Bırak' : 'Gezdir';
+        fBtn.className = (isAct && state.petFollow) ? 'warm' : 'sky';
+        fBtn.onclick = () => {
+          if (isAct && state.petFollow) state.petFollow = false;
+          else { state.activePetId = pet.id; state.petFollow = true; }
+          save(); renderPetModal();
+        };
+        const feedBtn = document.createElement('button');
+        feedBtn.textContent = '🍖'; feedBtn.title = 'Besle (150 ₺ · +30 XP)'; feedBtn.disabled = state.balance < 150;
+        feedBtn.onclick = () => {
+          applyBalanceDelta(-150);
+          pet.hunger = 100; addPetXp(pet, 30); save(); renderPetModal();
+        };
+        const rnBtn = document.createElement('button');
+        rnBtn.textContent = '✏️'; rnBtn.title = 'İsim Değiştir';
+        rnBtn.onclick = () => {
+          const next = prompt('Evcil hayvanının yeni adı:', pet.name);
+          if (next && next.trim()) { pet.name = next.trim().slice(0, 18); save(); renderPetModal(); }
+        };
+        acts.appendChild(fBtn); acts.appendChild(feedBtn); acts.appendChild(rnBtn);
+        row.appendChild(acts); listEl.appendChild(row);
+      });
+    }
+    function drawActivePet() {
+      if (!state.petFollow || !state.activePetId) return;
+      const pet = state.pets.find((p) => p.id === state.activePetId);
+      if (!pet) return;
+      const sp = PET_SPECIES[pet.species] || PET_SPECIES.cat;
+      const bounce = Math.abs(Math.sin(t * 9)) * (player.moving ? 4 : 1.5);
+      const px = petPos.x, py = petPos.y - bounce;
+      ctx.save();
+      if (sp.mystic) {
+        ctx.fillStyle = sp.color + '44';
+        ctx.beginPath(); ctx.arc(px, py - 10, 22 + Math.sin(t * 5) * 3, 0, Math.PI * 2); ctx.fill();
+      }
+      drawShadow(petPos.x, petPos.y + 4, 12, 5, 0.25);
+      ctx.font = '24px Segoe UI Emoji'; ctx.textAlign = 'center';
+      ctx.fillText(sp.ico, px, py);
+      ctx.font = 'bold 10px Segoe UI';
+      const lbl = `${pet.name} Lv.${pet.level}`;
+      const lw = ctx.measureText(lbl).width + 12;
+      ctx.fillStyle = 'rgba(28,24,20,0.82)';
+      ctx.beginPath(); ctx.roundRect(px - lw / 2, py - 38, lw, 16, 8); ctx.fill();
+      ctx.fillStyle = sp.mystic ? '#e9d5ff' : '#fbf6eb';
+      ctx.fillText(lbl, px, py - 27);
+      ctx.textAlign = 'left';
+      ctx.restore();
+    }
+
     function loop(now) {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       update(dt);
+      // Smoothly move following pet & grant walk XP!
+      if (state.petFollow && state.activePetId) {
+        const pet = state.pets.find((p) => p.id === state.activePetId);
+        if (pet) {
+          const tx = player.x - (player.facing || 1) * 34;
+          const ty = player.y + 6;
+          const dist = Math.hypot(tx - petPos.x, ty - petPos.y);
+          if (dist > 220) { petPos.x = tx; petPos.y = ty; }
+          else {
+            petPos.x += (tx - petPos.x) * Math.min(1, dt * 6);
+            petPos.y += (ty - petPos.y) * Math.min(1, dt * 6);
+          }
+          if (player.moving) {
+            petPos.walkAcc += dt;
+            if (petPos.walkAcc >= 4.0) {
+              petPos.walkAcc = 0;
+              pet.hunger = Math.max(10, (pet.hunger || 100) - 1);
+              addPetXp(pet, 6);
+              save();
+            }
+          }
+        }
+      }
       if (boatOwnerId) {
         const owner = remotePlayers.get(boatOwnerId);
         if (player.inBoat && owner && owner.inBoat) {
