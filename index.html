@@ -2141,6 +2141,134 @@
     if (!state.magnets) state.magnets = {};
     if (!Array.isArray(state.ownedOutfits)) state.ownedOutfits = [];
     if (!Array.isArray(state.eggNest)) state.eggNest = [];
+    if (!Array.isArray(state.ownedCars)) state.ownedCars = [];
+    if (!state.activeCarId) state.activeCarId = null;
+    const CARS = [
+      { id: 'scooter',   name: 'SCI Elektrikli Scooter',  ico: '🛴', kind: 'scooter',   price: 25000,       speedMult: 1.45, body: '#38bdf8', accent: '#e0f2fe', glow: null,      desc: 'Hafif & çevik • 1.45× hız' },
+      { id: 'hatch',     name: 'Şehir Hatchback',         ico: '🚗', kind: 'hatch',     price: 180000,      speedMult: 1.75, body: '#22c55e', accent: '#dcfce7', glow: null,      desc: 'Ekonomik şehir aracı • 1.75× hız' },
+      { id: 'sedan',     name: 'Klasik Sedan',            ico: '🚘', kind: 'sedan',     price: 1250000,     speedMult: 2.05, body: '#3b82f6', accent: '#dbeafe', glow: null,      desc: 'Konforlu & şık • 2.05× hız' },
+      { id: 'muscle',    name: 'Kızıl Muscle GT',         ico: '🏎️', kind: 'muscle',    price: 8500000,     speedMult: 2.35, body: '#dc2626', accent: '#fef08a', glow: '#ef4444', desc: 'V8 yarış şeritli • 2.35× hız' },
+      { id: 'suv',       name: 'Lüks Zırhlı SUV',         ico: '🚙', kind: 'suv',       price: 45000000,    speedMult: 2.65, body: '#1e293b', accent: '#94a3b8', glow: '#38bdf8', desc: 'Ağır zırhlı konfor • 2.65× hız' },
+      { id: 'super',     name: 'Apex Süper Spor',         ico: '🏁', kind: 'super',     price: 280000000,   speedMult: 3.05, body: '#f97316', accent: '#fef08a', glow: '#f97316', desc: 'GT kanat & neon alt • 3.05× hız' },
+      { id: 'hyper',     name: 'Nebula Hiperkar',         ico: '⚡', kind: 'hyper',     price: 1500000000,  speedMult: 3.50, body: '#9333ea', accent: '#38bdf8', glow: '#c084fc', desc: '1.5 Milyar • Plazma izli • 3.50× hız' },
+      { id: 'sovereign', name: 'SCI İmparator Limuzin',   ico: '👑', kind: 'sovereign', price: 8000000000,  speedMult: 4.00, body: '#171324', accent: '#fde047', glow: '#fde047', desc: '8 Milyar • Altın taçlı VIP • 4.00× hız' },
+    ];
+    let carHeading = 0, carExhaust = [];
+    const getActiveCar = () => (state.activeCarId && state.ownedCars.includes(state.activeCarId)) ? CARS.find((c) => c.id === state.activeCarId) || null : null;
+    function toggleCar() {
+      const car = getActiveCar();
+      if (!car) return toast('🚗 Önce Market → Araçlar bölümünden bir araç al! (Kısayol: C)', '#fde047');
+      if (player.inBoat) return toast('⛵ Önce tekneden in!');
+      if (scene === 'house' || scene === 'cafe' || scene === 'mine') return toast('🚗 İç mekanlarda araç kullanılamaz!');
+      player.inCar = !player.inCar;
+      if (player.inCar) {
+        fs.mode = 'idle'; isCharging = false; castCharge = 0;
+        toast(`${car.ico} ${car.name} çalıştırıldı! (${car.speedMult}× hız • C ile in)`, car.accent || '#fde047');
+        try { playSfx('upgrade'); } catch {}
+      } else {
+        toast(`${car.ico} Araçtan indin.`);
+      }
+    }
+    function drawCarModel(x, y, heading, car, moving) {
+      const isLim = car.kind === 'sovereign';
+      const isHyp = car.kind === 'hyper' || car.kind === 'super';
+      const isSct = car.kind === 'scooter';
+      const isSuv = car.kind === 'suv';
+      const L = isLim ? 58 : (isSct ? 24 : (isSuv ? 44 : (isHyp ? 46 : 40)));
+      const W = isLim ? 22 : (isSct ? 11 : (isSuv ? 24 : (isHyp ? 22 : 20)));
+      const bounce = moving ? Math.sin(t * 24) * 1.1 : Math.sin(t * 3.5) * 0.4;
+      const wheelRot = moving ? t * 22 : 0;
+
+      ctx.save();
+      ctx.translate(x, y + bounce);
+      // Soft ground shadow
+      ctx.save(); ctx.rotate(heading);
+      ctx.fillStyle = 'rgba(0,0,0,0.34)';
+      ctx.beginPath(); ctx.ellipse(0, 4, L * 0.62, W * 0.66, 0, 0, Math.PI * 2); ctx.fill();
+      // Pulsing neon underglow on luxury/super cars!
+      if (car.glow) {
+        const gp = 0.34 + 0.16 * Math.sin(t * 6);
+        const ng = ctx.createRadialGradient(0, 0, 4, 0, 0, L * 0.78);
+        ng.addColorStop(0, `${car.glow}${Math.round(gp * 255).toString(16).padStart(2, '0')}`);
+        ng.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = ng; ctx.beginPath(); ctx.ellipse(0, 0, L * 0.78, W * 0.85, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      // Subtle headlight beams
+      const hl = ctx.createLinearGradient(L * 0.45, 0, L * 0.45 + 68, 0);
+      hl.addColorStop(0, 'rgba(255,250,210,0.30)'); hl.addColorStop(1, 'rgba(255,250,210,0)');
+      ctx.fillStyle = hl;
+      ctx.beginPath(); ctx.moveTo(L * 0.44, -W * 0.38); ctx.lineTo(L * 0.44 + 68, -W * 1.05); ctx.lineTo(L * 0.44 + 68, W * 1.05); ctx.lineTo(L * 0.44, W * 0.38); ctx.closePath(); ctx.fill();
+
+      if (isSct) {
+        // Sleek electric scooter!
+        ctx.fillStyle = '#0f172a'; ctx.fillRect(-L/2, -3, L, 6);
+        ctx.fillStyle = car.body; ctx.beginPath(); ctx.roundRect(-L*0.45, -4.5, L*0.9, 9, 4); ctx.fill();
+        ctx.fillStyle = '#1e293b'; ctx.fillRect(L*0.25, -8, 3.5, 16);
+        ctx.fillStyle = '#e0f2fe'; ctx.fillRect(L*0.42, -2.5, 3, 5);
+        ctx.fillStyle = '#ef4444'; ctx.fillRect(-L*0.46, -2.5, 2.5, 5);
+      } else {
+        // Spinning tires
+        const wx = L * 0.30, wy = W * 0.50;
+        for (const sx of [-wx, wx]) {
+          for (const sy of [-wy, wy]) {
+            ctx.fillStyle = '#111827';
+            ctx.beginPath(); ctx.roundRect(sx - 6, sy - 3, 12, 6, 2); ctx.fill();
+            ctx.fillStyle = car.accent;
+            ctx.fillRect(sx - 2 + Math.sin(wheelRot) * 1.5, sy - 1.5, 4, 3);
+          }
+        }
+        // Main contoured chassis
+        ctx.fillStyle = car.body; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.roundRect(-L/2, -W/2, L, W, isHyp ? 9 : 6); ctx.fill(); ctx.stroke();
+        // Glossy metallic roof & trim
+        ctx.fillStyle = 'rgba(255,255,255,0.16)';
+        ctx.beginPath(); ctx.roundRect(-L*0.46, -W*0.42, L*0.92, W*0.32, 4); ctx.fill();
+        // Racing stripes on Muscle / Super / Hyper
+        if (car.kind === 'muscle' || isHyp) {
+          ctx.fillStyle = car.accent;
+          ctx.fillRect(-L*0.46, -3.5, L*0.92, 2.2);
+          ctx.fillRect(-L*0.46, 1.3, L*0.92, 2.2);
+        }
+        // Gold luxury side trim on Sovereign Limousine
+        if (isLim) {
+          ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.roundRect(-L*0.48, -W*0.48, L*0.96, W*0.96, 6); ctx.stroke();
+        }
+        // Tinted panoramic cabin & windshield reflection streak
+        const cabX = isLim ? -L*0.28 : (isSuv ? -L*0.34 : -L*0.22);
+        const cabW = isLim ? L*0.56 : (isSuv ? L*0.64 : L*0.46);
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath(); ctx.roundRect(cabX, -W*0.36, cabW, W*0.72, 4); ctx.fill();
+        ctx.fillStyle = 'rgba(186,230,253,0.42)';
+        ctx.beginPath(); ctx.moveTo(cabX + cabW - 9, -W*0.32); ctx.lineTo(cabX + cabW - 2, -W*0.32); ctx.lineTo(cabX + cabW - 6, W*0.32); ctx.lineTo(cabX + cabW - 12, W*0.32); ctx.closePath(); ctx.fill();
+        // Rear GT Spoiler Wing (Super & Hyper)
+        if (isHyp) {
+          ctx.fillStyle = '#0f172a'; ctx.fillRect(-L*0.50, -W*0.54, 5, W*1.08);
+          ctx.fillStyle = car.accent; ctx.fillRect(-L*0.49, -W*0.54, 2, W*1.08);
+        }
+        // Dual LED headlights & red brake tail lights
+        ctx.fillStyle = '#fefce8';
+        ctx.fillRect(L*0.45, -W*0.36, 4, 4); ctx.fillRect(L*0.45, W*0.36 - 4, 4, 4);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(-L*0.49, -W*0.36, 3.5, 4); ctx.fillRect(-L*0.49, W*0.36 - 4, 3.5, 4);
+      }
+      ctx.restore();
+      // Floating Golden Crown above SCI Sovereign Limousine!
+      if (isLim) {
+        const cb = Math.sin(t * 4.5) * 2.5;
+        ctx.fillStyle = '#fde047'; ctx.strokeStyle = '#1f1614'; ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(-10, -24 + cb); ctx.lineTo(-12, -35 + cb); ctx.lineTo(-4, -29 + cb);
+        ctx.lineTo(0, -39 + cb); ctx.lineTo(4, -29 + cb); ctx.lineTo(12, -35 + cb); ctx.lineTo(10, -24 + cb);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+      // Subtle car badge label above
+      ctx.font = 'bold 10px Segoe UI'; ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(0,0,0,0.58)'; ctx.beginPath(); ctx.roundRect(-28, -46 - (isLim ? 10 : 0), 56, 14, 7); ctx.fill();
+      ctx.fillStyle = car.accent || '#f8fafc'; ctx.fillText(`${car.ico} ${car.speedMult}×`, 0, -35 - (isLim ? 10 : 0));
+      ctx.textAlign = 'left';
+      ctx.restore();
+    }
     const totalFert = () => (state.fertilizers.t1 || 0) + (state.fertilizers.t2 || 0) + (state.fertilizers.t3 || 0);
     let mktBuyQty = 1;
     function renderMarket() {
@@ -2291,6 +2419,35 @@
             state.look = { ...(state.look || {}), shirtColor: of.color, hatStyle: of.hat };
             save(); updateHud(); renderMarket();
             toast(`${of.ico} ${of.name} kuşanıldı!`);
+          },
+        });
+      });
+
+      const cGrid = addSection('🚗 Araçlar & Lüks Galeri (C: Bin/İn)', true);
+      CARS.forEach((car) => {
+        const owns = state.ownedCars.includes(car.id);
+        const equipped = state.activeCarId === car.id;
+        addCard(cGrid, {
+          ico: car.ico, name: car.name, sub: car.desc, price: car.price, owned: owns,
+          btnText: !owns ? fmt(car.price) : (equipped && player.inCar ? 'Araçtan İn' : (equipped ? 'Biniş (C)' : 'Kuşan & Bin')),
+          btnClass: owns ? (equipped ? 'sage' : 'gold') : 'warm',
+          onClick: () => {
+            if (!owns) {
+              if (state.balance < car.price) return toast(`Yetersiz bakiye! Gerekli: ${fmt(car.price)}`);
+              applyBalanceDelta(-car.price);
+              state.ownedCars.push(car.id);
+              state.activeCarId = car.id;
+              player.inCar = (scene !== 'house' && scene !== 'cafe' && scene !== 'mine' && !player.inBoat);
+              playSfx('upgrade');
+              toast(`${car.ico} ${car.name} satın alındı! (${car.speedMult}× hız)`, car.accent || '#fde047');
+            } else if (equipped) {
+              toggleCar();
+            } else {
+              state.activeCarId = car.id;
+              player.inCar = (scene !== 'house' && scene !== 'cafe' && scene !== 'mine' && !player.inBoat);
+              toast(`${car.ico} ${car.name} kuşanıldı! (${car.speedMult}× hız)`);
+            }
+            save(); updateHud(); renderMarket();
           },
         });
       });
@@ -2518,6 +2675,7 @@
       if (e.key === 'Enter' && !anyModal() && !e.repeat) { e.preventDefault(); openChat(); return; }
       if (k === 'i' || k === 'ı' || e.code === 'KeyI') { e.preventDefault(); toggleInv(); return; }
       if (k === 'm' && !anyModal() && !e.repeat) { e.preventDefault(); openMap(); return; }
+      if (k === 'c' && !anyModal() && !e.repeat) { e.preventDefault(); toggleCar(); return; }
       if (k === 'escape') { closeAll(); return; }
       if (anyModal()) return;
       if (['1','2','3','4','5','6'].includes(k)) {
@@ -2795,7 +2953,16 @@
         if (player.moving) {
           const sprinting = !player.inBoat && !!keys['shift'];
           const boost = (!player.inBoat && Date.now() < speedBoostUntil) ? speedBoostMult : 1;
-          const l = Math.hypot(dx, dy) || 1, spd = player.inBoat ? (state.hasMotor ? 420 : 310) : ((sprinting ? player.speed * 1.58 : player.speed) * boost);
+          const activeCar = player.inCar ? getActiveCar() : null;
+          if (player.inCar && (!activeCar || player.inBoat || scene === 'house' || scene === 'cafe' || scene === 'mine')) player.inCar = false;
+          const carMult = activeCar ? activeCar.speedMult : 1;
+          if (dx || dy) carHeading = Math.atan2(dy, dx);
+          if (activeCar && (dx || dy) && Math.random() < 0.65) {
+            const backX = player.x - Math.cos(carHeading) * 24;
+            const backY = player.y - Math.sin(carHeading) * 24;
+            carExhaust.push({ x: backX + (Math.random()-0.5)*8, y: backY + (Math.random()-0.5)*8, life: 0.42, maxLife: 0.42, r: activeCar.kind === 'sovereign' ? 5 : 3.5, col: activeCar.glow || '#cbd5e1' });
+          }
+          const l = Math.hypot(dx, dy) || 1, spd = player.inBoat ? (state.hasMotor ? 420 : 310) : ((sprinting ? player.speed * 1.58 : player.speed) * boost * carMult);
           let nx = isDashing ? player.x + dash.vx * dt : player.x + (dx / l) * spd * dt;
           let ny = isDashing ? player.y + dash.vy * dt : player.y + (dy / l) * spd * dt;
           if (scene === 'farm') {
@@ -4468,7 +4635,23 @@
       }
       if (!player.inBoat) {
         list.push({ y: petPos.y, fn: () => drawActivePet() });
-        list.push({ y: player.y, fn: () => drawChar(player.x, player.y, '#79a8b8', '#444f5c', 'Sen', player.moving ? Math.abs(Math.sin(t * 11)) * 3.5 : 0) });
+        const ridingCar = player.inCar ? getActiveCar() : null;
+        if (ridingCar) {
+          list.push({ y: player.y - 2, fn: () => {
+            for (let i = carExhaust.length - 1; i >= 0; i--) {
+              const p = carExhaust[i];
+              p.life -= 0.016;
+              if (p.life <= 0) { carExhaust.splice(i, 1); continue; }
+              ctx.save(); ctx.globalAlpha = Math.max(0, (p.life / p.maxLife) * 0.65);
+              ctx.fillStyle = p.col;
+              ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (1.4 - p.life / p.maxLife), 0, Math.PI * 2); ctx.fill();
+              ctx.restore();
+            }
+          }});
+          list.push({ y: player.y, fn: () => drawCarModel(player.x, player.y, carHeading, ridingCar, player.moving) });
+        } else {
+          list.push({ y: player.y, fn: () => drawChar(player.x, player.y, '#79a8b8', '#444f5c', 'Sen', player.moving ? Math.abs(Math.sin(t * 11)) * 3.5 : 0) });
+        }
       }
       list.sort((a, b) => a.y - b.y).forEach((o) => o.fn());
       // Render pixel hit sparks, bullets & floating damage numbers on top!
