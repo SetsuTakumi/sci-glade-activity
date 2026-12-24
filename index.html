@@ -151,6 +151,11 @@
     .scroll-cat::-webkit-scrollbar { width: 6px; }
     .scroll-cat::-webkit-scrollbar-track { background: rgba(0,0,0,0.18); border-radius: 6px; }
     .scroll-cat::-webkit-scrollbar-thumb { background: rgba(242, 201, 125, 0.35); border-radius: 6px; }
+    #lb-list { scrollbar-width: none; -ms-overflow-style: none; }
+    #lb-list::-webkit-scrollbar { display: none; }
+    .lb-tabs { display: flex; gap: 8px; margin-bottom: 10px; }
+    .lb-tabs button { flex: 1; padding: 7px 12px; font-size: 12px; font-weight: 700; border-radius: 10px; opacity: 0.72; transition: opacity 0.15s, border-color 0.15s, background 0.15s; }
+    .lb-tabs button.active { opacity: 1; border-color: rgba(242, 201, 125, 0.75); background: linear-gradient(180deg, rgba(242, 201, 125, 0.28), rgba(145, 108, 46, 0.22)); color: #fff4d2; }
     .box {
       background: linear-gradient(180deg, rgba(255, 246, 224, 0.065), rgba(18, 15, 11, 0.22));
       border-radius: 16px; padding: 14px;
@@ -436,8 +441,12 @@
   <div id="leaderboard-modal" class="modal">
     <div class="card" style="width:520px; max-width:94vw;">
       <h2><span>🏛️ Belediye — Para Sıralaması</span><div style="display:flex;gap:8px;"><button id="btn-lb-discord" class="sky">💬 Discord</button><button id="btn-close-lb">✕</button></div></h2>
+      <div class="lb-tabs">
+        <button id="btn-lb-guild" class="active">🏠 Sunucu</button>
+        <button id="btn-lb-global">🌍 Global</button>
+      </div>
       <div id="lb-summary" class="inv-stats"></div>
-      <div id="lb-list" class="box" style="max-height:360px; overflow:auto;"></div>
+      <div id="lb-list" class="box" style="max-height:360px; overflow-y:auto;"></div>
     </div>
   </div>
 
@@ -1253,10 +1262,17 @@
     if (lbCloseBtn) lbCloseBtn.onclick = closeAll;
     const lbDiscordBtn = document.getElementById('btn-lb-discord');
     if (lbDiscordBtn) lbDiscordBtn.onclick = () => { window.open('https://discord.gg/82MGufYdnq', '_blank'); toast('💬 Scife Discord daveti açılıyor!'); };
+    let lbScope = 'guild';
+    const lbGuildBtn = document.getElementById('btn-lb-guild');
+    const lbGlobalBtn = document.getElementById('btn-lb-global');
+    if (lbGuildBtn) lbGuildBtn.onclick = () => { lbScope = 'guild'; renderLeaderboard(); };
+    if (lbGlobalBtn) lbGlobalBtn.onclick = () => { lbScope = 'global'; renderLeaderboard(); };
     async function renderLeaderboard() {
       const sum = document.getElementById('lb-summary');
       const list = document.getElementById('lb-list');
       if (!sum || !list) return;
+      if (lbGuildBtn) lbGuildBtn.classList.toggle('active', lbScope === 'guild');
+      if (lbGlobalBtn) lbGlobalBtn.classList.toggle('active', lbScope === 'global');
       const myName = window.SCI_DISCORD_USER?.username || 'Sen';
       const myAvatar = window.SCI_DISCORD_USER?.avatarUrl || null;
       const myId = window.SCI_DISCORD_USER?.id || 'local';
@@ -1265,13 +1281,15 @@
         if (rp.userId === myId) return;
         if (typeof rp.balance === 'number') rows.push({ userId: rp.userId || rp.id, username: rp.username || 'Oyuncu', avatarUrl: rp.avatarUrl || null, balance: Math.round(rp.balance) });
       });
-      // Try fetching full Discord server economy leaderboard if bot server is reachable
+      // Try fetching full Discord server or global economy leaderboard if bot server is reachable
       try {
         const wsUrl = (typeof resolveServerWsUrl === 'function' ? resolveServerWsUrl() : '');
         if (wsUrl) {
           const httpBase = wsUrl.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:').replace(/\/$/, '');
           const gid = new URLSearchParams(location.search).get('guild_id') || '';
-          const resp = await fetch(`${httpBase}/api/leaderboard${gid ? `?guildId=${encodeURIComponent(gid)}` : ''}`);
+          const qs = new URLSearchParams({ scope: lbScope });
+          if (gid) qs.set('guildId', gid);
+          const resp = await fetch(`${httpBase}/api/leaderboard?${qs.toString()}`);
           if (resp.ok) {
             const data = await resp.json();
             if (Array.isArray(data.rows) && data.rows.length) {
@@ -1284,10 +1302,10 @@
       const myRank = rows.findIndex((r) => r.me) + 1;
       sum.innerHTML =
         `<span class="stat-pill">💰 Senin Paran: <b>${fmt(state.balance)}</b></span>` +
-        `<span class="stat-pill">🏆 Sıralaman: <b>${myRank > 0 ? `#${myRank}` : '—'}</b></span>` +
+        `<span class="stat-pill">🏆 ${lbScope === 'global' ? 'Global' : 'Sunucu'} Sıran: <b>${myRank > 0 ? `#${myRank}` : '—'}</b></span>` +
         `<span class="stat-pill">👥 Toplam: <b>${rows.length}</b></span>`;
       list.innerHTML = '';
-      rows.slice(0, 15).forEach((r, idx) => {
+      rows.slice(0, 50).forEach((r, idx) => {
         const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
         const el = document.createElement('div'); el.className = 'row';
         if (r.me) el.style.borderColor = 'rgba(247,219,160,0.65)';
