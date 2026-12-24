@@ -635,7 +635,7 @@
     // World sizes
     const TOWN_W = 2400, TOWN_H = 1480;
     const FARM_W = 1760, FARM_H = 1220;
-    const MINE_W = 1400, MINE_H = 980;
+    const MINE_W = 1920, MINE_H = 1080;
     const CAFE_W = 860, CAFE_H = 560;
     const GALACTIC_ZONES = [
       { id: 'shore',     tier: 0,  planet: 'Dünya',      name: 'Kıyı Gölü',             ico: '🏖️', minLevel: 1,    mult: 1.0,  grassA: '#659160', grassB: '#4f7a4d', sand: '#e6d3aa', seaTop: '#5ca0ad', seaBot: '#1d4d5e', fog: 'rgba(182,218,206,0.08)', oreTint: '#9ee8ff', mineWall: '#2b2622', mineFloor: '#3d3731', mobTint: '#6c9658', bossTint: '#9333ea', portalA: '#38bdf8', portalB: '#67e8f9', pineBias: 0.45 },
@@ -830,26 +830,59 @@
       playerHp = 100;
     }
 
-    // Procedural mine (regenerated from 0 on EVERY entry, scaled to current zone!)
-    let mine = { nodes: [], lanterns: [], depth: 1, particles: [] };
-    function generateFreshMine() {
+    // Procedural mine (regenerated per floor: balanced ores, mine mobs, Boss every 5th floor!)
+    let mine = { nodes: [], mobs: [], aoes: [], lanterns: [], depth: 1, particles: [], cleared: false };
+    function generateFreshMine(nextDepth = 1) {
       const z = getZone(currentZoneId);
       const tier = z.tier || 0;
+      const depth = Math.max(1, nextDepth);
       const nodes = [];
-      const lanterns = [{ x: MINE_W / 2 - 125, y: 195 }, { x: MINE_W / 2 + 125, y: 195 }, { x: 340, y: 480 }, { x: 1060, y: 480 }, { x: 480, y: 760 }, { x: 920, y: 760 }];
-      const weighted = ORES.map((o, idx) => ({
-        ore: o,
-        w: Math.max(2, o.weight + (idx >= 3 ? tier * 2.2 : -tier * 1.1)),
-      }));
+      const lanterns = [
+        { x: MINE_W / 2 - 190, y: 175 }, { x: MINE_W / 2 + 190, y: 175 },
+        { x: 420, y: 520 }, { x: MINE_W - 420, y: 520 },
+      ];
+      // Balanced rare weights (prevents infinite rich ore farming on early floors!)
+      const rarityWeights = {
+        bronze:  Math.max(18, 50 - depth * 1.4 - tier * 1.2),
+        iron:    Math.max(14, 28 - depth * 0.4),
+        gold:    11 + depth * 0.55 + tier * 0.5,
+        geode:   4.5 + depth * 0.22 + tier * 0.25,
+        plat:    2.5 + depth * 0.4 + tier * 0.45,
+        emerald: 1.0 + depth * 0.28 + tier * 0.35,
+        ruby:    0.5 + depth * 0.2 + tier * 0.25,
+        diamond: 0.2 + depth * 0.14 + tier * 0.2,
+      };
+      const weighted = ORES.map((o) => ({ ore: o, w: Math.max(0.2, rarityWeights[o.id] || 1) }));
       const totalW = weighted.reduce((s, o) => s + o.w, 0);
-      for (let i = 0; i < 30; i++) {
+      const oreCount = Math.min(14, 9 + Math.floor(depth / 3));
+      for (let i = 0; i < oreCount; i++) {
         let r = Math.random() * totalW, ore = ORES[0];
         for (const item of weighted) { if (r < item.w) { ore = item.ore; break; } r -= item.w; }
-        const x = 220 + Math.random() * (MINE_W - 440), y = 235 + Math.random() * (MINE_H - 420);
-        if (Math.hypot(x - MINE_W / 2, y - 185) < 120) continue;
+        const x = 250 + Math.random() * (MINE_W - 500), y = 260 + Math.random() * (MINE_H - 460);
+        if (Math.hypot(x - MINE_W / 2, y - 210) < 135) continue;
         nodes.push({ ore, x, y, hp: Math.max(1, ore.hp + Math.floor(tier / 4)), maxHp: Math.max(1, ore.hp + Math.floor(tier / 4)), shake: 0 });
       }
-      mine = { nodes, lanterns, depth: 1 + tier * 5 + Math.floor(Math.random() * 6), particles: [] };
+      // Spawn Mine Monsters + Boss on every 5th floor!
+      const mobs = [];
+      const isBossFloor = depth % 5 === 0;
+      const diff = 1 + depth * 0.18 + tier * 0.25;
+      const mobCount = isBossFloor ? 3 : Math.min(5, 2 + Math.floor(depth / 3));
+      for (let i = 0; i < mobCount; i++) {
+        const isBoss = isBossFloor && i === 0;
+        const isSkel = !isBoss && i % 2 === 1;
+        const maxHp = Math.round((isBoss ? 14 : (isSkel ? 3 : 4)) * diff);
+        mobs.push({
+          id: Date.now() + i, type: isBoss ? 'boss' : (isSkel ? 'skeleton' : 'zombie'),
+          x: 340 + Math.random() * (MINE_W - 680),
+          y: 380 + Math.random() * (MINE_H - 580),
+          hp: maxHp, maxHp,
+          speed: (isBoss ? 92 : (isSkel ? 102 : 80)) + Math.min(30, depth * 2),
+          hurt: 0, attackCd: 0, skillCd: 1.8 + Math.random() * 2.0,
+          telegraph: null, dashVx: 0, dashVy: 0, dashTime: 0,
+          facing: 1,
+        });
+      }
+      mine = { nodes, mobs, aoes: [], lanterns, depth, particles: [], cleared: false };
     }
 
     // Procedural Painterly Textures
@@ -1008,7 +1041,7 @@
     let seedMenuOpen = false;
     function getContextSlotIds() {
       if (scene === 'farm') return [2, 3, 4]; // Only Tohum, Sulama Kovası, Gübre in farm!
-      if (scene === 'mine') return [0, 5];    // Only El, Kazma in mine!
+      if (scene === 'mine') return [0, 5, 6, 7];    // El, Kazma, Kılıç, Silah in mine!
       const nearSea = player.inBoat || isOnPier(player.x, player.y) || (inExpedition ? player.y >= 845 : player.y >= coastWaterY(player.x) - 105) || fs.mode !== 'idle' || isCharging;
       if (inExpedition && scene === 'town') {
         const base = (state.gunLevel || 0) > 0 ? [0, 6, 7] : [0, 6];
@@ -1081,7 +1114,7 @@
       if (next === 'farm') { activeSlot = 2; player.x = FARM_W / 2; player.y = FARM_H - 130; toast('🌾 Kişisel tarlana geldin. (Göletten kova doldurabilir, evine girebilirsin)'); }
       else if (next === 'house') { activeSlot = 0; player.x = HOUSE_W / 2; player.y = HOUSE_H - 96; toast('🏠 Özel odana hoş geldin! Tasarım/davet için masaya tıkla.'); }
       else if (next === 'cafe') { activeSlot = 0; player.x = CAFE_W / 2; player.y = CAFE_H - 96; toast('☕ Sahil Kafesine hoş geldin! Sipariş için tezgaha tıkla.'); }
-      else if (next === 'mine') { activeSlot = 5; generateFreshMine(); player.x = MINE_W / 2; player.y = 180; toast(`⛏️ ${getZone().name} Madeni · Kat ${mine.depth}`); }
+      else if (next === 'mine') { activeSlot = 5; generateFreshMine(1); player.x = MINE_W / 2; player.y = 220; toast(`⛏️ ${getZone().name} Madeni · Kat 1`); }
       else { activeSlot = 0; player.x = inExpedition ? expRegion.mine.doorX : 1200; player.y = inExpedition ? expRegion.mine.doorY + 60 : 865; }
       cam.x = player.x; cam.y = player.y; updateHud();
     }
@@ -1141,6 +1174,14 @@
       }
       if (scene === 'mine') {
         if (Math.hypot(wx - MINE_W / 2, wy - 135) < 95) return () => enterScene('town');
+        if (mine.cleared && Math.hypot(wx - MINE_W / 2, wy - (MINE_H - 145)) < 95) {
+          return () => {
+            const next = mine.depth + 1;
+            generateFreshMine(next);
+            player.x = MINE_W / 2; player.y = 220; cam.x = player.x; cam.y = player.y;
+            toast(`⬇️ Maden Kat ${next}${next % 5 === 0 ? ' (👑 BOSS KATI!)' : ''} açıldı!`, next % 5 === 0 ? '#c084fc' : '#f7dba0');
+          };
+        }
         return null;
       }
       if (inExpedition) {
@@ -2519,7 +2560,17 @@
         return;
       }
       if (scene === 'mine') {
-        if (activeSlot !== 5) return toast('⛏️ Kazmayı eline al (6).');
+        if (activeSlot === 6) {
+          if (Math.abs(wx - player.x) > 4) player.facing = wx >= player.x ? 1 : -1;
+          swingSword();
+          return;
+        }
+        if (activeSlot === 7 && (state.gunLevel || 0) > 0) {
+          mouseWorldX = wx; mouseWorldY = wy;
+          fireGun(wx, wy);
+          return;
+        }
+        if (activeSlot !== 5) return toast('⛏️ Kazma (2) veya ⚔️ Kılıç (3) seç.');
         if (mineCooldown > 0) return;
         for (let i = mine.nodes.length - 1; i >= 0; i--) {
           const n = mine.nodes[i];
@@ -2592,10 +2643,11 @@
       const sw = SWORDS[(state.swordLevel || 1) - 1] || SWORDS[0];
       if (swordSwing > 0) return;
       swordSwing = Math.max(0.36, sw.cd); playSfx('sword');
-      if (!inExpedition || !expRegion.mobs) return;
+      const mobList = scene === 'mine' ? (mine.mobs || []) : (inExpedition && expRegion.mobs ? expRegion.mobs : []);
+      if (!mobList.length) return;
       const dir = player.facing >= 0 ? 1 : -1;
       let hit = false;
-      for (const mb of expRegion.mobs) {
+      for (const mb of mobList) {
         if (mb.hp <= 0) continue;
         const dx = mb.x - player.x, dy = mb.y - player.y;
         const dist = Math.hypot(dx, dy);
@@ -2807,8 +2859,9 @@
         const b = bullets[i];
         b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
         let remove = b.life <= 0 || b.x < 0 || b.x > TOWN_W || b.y < 0 || b.y > TOWN_H;
-        if (!remove && inExpedition && expRegion.mobs) {
-          for (const mb of expRegion.mobs) {
+        if (!remove && (scene === 'mine' || (inExpedition && expRegion.mobs))) {
+          const bMobs = scene === 'mine' ? (mine.mobs || []) : expRegion.mobs;
+          for (const mb of bMobs) {
             if (mb.hp <= 0) continue;
             if (Math.hypot(b.x - mb.x, b.y - (mb.y - 20)) < (mb.type === 'boss' ? 30 : 22)) {
               const spd = Math.hypot(b.vx, b.vy) || 1;
@@ -2824,6 +2877,81 @@
       for (let i = dmgTexts.length - 1; i >= 0; i--) {
         const d = dmgTexts[i]; d.y += d.vy * dt; d.vy *= 0.94; d.life -= dt;
         if (d.life <= 0) dmgTexts.splice(i, 1);
+      }
+      if (scene === 'mine') {
+        const aliveMobs = (mine.mobs || []).filter((m) => m.hp > 0);
+        if (aliveMobs.length === 0 && mine.nodes.length === 0 && !mine.cleared) {
+          mine.cleared = true;
+          toast(`🔓 Kat ${mine.depth} temizlendi! Alt kata iniş merdiveni açıldı!`, '#8fbf88');
+        }
+        const z = getZone(currentZoneId);
+        const applyMineHit = (rawDmg, pushX = 0) => {
+          if (dash.iFrames > 0) { spawnDmgText(player.x, player.y - 46, 'DODGE!', '#67e8f9'); return false; }
+          playerHp = Math.max(0, playerHp - Math.round(rawDmg * (1 + mine.depth * 0.08 + (z.tier || 0) * 0.1)));
+          if (pushX) player.x = Math.max(180, Math.min(MINE_W - 180, player.x + pushX));
+          updateHud();
+          if (playerHp <= 0) {
+            playerHp = 100; enterScene('town');
+            toast('💀 Madende canın bitti! Güvenle yüzeye çıktın.', '#eb7369');
+            return true;
+          }
+          return false;
+        };
+        for (let i = (mine.aoes || []).length - 1; i >= 0; i--) {
+          const a = mine.aoes[i]; a.t += dt;
+          if (a.t >= a.dur) {
+            spawnHitSparks(a.x, a.y, a.color || '#f43f5e', 12);
+            if (Math.hypot(player.x - a.x, player.y - a.y) <= a.r) {
+              if (applyMineHit(a.dmg, 0)) { mine.aoes = []; break; }
+            }
+            mine.aoes.splice(i, 1);
+          }
+        }
+        for (const mb of aliveMobs) {
+          if (mb.hurt > 0) mb.hurt = Math.max(0, mb.hurt - dt);
+          if (mb.attackCd > 0) mb.attackCd = Math.max(0, mb.attackCd - dt);
+          if (mb.skillCd === undefined) mb.skillCd = 1.8 + Math.random() * 2.0;
+          if (mb.skillCd > 0) mb.skillCd = Math.max(0, mb.skillCd - dt);
+          const dx = player.x - mb.x, dy = player.y - mb.y, dist = Math.hypot(dx, dy);
+          if (mb.dashTime > 0) {
+            mb.dashTime = Math.max(0, mb.dashTime - dt);
+            mb.x = Math.max(180, Math.min(MINE_W - 180, mb.x + mb.dashVx * dt));
+            mb.y = Math.max(200, Math.min(MINE_H - 120, mb.y + mb.dashVy * dt));
+            if (dist <= 36 && mb.attackCd <= 0) { mb.attackCd = 0.9; if (applyMineHit(mb.type === 'boss' ? 24 : 16, mb.dashVx >= 0 ? 24 : -24)) break; }
+            continue;
+          }
+          if (mb.telegraph) {
+            mb.telegraph.t += dt;
+            if (mb.telegraph.t >= mb.telegraph.dur) {
+              const tg = mb.telegraph; mb.telegraph = null;
+              if (tg.kind === 'dash') {
+                const len = Math.hypot(tg.tx - mb.x, tg.ty - mb.y) || 1;
+                mb.dashVx = ((tg.tx - mb.x) / len) * 500;
+                mb.dashVy = ((tg.ty - mb.y) / len) * 500;
+                mb.dashTime = 0.24;
+              }
+            }
+            continue;
+          }
+          if (dist < 320 && dist > 65 && mb.skillCd <= 0) {
+            mb.skillCd = mb.type === 'boss' ? 2.5 : 4.2 + Math.random() * 1.4;
+            if (mb.type === 'boss' || Math.random() < 0.45) {
+              mine.aoes.push({ x: player.x, y: player.y, r: mb.type === 'boss' ? 88 : 62, t: 0, dur: mb.type === 'boss' ? 0.85 : 0.95, dmg: mb.type === 'boss' ? 24 : 16, color: mb.type === 'boss' ? '#c084fc' : '#f43f5e' });
+            } else {
+              mb.facing = dx >= 0 ? 1 : -1;
+              mb.telegraph = { kind: 'dash', t: 0, dur: 0.62, tx: player.x, ty: player.y };
+            }
+            continue;
+          }
+          if (dist < 380 && dist > 26) {
+            mb.facing = dx >= 0 ? 1 : -1;
+            mb.x = Math.max(180, Math.min(MINE_W - 180, mb.x + (dx / dist) * mb.speed * dt));
+            mb.y = Math.max(200, Math.min(MINE_H - 120, mb.y + (dy / dist) * mb.speed * dt));
+          } else if (dist <= 34 && mb.attackCd <= 0) {
+            mb.attackCd = 1.25;
+            if (applyMineHit(mb.type === 'boss' ? 20 : 12, dx >= 0 ? 20 : -20)) break;
+          }
+        }
       }
       if (scene === 'town' && inExpedition && !player.inBoat && expRegion.mobs) {
         const z = getZone(currentZoneId);
@@ -4377,83 +4505,80 @@
 
     function drawMine() {
       const z = getZone(currentZoneId);
-      const wallCol = z.mineWall || '#2b2622';
-      const floorCol = z.mineFloor || '#3d3731';
       const glowCol = z.oreTint || '#9ee8ff';
-      // Deep atmospheric cavern surround (zero flat gray void!)
-      ctx.fillStyle = '#0e0c0b';
-      ctx.fillRect(-1200, -1200, MINE_W + 2400, MINE_H + 2400);
-      // Textured stone floor arena
-      const fg = ctx.createRadialGradient(MINE_W / 2, MINE_H / 2, 120, MINE_W / 2, MINE_H / 2, MINE_W * 0.62);
-      fg.addColorStop(0, floorCol);
-      fg.addColorStop(0.75, wallCol);
-      fg.addColorStop(1, '#12100f');
-      ctx.fillStyle = fg;
-      ctx.beginPath(); ctx.roundRect(145, 130, MINE_W - 290, MINE_H - 230, 56); ctx.fill();
+      // Full-screen seamless edge-to-edge cavern artwork (no empty solid sidebars or fake doors!)
       if (BG_MINE.complete && BG_MINE.naturalWidth > 0) {
-        ctx.save();
-        ctx.beginPath(); ctx.roundRect(145, 130, MINE_W - 290, MINE_H - 230, 56); ctx.clip();
-        ctx.globalAlpha = 0.55;
-        ctx.drawImage(BG_MINE, 145, 130, MINE_W - 290, MINE_H - 230);
-        ctx.restore();
+        ctx.drawImage(BG_MINE, 0, 0, MINE_W, MINE_H);
+      } else {
+        ctx.fillStyle = z.mineWall || '#1f1a17'; ctx.fillRect(0, 0, MINE_W, MINE_H);
       }
-      // Minecart rail tracks running vertically from entrance
-      ctx.strokeStyle = 'rgba(20,16,14,0.42)'; ctx.lineWidth = 5;
-      for (let ry = 185; ry < MINE_H - 150; ry += 28) {
-        ctx.fillStyle = 'rgba(72,52,36,0.65)';
-        ctx.fillRect(MINE_W / 2 - 26, ry, 52, 6);
-      }
-      ctx.strokeStyle = 'rgba(180,190,200,0.42)'; ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(MINE_W / 2 - 17, 170); ctx.lineTo(MINE_W / 2 - 17, MINE_H - 140);
-      ctx.moveTo(MINE_W / 2 + 17, 170); ctx.lineTo(MINE_W / 2 + 17, MINE_H - 140);
-      ctx.stroke();
-      // Subtle floor stone pebbles
-      for (let i = 0; i < 42; i++) {
-        const rx = 200 + ((i * 251) % (MINE_W - 400));
-        const ry = 210 + ((i * 193) % (MINE_H - 360));
-        ctx.fillStyle = i % 3 === 0 ? 'rgba(255,245,220,0.06)' : 'rgba(0,0,0,0.18)';
-        ctx.beginPath(); ctx.ellipse(rx, ry, 8 + (i % 7) * 2, 5 + (i % 4), (i % 5) * 0.4, 0, Math.PI * 2); ctx.fill();
-      }
-      // Sculpted rocky cave border around the entire arena
-      ctx.strokeStyle = '#1f1a17'; ctx.lineWidth = 26;
-      ctx.beginPath(); ctx.roundRect(145, 130, MINE_W - 290, MINE_H - 230, 56); ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,235,200,0.08)'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.roundRect(156, 142, MINE_W - 312, MINE_H - 254, 48); ctx.stroke();
-      // Decorative boulders & glowing wall crystals along cavern perimeter
-      for (let i = 0; i < 20; i++) {
-        const side = i % 4;
-        const bx = side === 0 ? 148 : side === 1 ? MINE_W - 148 : 220 + ((i * 187) % (MINE_W - 440));
-        const by = side === 2 ? 132 : side === 3 ? MINE_H - 102 : 200 + ((i * 139) % (MINE_H - 340));
-        if (side === 2 && Math.abs(bx - MINE_W / 2) < 95) continue;
-        ctx.fillStyle = '#29221d';
-        ctx.beginPath(); ctx.arc(bx, by, 26 + (i % 3) * 10, 0, Math.PI * 2); ctx.fill();
-        if (i % 3 === 0) {
-          ctx.fillStyle = glowCol;
-          ctx.globalAlpha = 0.55 + Math.sin(t * 3 + i) * 0.15;
-          ctx.beginPath(); ctx.moveTo(bx, by - 14); ctx.lineTo(bx + 7, by + 2); ctx.lineTo(bx - 6, by + 4); ctx.closePath(); ctx.fill();
-          ctx.globalAlpha = 1;
-        }
-      }
-      // Flickering warm wall torches / lanterns
+      // Subtle warm lantern glow pools
       (mine.lanterns || []).forEach((lt, idx) => {
-        const flick = 0.85 + Math.sin(t * 9 + idx * 1.9) * 0.12;
-        const lg = ctx.createRadialGradient(lt.x, lt.y, 4, lt.x, lt.y, 130 * flick);
-        lg.addColorStop(0, 'rgba(255,198,102,0.34)');
-        lg.addColorStop(0.5, 'rgba(255,140,60,0.10)');
+        const flick = 0.88 + Math.sin(t * 9 + idx * 1.9) * 0.10;
+        const lg = ctx.createRadialGradient(lt.x, lt.y, 4, lt.x, lt.y, 140 * flick);
+        lg.addColorStop(0, 'rgba(255,198,102,0.28)');
         lg.addColorStop(1, 'rgba(255,120,40,0)');
-        ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(lt.x, lt.y, 130 * flick, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(lt.x, lt.y, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(lt.x, lt.y, 140 * flick, 0, Math.PI * 2); ctx.fill();
       });
-      // Mine Exit Arch + Sign
-      ctx.fillStyle = 'rgba(24,19,15,0.92)'; ctx.beginPath(); ctx.roundRect(MINE_W / 2 - 58, 114, 116, 28, 14); ctx.fill();
+      // Single Top Exit Sign
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(24,19,15,0.9)'; ctx.beginPath(); ctx.roundRect(MINE_W / 2 - 62, 108, 124, 28, 14); ctx.fill();
       ctx.strokeStyle = 'rgba(242,201,125,0.55)'; ctx.lineWidth = 1.5; ctx.stroke();
-      ctx.fillStyle = '#f7dba0'; ctx.font = 'bold 12px Segoe UI'; ctx.textAlign = 'center';
-      ctx.fillText('🚪 ÇIKIŞ (Tıkla)', MINE_W / 2, 132);
-      ctx.fillStyle = 'rgba(24,19,15,0.78)'; ctx.beginPath(); ctx.roundRect(MINE_W / 2 - 125, 76, 250, 24, 12); ctx.fill();
-      ctx.fillStyle = glowCol; ctx.font = 'bold 11.5px Segoe UI';
-      ctx.fillText(`${z.ico} ${z.name} Madeni · Kat ${mine.depth}`, MINE_W / 2, 92);
+      ctx.fillStyle = '#f7dba0'; ctx.font = 'bold 12px Segoe UI';
+      ctx.fillText('🚪 ÇIKIŞ (Tıkla)', MINE_W / 2, 126);
+      const aliveCount = (mine.mobs || []).filter((m) => m.hp > 0).length;
+      ctx.fillStyle = 'rgba(24,19,15,0.78)'; ctx.beginPath(); ctx.roundRect(MINE_W / 2 - 170, 68, 340, 26, 13); ctx.fill();
+      ctx.fillStyle = mine.depth % 5 === 0 ? '#c084fc' : glowCol; ctx.font = 'bold 11.5px Segoe UI';
+      ctx.fillText(`${z.ico} Kat ${mine.depth}${mine.depth % 5 === 0 ? ' · 👑 BOSS' : ''} • ⛏️ ${mine.nodes.length}  •  ⚔️ ${aliveCount}`, MINE_W / 2, 85);
+      // Descent ladder opens at bottom-center ONLY when floor is fully cleared!
+      if (mine.cleared) {
+        const pulse = 0.72 + Math.sin(t * 5) * 0.22;
+        const dg = ctx.createRadialGradient(MINE_W / 2, MINE_H - 145, 6, MINE_W / 2, MINE_H - 145, 76);
+        dg.addColorStop(0, `rgba(110,231,183,${pulse.toFixed(2)})`);
+        dg.addColorStop(1, 'rgba(16,185,129,0)');
+        ctx.fillStyle = dg; ctx.beginPath(); ctx.arc(MINE_W / 2, MINE_H - 145, 76, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(20,28,24,0.92)'; ctx.beginPath(); ctx.roundRect(MINE_W / 2 - 96, MINE_H - 166, 192, 42, 16); ctx.fill();
+        ctx.strokeStyle = '#6ee7b7'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = '#a7f3d0'; ctx.font = 'bold 13px Segoe UI';
+        ctx.fillText(`⬇️ Kat ${mine.depth + 1}'e İn (Tıkla)`, MINE_W / 2, MINE_H - 140);
+      }
       ctx.textAlign = 'left';
+      // Draw dodgeable AoE warnings inside mine
+      (mine.aoes || []).forEach((a) => {
+        const p = Math.min(1, a.t / a.dur);
+        ctx.save();
+        ctx.fillStyle = `${a.color}26`; ctx.strokeStyle = a.color; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = `${a.color}55`;
+        ctx.beginPath(); ctx.arc(a.x, a.y, a.r * p, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      });
+      // Draw Mine Monsters & Boss
+      (mine.mobs || []).forEach((mb) => {
+        if (mb.hp <= 0) return;
+        if (mb.telegraph && mb.telegraph.kind === 'dash') {
+          ctx.save(); ctx.strokeStyle = 'rgba(244,63,94,0.75)'; ctx.lineWidth = 6; ctx.setLineDash([12, 8]);
+          ctx.beginPath(); ctx.moveTo(mb.x, mb.y); ctx.lineTo(mb.telegraph.tx, mb.telegraph.ty); ctx.stroke(); ctx.setLineDash([]); ctx.restore();
+        }
+        const isBoss = mb.type === 'boss', isSkel = mb.type === 'skeleton';
+        const P = isBoss ? 2.8 : 2;
+        const bob = Math.abs(Math.sin(t * 7 + mb.id)) * 2.5;
+        drawShadow(mb.x, mb.y + 4, 14 * (isBoss ? 1.4 : 1), 6, 0.34);
+        ctx.save(); ctx.translate(mb.x, mb.y - bob);
+        if (mb.hurt > 0) ctx.filter = 'brightness(2.0)';
+        const px = (gx, gy, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(gx * P), Math.round(gy * P), Math.round(w * P), Math.round(h * P)); };
+        const skin = isBoss ? '#9333ea' : (isSkel ? '#e5e7eb' : (z.mobTint || '#6c9658'));
+        px(-5, -13, 10, 9, '#1f1614'); px(-4, -12, 8, 7, isBoss ? '#3b0764' : '#4b5563');
+        px(-6, -23, 12, 11, '#1f1614'); px(-5, -22, 10, 9, skin);
+        px(-3, -19, 2, 2, '#1f1614'); px(1, -19, 2, 2, '#1f1614');
+        px(-3, -19, 1, 1, isBoss ? '#fde047' : '#ef4444'); px(2, -19, 1, 1, isBoss ? '#fde047' : '#ef4444');
+        if (isBoss) { px(-6, -26, 2, 4, '#fde047'); px(4, -26, 2, 4, '#fde047'); px(-2, -25, 4, 2, '#f59e0b'); }
+        ctx.filter = 'none';
+        const bw = isBoss ? 44 : 28;
+        ctx.fillStyle = 'rgba(0,0,0,0.68)'; ctx.fillRect(-bw / 2, -26 * P - 6, bw, 5);
+        ctx.fillStyle = isBoss ? '#c084fc' : '#ef4444'; ctx.fillRect(-bw / 2 + 1, -26 * P - 5, Math.max(0, (bw - 2) * (mb.hp / mb.maxHp)), 3);
+        ctx.restore();
+      });
       mine.nodes.forEach((n) => {
         const sx = n.shake > 0 ? Math.sin(t * 70) * 4 : 0;
         const cx = n.x + sx, cy = n.y;
