@@ -505,11 +505,26 @@
     const fmtTime = (sec) => { sec = Math.max(0, Math.ceil(sec)); const m = Math.floor(sec / 60), s = sec % 60; return m > 0 ? `${m} dk ${s} sn` : `${s} sn`; };
 
     const RODS = [
-      { level: 1, name: 'Bambu Olta', price: 0, luck: 0, maxDist: 120 },
-      { level: 2, name: 'Karbon Olta', price: 18000, luck: 0.12, maxDist: 175 },
-      { level: 3, name: 'Fiberglas Olta', price: 48000, luck: 0.25, maxDist: 235 },
-      { level: 4, name: 'Titanyum Olta', price: 125000, luck: 0.4, maxDist: 300 },
-      { level: 5, name: 'Ay Oltası', price: 320000, luck: 0.6, maxDist: 380 },
+      { level: 1,  planetId: 'earth',     ico: '🌍', name: 'Dünya Oltası',        price: 0,        luck: 0.00, maxDist: 140, multi: 1, size: 0.000, rare: 0.000, money: 0.000, xp: 0.000, chest: 0.000 },
+      { level: 2,  planetId: 'mercury',   ico: '🪨', name: 'Merkür Oltası',       price: 2500,     luck: 0.11, maxDist: 160, multi: 1, size: 0.126, rare: 0.105, money: 0.474, xp: 0.368, chest: 0.024 },
+      { level: 3,  planetId: 'venus',     ico: '☁️', name: 'Venüs Oltası',        price: 4433,     luck: 0.21, maxDist: 178, multi: 2, size: 0.253, rare: 0.211, money: 0.947, xp: 0.737, chest: 0.047 },
+      { level: 4,  planetId: 'mars',      ico: '🔴', name: 'Mars Oltası',         price: 7859,     luck: 0.32, maxDist: 196, multi: 2, size: 0.379, rare: 0.316, money: 1.421, xp: 1.105, chest: 0.071 },
+      { level: 5,  planetId: 'ceres',     ico: '⚪', name: 'Ceres Oltası',        price: 13934,    luck: 0.42, maxDist: 214, multi: 2, size: 0.505, rare: 0.421, money: 1.895, xp: 1.474, chest: 0.095 },
+      { level: 6,  planetId: 'jupiter',   ico: '🟤', name: 'Jüpiter Oltası',      price: 24704,    luck: 0.53, maxDist: 232, multi: 2, size: 0.632, rare: 0.526, money: 2.368, xp: 1.842, chest: 0.118 },
+      { level: 7,  planetId: 'saturn',    ico: '🪐', name: 'Satürn Oltası',       price: 43801,    luck: 0.63, maxDist: 250, multi: 2, size: 0.758, rare: 0.632, money: 2.842, xp: 2.211, chest: 0.142 },
+      { level: 8,  planetId: 'uranus',    ico: '💠', name: 'Uranüs Oltası',       price: 77659,    luck: 0.74, maxDist: 268, multi: 2, size: 0.884, rare: 0.737, money: 3.316, xp: 2.579, chest: 0.166 },
+      { level: 9,  planetId: 'neptune',   ico: '🌀', name: 'Neptün Oltası',       price: 137690,   luck: 0.84, maxDist: 286, multi: 3, size: 1.011, rare: 0.842, money: 3.789, xp: 2.947, chest: 0.189 },
+      { level: 10, planetId: 'pluto',     ico: '❄️', name: 'Plüton Oltası',       price: 244124,   luck: 0.95, maxDist: 304, multi: 3, size: 1.137, rare: 0.947, money: 4.263, xp: 3.316, chest: 0.213 },
+      { level: 11, planetId: 'kepler',    ico: '🟢', name: 'Kepler Oltası',       price: 432831,   luck: 1.05, maxDist: 322, multi: 3, size: 1.263, rare: 1.053, money: 4.737, xp: 3.684, chest: 0.237 },
+      { level: 12, planetId: 'gliese',    ico: '🌆', name: 'Gliese Oltası',       price: 767410,   luck: 1.16, maxDist: 340, multi: 3, size: 1.389, rare: 1.158, money: 5.211, xp: 4.053, chest: 0.261 },
+      { level: 13, planetId: 'trappist',  ico: '🍷', name: 'Trappist Oltası',     price: 1360618,  luck: 1.26, maxDist: 358, multi: 3, size: 1.516, rare: 1.263, money: 5.684, xp: 4.421, chest: 0.284 },
+      { level: 14, planetId: 'asteroid',  ico: '☄️', name: 'Asteroit Oltası',     price: 2412375,  luck: 1.37, maxDist: 376, multi: 3, size: 1.642, rare: 1.368, money: 6.158, xp: 4.789, chest: 0.308 },
+      { level: 15, planetId: 'nebula',    ico: '✨', name: 'Nebula Oltası',       price: 4277141,  luck: 1.47, maxDist: 394, multi: 5, size: 1.768, rare: 1.474, money: 6.632, xp: 5.158, chest: 0.332 },
+      { level: 16, planetId: 'quasar',    ico: '🔆', name: 'Kuasar Oltası',       price: 7583371,  luck: 1.58, maxDist: 412, multi: 5, size: 1.895, rare: 1.579, money: 7.105, xp: 5.526, chest: 0.355 },
+      { level: 17, planetId: 'sun',       ico: '☀️', name: 'Güneş Oltası',        price: 13445317, luck: 1.68, maxDist: 430, multi: 5, size: 2.021, rare: 1.684, money: 7.579, xp: 5.895, chest: 0.379 },
+      { level: 18, planetId: 'blackhole', ico: '🕳️', name: 'Kara Delik Oltası',   price: 23838547, luck: 1.79, maxDist: 448, multi: 5, size: 2.147, rare: 1.789, money: 8.053, xp: 6.263, chest: 0.403 },
+      { level: 19, planetId: 'galaxy',    ico: '🌌', name: 'Galaksi Oltası',      price: 42265744, luck: 1.90, maxDist: 466, multi: 5, size: 2.274, rare: 1.895, money: 8.526, xp: 6.632, chest: 0.426 },
+      { level: 20, planetId: 'lunar',     ico: '🌙', name: 'Efsanevi Ay Oltası',  price: 74937163, luck: 2.00, maxDist: 490, multi: 5, size: 2.400, rare: 2.000, money: 9.000, xp: 7.000, chest: 0.450 },
     ];
     const BOAT_PRICE = 75000, MOTOR_PRICE = 55000;
     const SAIL_COLORS = [
@@ -645,6 +660,11 @@
     if (!state.lureId) state.lureId = 'none';
     if (typeof state.seasonIdx !== 'number') state.seasonIdx = 0;
     if (typeof state.dayCount !== 'number') state.dayCount = 1;
+    if (typeof state.fishLevel !== 'number' || state.fishLevel < 1) state.fishLevel = 1;
+    if (typeof state.fishXp !== 'number' || state.fishXp < 0) state.fishXp = 0;
+    if (!Array.isArray(state.aquarium)) state.aquarium = [];
+    if (!state.activeMagnetId) state.activeMagnetId = 'none';
+    const AQUARIUM_MAX = 25;
     if (!Array.isArray(state.plots) || state.plots.length !== 24) state.plots = Array(24).fill(null);
     const save = () => localStorage.setItem(SAVE_KEY, JSON.stringify(state));
 
@@ -654,24 +674,28 @@
     const MINE_W = 1920, MINE_H = 1080;
     const CAFE_W = 860, CAFE_H = 560;
     const GALACTIC_ZONES = [
-      { id: 'shore',     tier: 0,  planet: 'Dünya',      name: 'Kıyı Gölü',             ico: '🏖️', minLevel: 1,    mult: 1.0,  grassA: '#659160', grassB: '#4f7a4d', sand: '#e6d3aa', seaTop: '#5ca0ad', seaBot: '#1d4d5e', fog: 'rgba(182,218,206,0.08)', oreTint: '#9ee8ff', mineWall: '#2b2622', mineFloor: '#3d3731', mobTint: '#6c9658', bossTint: '#9333ea', portalA: '#38bdf8', portalB: '#67e8f9', pineBias: 0.45 },
-      { id: 'reef',      tier: 1,  planet: 'Dünya',      name: 'Mercan Resifi',         ico: '🌊', minLevel: 15,   mult: 1.35, grassA: '#5f9478', grassB: '#46755d', sand: '#f0dfbe', seaTop: '#4eb3c4', seaBot: '#165269', fog: 'rgba(162,226,228,0.10)', oreTint: '#5eead4', mineWall: '#1f2e30', mineFloor: '#2e4144', mobTint: '#2dd4bf', bossTint: '#0ea5e9', portalA: '#14b8a6', portalB: '#38bdf8', pineBias: 0.25 },
-      { id: 'glacier',   tier: 2,  planet: 'Dünya',      name: 'Buzul Okyanusu',        ico: '🧊', minLevel: 35,   mult: 1.75, grassA: '#7ea2b3', grassB: '#5c7c8f', sand: '#d6e4ec', seaTop: '#6cb6d6', seaBot: '#1b4766', fog: 'rgba(204,234,250,0.14)', oreTint: '#bae6fd', mineWall: '#1e2c3a', mineFloor: '#32485c', mobTint: '#60a5fa', bossTint: '#0284c7', portalA: '#60a5fa', portalB: '#e0f2fe', pineBias: 0.80 },
-      { id: 'lava',      tier: 3,  planet: 'Volkanik',   name: 'Lav Körfezi',           ico: '🌋', minLevel: 60,   mult: 2.25, grassA: '#6b5347', grassB: '#4f3a31', sand: '#7c5d4c', seaTop: '#d97706', seaBot: '#7c2d12', fog: 'rgba(249,115,22,0.12)',  oreTint: '#fb923c', mineWall: '#2e1a16', mineFloor: '#472821', mobTint: '#ea580c', bossTint: '#dc2626', portalA: '#f97316', portalB: '#fde047', pineBias: 0.15 },
-      { id: 'moon',      tier: 4,  planet: 'Ay',         name: 'Ay Krater Havuzu',      ico: '🌙', minLevel: 95,   mult: 2.85, grassA: '#70747d', grassB: '#545861', sand: '#a3a8b2', seaTop: '#4f5d78', seaBot: '#1d2433', fog: 'rgba(203,213,225,0.12)', oreTint: '#e2e8f0', mineWall: '#22242b', mineFloor: '#363945', mobTint: '#94a3b8', bossTint: '#c084fc', portalA: '#94a3b8', portalB: '#f1f5f9', pineBias: 0.10 },
-      { id: 'mars',      tier: 5,  planet: 'Mars',       name: 'Mars Kızıl Kanalı',     ico: '🔴', minLevel: 140,  mult: 3.6,  grassA: '#9a5842', grassB: '#7a412e', sand: '#c27b5c', seaTop: '#b45340', seaBot: '#5c2119', fog: 'rgba(220,120,90,0.13)',  oreTint: '#f87171', mineWall: '#351c17', mineFloor: '#4f2c24', mobTint: '#dc2626', bossTint: '#f59e0b', portalA: '#ef4444', portalB: '#fdba74', pineBias: 0.10 },
-      { id: 'venus',     tier: 6,  planet: 'Venüs',      name: 'Venüs Asit Denizi',     ico: '☁️', minLevel: 195,  mult: 4.5,  grassA: '#8f8746', grassB: '#6d6632', sand: '#c2b66d', seaTop: '#a3a637', seaBot: '#4d4a16', fog: 'rgba(234,218,120,0.15)', oreTint: '#facc15', mineWall: '#2e2b16', mineFloor: '#464122', mobTint: '#a3e635', bossTint: '#eab308', portalA: '#eab308', portalB: '#bef264', pineBias: 0.20 },
-      { id: 'europa',    tier: 7,  planet: 'Jüpiter',    name: 'Europa Buzaltı',        ico: '💧', minLevel: 260,  mult: 5.6,  grassA: '#64849c', grassB: '#48657a', sand: '#c4d4e0', seaTop: '#3e80a8', seaBot: '#14334d', fog: 'rgba(147,197,253,0.14)', oreTint: '#7dd3fc', mineWall: '#172736', mineFloor: '#274057', mobTint: '#38bdf8', bossTint: '#818cf8', portalA: '#0ea5e9', portalB: '#a5b4fc', pineBias: 0.40 },
-      { id: 'titan',     tier: 8,  planet: 'Satürn',     name: 'Titan Metan Gölü',      ico: '🪐', minLevel: 335,  mult: 7.0,  grassA: '#997c4d', grassB: '#755c36', sand: '#cfb07a', seaTop: '#8f6b32', seaBot: '#3d2c12', fog: 'rgba(245,198,120,0.14)', oreTint: '#fcd34d', mineWall: '#2e2315', mineFloor: '#4a3822', mobTint: '#f59e0b', bossTint: '#fb923c', portalA: '#f59e0b', portalB: '#fef08a', pineBias: 0.30 },
-      { id: 'neptune',   tier: 9,  planet: 'Neptün',     name: 'Neptün Elmas Yağmuru',  ico: '🌀', minLevel: 420,  mult: 8.6,  grassA: '#3e62a8', grassB: '#2a457c', sand: '#8baae0', seaTop: '#2563eb', seaBot: '#172554', fog: 'rgba(96,165,250,0.15)',  oreTint: '#60a5fa', mineWall: '#131d38', mineFloor: '#1f305c', mobTint: '#3b82f6', bossTint: '#22d3ee', portalA: '#2563eb', portalB: '#67e8f9', pineBias: 0.50 },
-      { id: 'pluto',     tier: 10, planet: 'Plüton',     name: 'Plüton Karanlık Deniz', ico: '❄️', minLevel: 515,  mult: 10.5, grassA: '#4a4e69', grassB: '#32354a', sand: '#8a8ca3', seaTop: '#312e81', seaBot: '#13112b', fog: 'rgba(165,180,252,0.14)', oreTint: '#a5b4fc', mineWall: '#181826', mineFloor: '#2a2940', mobTint: '#818cf8', bossTint: '#c084fc', portalA: '#6366f1', portalB: '#c4b5fd', pineBias: 0.60 },
-      { id: 'asteroid',  tier: 11, planet: 'Derin Uzay', name: 'Asteroit Kuşağı',       ico: '☄️', minLevel: 620,  mult: 13.0, grassA: '#5b5861', grassB: '#3f3c45', sand: '#8f8b94', seaTop: '#4c3f59', seaBot: '#1c1624', fog: 'rgba(216,180,254,0.12)', oreTint: '#f472b6', mineWall: '#221d26', mineFloor: '#362e3d', mobTint: '#a855f7', bossTint: '#f43f5e', portalA: '#ec4899', portalB: '#a855f7', pineBias: 0.15 },
-      { id: 'nebula',    tier: 12, planet: 'Nebula',     name: 'Nebula Okyanusu',       ico: '✨', minLevel: 730,  mult: 16.0, grassA: '#7e488f', grassB: '#592e69', sand: '#c48ed6', seaTop: '#a21caf', seaBot: '#3b0764', fog: 'rgba(240,171,252,0.15)', oreTint: '#f0abfc', mineWall: '#2b1236', mineFloor: '#451f54', mobTint: '#e879f9', bossTint: '#22d3ee', portalA: '#d946ef', portalB: '#38bdf8', pineBias: 0.30 },
-      { id: 'blackhole', tier: 13, planet: 'Kara Delik', name: 'Olay Ufku',             ico: '🕳️', minLevel: 835,  mult: 20.0, grassA: '#2b2436', grassB: '#1a1521', sand: '#5a4566', seaTop: '#581c87', seaBot: '#09060d', fog: 'rgba(192,132,252,0.16)', oreTint: '#c084fc', mineWall: '#120d17', mineFloor: '#241a2e', mobTint: '#9333ea', bossTint: '#f59e0b', portalA: '#7e22ce', portalB: '#fb923c', pineBias: 0.25 },
-      { id: 'andromeda', tier: 14, planet: 'Galaksi',    name: 'Andromeda Boşluğu',     ico: '🌌', minLevel: 925,  mult: 26.0, grassA: '#2c4c6e', grassB: '#1a3047', sand: '#6f96bf', seaTop: '#1d4ed8', seaBot: '#0c142e', fog: 'rgba(103,232,249,0.16)', oreTint: '#67e8f9', mineWall: '#0e1929', mineFloor: '#1a2d47', mobTint: '#06b6d4', bossTint: '#e879f9', portalA: '#06b6d4', portalB: '#d946ef', pineBias: 0.35 },
-      { id: 'infinity',  tier: 15, planet: 'Efsane',     name: 'Sonsuzluk Denizi',      ico: '👑', minLevel: 1000, mult: 36.0, grassA: '#8a6d2e', grassB: '#634d1e', sand: '#e6ca7e', seaTop: '#b45309', seaBot: '#291a04', fog: 'rgba(253,224,71,0.16)',  oreTint: '#fde047', mineWall: '#29200b', mineFloor: '#423414', mobTint: '#facc15', bossTint: '#f43f5e', portalA: '#fde047', portalB: '#f43f5e', pineBias: 0.35 },
+      { id: 'earth',     tier: 0,  planet: 'Dünya',       name: 'Zümrüt Kıyı',          ico: '🌍', minLevel: 1,    mult: 1.00,  grassA: '#659160', grassB: '#4f7a4d', sand: '#e6d3aa', seaTop: '#5ca0ad', seaBot: '#1d4d5e', fog: 'rgba(182,218,206,0.08)', oreTint: '#9ee8ff', mineWall: '#2b2622', mineFloor: '#3d3731', mobTint: '#22a055', bossTint: '#1d8cf8', portalA: '#22c55e', portalB: '#38bdf8', pineBias: 0.45, mobKind: 'golem',    mobName: 'Kıyı Muhafızı',     bossName: 'Dünya Ejder Muhafızı',    theme: 'earth' },
+      { id: 'mercury',   tier: 1,  planet: 'Merkür',      name: 'Krater Vadisi',        ico: '🪨', minLevel: 500,  mult: 1.20,  grassA: '#8b867e', grassB: '#66625b', sand: '#c2bdb4', seaTop: '#646970', seaBot: '#292c30', fog: 'rgba(214,209,198,0.12)', oreTint: '#fcd34d', mineWall: '#2a2826', mineFloor: '#3f3c38', mobTint: '#9ca3af', bossTint: '#f59e0b', portalA: '#a8a29e', portalB: '#fbbf24', pineBias: 0.05, mobKind: 'golem',    mobName: 'Demir Krater Golemi',bossName: 'Merkür Titanı',           theme: 'mercury' },
+      { id: 'venus',     tier: 2,  planet: 'Venüs',       name: 'Altın Asit Denizi',    ico: '☁️', minLevel: 1000, mult: 1.44,  grassA: '#b88b3a', grassB: '#8a6525', sand: '#e5c67e', seaTop: '#c4a62f', seaBot: '#574312', fog: 'rgba(250,204,21,0.14)',  oreTint: '#fde047', mineWall: '#332914', mineFloor: '#4d3e1e', mobTint: '#eab308', bossTint: '#f97316', portalA: '#facc15', portalB: '#f97316', pineBias: 0.08, mobKind: 'wisp',     mobName: 'Sülfür Ruhu',       bossName: 'Venüs Fırtına Hükümdarı', theme: 'venus' },
+      { id: 'mars',      tier: 3,  planet: 'Mars',        name: 'Kızıl Kanyon',         ico: '🔴', minLevel: 1500, mult: 1.73,  grassA: '#9a4e3b', grassB: '#733628', sand: '#cc7d62', seaTop: '#b84f39', seaBot: '#591e14', fog: 'rgba(239,68,68,0.13)',   oreTint: '#f87171', mineWall: '#351c17', mineFloor: '#4f2c24', mobTint: '#dc2626', bossTint: '#fb923c', portalA: '#ef4444', portalB: '#fb923c', pineBias: 0.04, mobKind: 'golem',    mobName: 'Kızıl Kaya Golemi', bossName: 'Mars Kızıl Beyi',         theme: 'mars' },
+      { id: 'ceres',     tier: 4,  planet: 'Ceres',       name: 'Buzul Kraterleri',     ico: '⚪', minLevel: 2000, mult: 2.07,  grassA: '#7a8796', grassB: '#596470', sand: '#cbd5e1', seaTop: '#5b728c', seaBot: '#212b38', fog: 'rgba(203,213,225,0.13)', oreTint: '#e2e8f0', mineWall: '#1f262e', mineFloor: '#313c47', mobTint: '#94a3b8', bossTint: '#60a5fa', portalA: '#94a3b8', portalB: '#e2e8f0', pineBias: 0.12, mobKind: 'golem',    mobName: 'Buz Parça Golemi',  bossName: 'Ceres Kristal Lordu',     theme: 'ceres' },
+      { id: 'jupiter',   tier: 5,  planet: 'Jüpiter',     name: 'Fırtına Denizi',       ico: '🟤', minLevel: 2500, mult: 2.49,  grassA: '#a36b43', grassB: '#7a4d2e', sand: '#d6a57c', seaTop: '#b56e35', seaBot: '#4a260e', fog: 'rgba(245,158,11,0.14)',  oreTint: '#fdba74', mineWall: '#2e1d11', mineFloor: '#472e1b', mobTint: '#d97706', bossTint: '#f59e0b', portalA: '#f59e0b', portalB: '#b45309', pineBias: 0.08, mobKind: 'wisp',     mobName: 'Şimşek Elementali', bossName: 'Jüpiter Fırtına Ejderi',  theme: 'jupiter' },
+      { id: 'saturn',    tier: 6,  planet: 'Satürn',      name: 'Halka Plajı',          ico: '🪐', minLevel: 3000, mult: 2.99,  grassA: '#ab8e54', grassB: '#826a3a', sand: '#e3cc96', seaTop: '#a6823c', seaBot: '#423110', fog: 'rgba(254,240,138,0.14)', oreTint: '#fef08a', mineWall: '#2e2514', mineFloor: '#4a3b20', mobTint: '#eab308', bossTint: '#fde047', portalA: '#facc15', portalB: '#fef08a', pineBias: 0.15, mobKind: 'drake',    mobName: 'Halka Kanatlısı',   bossName: 'Satürn Altın Muhafızı',   theme: 'saturn' },
+      { id: 'uranus',    tier: 7,  planet: 'Uranüs',      name: 'Buzul Aurora',         ico: '💠', minLevel: 3500, mult: 3.58,  grassA: '#4c99aa', grassB: '#347180', sand: '#b8ecf5', seaTop: '#22a6bd', seaBot: '#0f3d4a', fog: 'rgba(34,211,238,0.14)',  oreTint: '#67e8f9', mineWall: '#122b33', mineFloor: '#1f4552', mobTint: '#22d3ee', bossTint: '#7dd3fc', portalA: '#06b6d4', portalB: '#a5f3fc', pineBias: 0.45, mobKind: 'wisp',     mobName: 'Aurora Hayaleti',   bossName: 'Uranüs Buzul Hükümdarı',  theme: 'uranus' },
+      { id: 'neptune',   tier: 8,  planet: 'Neptün',      name: 'Elmas Yağmuru',        ico: '🌀', minLevel: 4000, mult: 4.30,  grassA: '#355aa3', grassB: '#233f78', sand: '#92b4f2', seaTop: '#2563eb', seaBot: '#121f4a', fog: 'rgba(59,130,246,0.16)',  oreTint: '#60a5fa', mineWall: '#111a36', mineFloor: '#1c2a54', mobTint: '#3b82f6', bossTint: '#38bdf8', portalA: '#2563eb', portalB: '#67e8f9', pineBias: 0.35, mobKind: 'wisp',     mobName: 'Elmas Girdabı',     bossName: 'Neptün Derinlik Kralı',   theme: 'neptune' },
+      { id: 'pluto',     tier: 9,  planet: 'Plüton',      name: 'Alacakaranlık Buz',    ico: '❄️', minLevel: 4500, mult: 5.16,  grassA: '#4d4869', grassB: '#34304a', sand: '#9894b8', seaTop: '#3d3478', seaBot: '#15112b', fog: 'rgba(129,140,248,0.15)', oreTint: '#a5b4fc', mineWall: '#191726', mineFloor: '#2a2640', mobTint: '#818cf8', bossTint: '#c084fc', portalA: '#6366f1', portalB: '#c4b5fd', pineBias: 0.50, mobKind: 'golem',    mobName: 'Ayaz Nöbetçisi',    bossName: 'Plüton Gölge Lordu',      theme: 'pluto' },
+      { id: 'kepler',    tier: 10, planet: 'Kepler',      name: 'Zümrüt Biyom',         ico: '🟢', minLevel: 5000, mult: 6.19,  grassA: '#1d8a68', grassB: '#126148', sand: '#86e3c2', seaTop: '#109c72', seaBot: '#063d2c', fog: 'rgba(52,211,153,0.14)',  oreTint: '#6ee7b7', mineWall: '#0b2b20', mineFloor: '#144736', mobTint: '#10b981', bossTint: '#34d399', portalA: '#10b981', portalB: '#6ee7b7', pineBias: 0.65, mobKind: 'drake',    mobName: 'Zümrüt Spor Avcısı',bossName: 'Kepler Doğa Ejderi',      theme: 'kepler' },
+      { id: 'gliese',    tier: 11, planet: 'Gliese',      name: 'Alaca Mercanlar',      ico: '🌆', minLevel: 5500, mult: 7.43,  grassA: '#a34873', grassB: '#783052', sand: '#ed9ec2', seaTop: '#c43e7d', seaBot: '#4a122e', fog: 'rgba(244,114,182,0.14)', oreTint: '#f9a8d4', mineWall: '#2e1320', mineFloor: '#471e32', mobTint: '#ec4899', bossTint: '#fb923c', portalA: '#ec4899', portalB: '#fdba74', pineBias: 0.25, mobKind: 'drake',    mobName: 'Mercan Kanat',      bossName: 'Gliese Alaca Sultanı',    theme: 'gliese' },
+      { id: 'trappist',  tier: 12, planet: 'Trappist',    name: 'Yakut Vadisi',         ico: '🍷', minLevel: 6000, mult: 8.92,  grassA: '#8f2c44', grassB: '#661c2e', sand: '#e08297', seaTop: '#b81d46', seaBot: '#420817', fog: 'rgba(244,63,94,0.15)',   oreTint: '#fda4af', mineWall: '#2e0e16', mineFloor: '#471622', mobTint: '#f43f5e', bossTint: '#fb7185', portalA: '#e11d48', portalB: '#fda4af', pineBias: 0.20, mobKind: 'drake',    mobName: 'Yakut Gölge',       bossName: 'Trappist Kızıl İmparator',theme: 'trappist' },
+      { id: 'asteroid',  tier: 13, planet: 'Asteroit',    name: 'Meteor Kuşağı',        ico: '☄️', minLevel: 6500, mult: 10.70, grassA: '#5c5854', grassB: '#3d3a37', sand: '#a3998c', seaTop: '#755032', seaBot: '#291b10', fog: 'rgba(245,158,11,0.13)',  oreTint: '#fbbf24', mineWall: '#24211e', mineFloor: '#38332e', mobTint: '#f59e0b', bossTint: '#ea580c', portalA: '#f59e0b', portalB: '#a8a29e', pineBias: 0.05, mobKind: 'golem',    mobName: 'Meteor Kırıcı',     bossName: 'Asteroit Kolosusu',       theme: 'asteroid' },
+      { id: 'nebula',    tier: 14, planet: 'Nebula',      name: 'Prizma Okyanusu',      ico: '✨', minLevel: 7000, mult: 12.84, grassA: '#703e99', grassB: '#4c266b', sand: '#cf9cf2', seaTop: '#9333ea', seaBot: '#2e0d4d', fog: 'rgba(192,132,252,0.16)', oreTint: '#e879f9', mineWall: '#211130', mineFloor: '#351c4d', mobTint: '#c084fc', bossTint: '#38bdf8', portalA: '#c084fc', portalB: '#38bdf8', pineBias: 0.25, mobKind: 'wisp',     mobName: 'Nebula Yıldız Ruhu',bossName: 'Nebula Prizma Efendisi',  theme: 'nebula' },
+      { id: 'quasar',    tier: 15, planet: 'Kuasar',      name: 'Işık Kıyısı',          ico: '🔆', minLevel: 7500, mult: 15.41, grassA: '#2a70a8', grassB: '#1b4b73', sand: '#9ee0ff', seaTop: '#0ea5e9', seaBot: '#092b47', fog: 'rgba(56,189,248,0.16)',  oreTint: '#bae6fd', mineWall: '#0c2133', mineFloor: '#143552', mobTint: '#38bdf8', bossTint: '#ffffff', portalA: '#38bdf8', portalB: '#ffffff', pineBias: 0.15, mobKind: 'wisp',     mobName: 'Plazma Küresi',     bossName: 'Kuasar Işık Meleği',      theme: 'quasar' },
+      { id: 'sun',       tier: 16, planet: 'Güneş',       name: 'Alev Taç Havuzu',      ico: '☀️', minLevel: 8000, mult: 18.49, grassA: '#b5561b', grassB: '#853c0e', sand: '#fcbe68', seaTop: '#ea580c', seaBot: '#5c1b04', fog: 'rgba(250,204,21,0.16)',  oreTint: '#fde047', mineWall: '#331808', mineFloor: '#52260c', mobTint: '#f97316', bossTint: '#fde047', portalA: '#facc15', portalB: '#ef4444', pineBias: 0.05, mobKind: 'drake',    mobName: 'Güneş Alev Kanadı', bossName: 'Güneş Anka Ejderi',       theme: 'sun' },
+      { id: 'blackhole', tier: 17, planet: 'Kara Delik',  name: 'Olay Ufku',            ico: '🕳️', minLevel: 8500, mult: 22.19, grassA: '#2c203d', grassB: '#181124', sand: '#785094', seaTop: '#4c1d95', seaBot: '#08040f', fog: 'rgba(147,51,234,0.18)',  oreTint: '#fb923c', mineWall: '#120c1a', mineFloor: '#221633', mobTint: '#9333ea', bossTint: '#fb923c', portalA: '#9333ea', portalB: '#fb923c', pineBias: 0.10, mobKind: 'drake',    mobName: 'Hiçlik Avcısı',     bossName: 'Olay Ufku Hükümdarı',     theme: 'blackhole' },
+      { id: 'galaxy',    tier: 18, planet: 'Galaksi',     name: 'Sarmal Deniz',         ico: '🌌', minLevel: 9000, mult: 26.62, grassA: '#4e2f87', grassB: '#331d5c', sand: '#c4a8f5', seaTop: '#6d28d9', seaBot: '#140b2e', fog: 'rgba(168,85,247,0.16)',  oreTint: '#fde047', mineWall: '#180f2e', mineFloor: '#28194d', mobTint: '#a855f7', bossTint: '#fde047', portalA: '#a855f7', portalB: '#fde047', pineBias: 0.25, mobKind: 'wisp',     mobName: 'Yıldız Sarmalı',    bossName: 'Galaksi İmparatoru',      theme: 'galaxy' },
+      { id: 'lunar',     tier: 19, planet: 'Efsanevi Ay', name: 'Sonsuz Ay Krallığı',   ico: '🌙', minLevel: 9500, mult: 38.18, grassA: '#5f6f91', grassB: '#3e4a66', sand: '#dce8fc', seaTop: '#647aa8', seaBot: '#171d2e', fog: 'rgba(224,242,254,0.16)', oreTint: '#fef08a', mineWall: '#1a2030', mineFloor: '#29334d', mobTint: '#e2e8f0', bossTint: '#fde047', portalA: '#c084fc', portalB: '#fef08a', pineBias: 0.20, mobKind: 'wisp',     mobName: 'Ay Işığı Ruhu',     bossName: 'Efsanevi Ay Ejderi',      theme: 'lunar' },
     ];
-    let currentZoneId = 'shore';
+    let currentZoneId = 'earth';
     const getZone = (id = currentZoneId) => GALACTIC_ZONES.find((z) => z.id === id) || GALACTIC_ZONES[0];
     let portalAnim = { active: false, t: 0, dur: 1.15, label: '', ico: '🌀', cA: '#38bdf8', cB: '#c084fc', warped: false, onWarp: null };
     function startPortalWarp(zone, onWarp) {
@@ -1969,22 +1993,26 @@
     document.getElementById('btn-copy-code').onclick = () => { navigator.clipboard?.writeText('SCI-GLADE-7742').catch(() => {}); toast('🔗 Kod kopyalandı: SCI-GLADE-7742'); };
 
     function sellAll() {
-      const total = state.basket.reduce((s, f) => s + f.price, 0) + cropBagInfo().val + oreBagInfo().val;
-      if (total <= 0) return toast('Satılacak ürün yok.');
-      applyBalanceDelta(total); state.basket = []; state.crops = {}; state.ores = {}; save(); updateHud(); renderMarket(); renderInv(); toast(`💰 +${fmt(total)}`, '#8fbf88');
+      const sellable = state.basket.filter((f) => f && !f.unsellable && !f.isSci);
+      const kept = state.basket.filter((f) => f && (f.unsellable || f.isSci));
+      const total = sellable.reduce((s, f) => s + (f.price || 0), 0) + cropBagInfo().val + oreBagInfo().val;
+      if (total <= 0) return toast(kept.length ? 'Satılabilir ürün yok (∞ Satılamaz balıklar korundu).' : 'Satılacak ürün yok.');
+      applyBalanceDelta(total); state.basket = kept; state.crops = {}; state.ores = {}; save(); updateHud(); renderMarket(); renderInv();
+      toast(`💰 +${fmt(total)}${kept.length ? ` (${kept.length} ∞ balık korundu)` : ''}`, '#8fbf88');
     }
     document.getElementById('btn-sell-all').onclick = sellAll;
     document.getElementById('btn-inv-sell-all').onclick = sellAll;
 
-    const fishIcon = (id) => ({ sardalya: '🐟', hamsi: '🐟', istavrit: '🐠', levrek: '🐟', somon: '🍣', ahtapot: '🐙', orkinos: '🐡', kilic: '🗡️', vatoz: '⚡', kopekbaligi: '🦈', aybaligi: '🌙' }[id] || '🐟');
-    const totalBagValue = () => state.basket.reduce((s, f) => s + f.price, 0) + cropBagInfo().val + oreBagInfo().val;
+    const fishIcon = (id) => ({ sardalya: '🐟', hamsi: '🐟', istavrit: '🐠', levrek: '🐟', somon: '🍣', ahtapot: '🐙', orkinos: '🐡', kilic: '🗡️', vatoz: '⚡', kopekbaligi: '🦈', aybaligi: '🌙', sci_dragon: '👑' }[id] || '🐟');
+    const totalBagValue = () => state.basket.filter((f) => f && !f.unsellable && !f.isSci).reduce((s, f) => s + (f.price || 0), 0) + cropBagInfo().val + oreBagInfo().val;
     function renderInv() {
-      const rod = RODS[Math.max(0, (state.rodLevel || 1) - 1)] || RODS[0], fishVal = state.basket.reduce((s, f) => s + f.price, 0), fInfo = cropBagInfo(), oInfo = oreBagInfo(), total = fishVal + fInfo.val + oInfo.val;
+      const rod = RODS[Math.max(0, (state.rodLevel || 1) - 1)] || RODS[0], fishVal = state.basket.filter((f) => f && !f.unsellable && !f.isSci).reduce((s, f) => s + (f.price || 0), 0), fInfo = cropBagInfo(), oInfo = oreBagInfo(), total = fishVal + fInfo.val + oInfo.val;
       document.getElementById('inv-summary').innerHTML =
         `<span class="stat-pill">💰 <b>${fmt(state.balance)}</b></span>` +
-        `<span class="stat-pill">🎣 <b>${rod.name}</b></span>` +
-        `<span class="stat-pill">⛵ <b>${state.hasBoat ? `Tekne (${1 + state.crewIds.length}/4)` : 'Yok'}</b></span>` +
-        `<span class="stat-pill">📦 Toplam Değer: <b>${fmt(total)}</b></span>`;
+        `<span class="stat-pill">📊 <b>Balıkçılık Lv.${(state.fishLevel || 1).toLocaleString('tr-TR')}</b></span>` +
+        `<span class="stat-pill">🎣 <b>${rod.ico || '🎣'} ${rod.name} (${rod.multi || 1}x)</b></span>` +
+        `<span class="stat-pill">🐠 <b>Akvaryum ${(state.aquarium || []).length}/${AQUARIUM_MAX}</b></span>` +
+        `<span class="stat-pill">📦 Değer: <b>${fmt(total)}</b></span>`;
       document.getElementById('inv-fish-val').textContent = fishVal ? fmt(fishVal) : '';
       document.getElementById('inv-farm-val').textContent = fInfo.val ? fmt(fInfo.val) : '';
       document.getElementById('inv-ore-val').textContent = oInfo.val ? fmt(oInfo.val) : '';
@@ -2312,12 +2340,12 @@
 
       const nextRod = RODS.find((r) => r.level === rodLv + 1);
       addUpgradeRow(
-        '🎣', 'Olta',
-        rodLv > 0 ? `Lv.${rodLv} (${rod.name})` : 'Alınmadı',
+        '🎣', 'Galaktik Olta',
+        rodLv > 0 ? `Lv.${rodLv}/${RODS.length} (${rod.ico || '🎣'} ${rod.name} · ${rod.multi || 1}x)` : 'Alınmadı',
         nextRod ? { ...nextRod, price: rodLv === 0 ? 1200 : nextRod.price } : null,
-        nextRod ? `Mesafe: ${nextRod.maxDist}m · +%${Math.round(nextRod.luck * 100)} şans` : '',
+        nextRod ? `${nextRod.ico || '🎣'} ${nextRod.name} · ${nextRod.multi || 1}x balık · +%${Math.round((nextRod.rare || nextRod.luck || 0) * 100)} nadir · +%${Math.round((nextRod.money || 0) * 100)} para · +%${Math.round((nextRod.xp || 0) * 100)} XP` : '',
         null,
-        (n) => { state.rodLevel = n.level; toast(`🎣 ${n.name} seviyesine yükseltildi!`); }
+        (n) => { state.rodLevel = n.level; toast(`🎣 ${n.ico || ''} ${n.name} (${n.multi || 1}x) kuşanıldı!`); }
       );
 
       const nextPick = PICKAXES.find((p) => p.level === pickLv + 1);
@@ -2664,7 +2692,9 @@
         playSfx('kill');
         spawnHitSparks(mb.x, mb.y - 18, mb.type === 'boss' ? '#c084fc' : '#86efac', 14);
         save(); updateHud();
-        toast(`⚔️ ${mb.type === 'boss' ? 'Boss' : (mb.type === 'skeleton' ? 'İskelet' : 'Zombi')} yenildi! +${fmt(reward)}`, '#9ee08c');
+        const az = getZone(currentZoneId);
+        const mLbl = mb.type === 'boss' ? (az.bossName || 'Boss') : (inExpedition ? (az.mobName || 'Muhafız') : (mb.type === 'skeleton' ? 'İskelet' : 'Zombi'));
+        toast(`⚔️ ${mLbl} yenildi! +${fmt(reward)}`, '#9ee08c');
       } else {
         playSfx('hit');
       }
@@ -2861,20 +2891,81 @@
         if (fs.progress >= 1) {
           const lure = getActiveLure();
           const bait = getActiveBait();
-          const mult = lure.priceMult * (bait ? bait.priceMult : 1);
-          const f = fs.target, kg = f.minKg + Math.random() * (f.maxKg - f.minKg);
-          const finalPrice = Math.round(f.price * mult);
+          const curZone = getZone(currentZoneId);
+          const curRod = RODS[Math.max(0, (state.rodLevel || 1) - 1)] || RODS[0];
+          const curMag = (state.activeMagnetId && state.activeMagnetId !== 'none' && (state.magnets?.[state.activeMagnetId] || 0) > 0)
+            ? SHOP_MAGNETS.find((m) => m.id === state.activeMagnetId) || null
+            : null;
+          const planetBaitMatch = Boolean(bait && bait.planetId && bait.planetId === curZone.id);
+          const planetRodMatch = Boolean(curRod && curRod.planetId && curRod.planetId === curZone.id);
+          const rareBoost = (bait?.luck || 0) + (curMag?.rare || 0) + (curRod.rare || 0) + (lure?.luck || 0);
+          const sizeBoost = (curMag?.size || 0) + (curRod.size || 0);
+          const starLuck = Math.max(0, rareBoost * 0.45 + sizeBoost * 0.35);
+          const moneyMult = (lure?.priceMult || 1) * (bait ? bait.priceMult : 1) * (1 + (curMag?.money || 0) + (curRod.money || 0) + (planetRodMatch ? 0.35 : 0)) * (curZone.mult || 1);
+          const xpBoost = (1 + (bait?.xp || 0) + (curMag?.xp || 0) + (curRod.xp || 0) + (planetBaitMatch ? 0.50 : 0) + (planetRodMatch ? 0.35 : 0)) * 1.85;
+          const catchCount = Math.max(1, curRod.multi || 1);
           if (bait) {
             state.baits[bait.id] = Math.max(0, (state.baits[bait.id] || 0) - 1);
             if (state.baits[bait.id] <= 0) state.baitId = 'none';
           }
-          state.basket.push({ ...f, kg, price: finalPrice });
-          const rec = state.fishBook[f.id] || { count: 0, bestKg: 0 };
-          state.fishBook[f.id] = { count: rec.count + 1, bestKg: Math.max(rec.bestKg, kg) };
+          if (curMag) {
+            state.magnets[curMag.id] = Math.max(0, (state.magnets[curMag.id] || 0) - 1);
+            if (state.magnets[curMag.id] <= 0) state.activeMagnetId = 'none';
+          }
+          const rollStars = () => { const p3 = Math.min(0.62, 0.06 + starLuck * 0.11); const p2 = Math.min(0.45, 0.24 + starLuck * 0.05); const u = Math.random(); return u < p3 ? 3 : (u < p3 + p2 ? 2 : 1); };
+          const rollTier = () => { const pD = Math.min(0.38, 0.02 + starLuck * 0.075); const pG = Math.min(0.35, 0.07 + starLuck * 0.06); const pS = Math.min(0.30, 0.17 + starLuck * 0.03); const u = Math.random(); return u < pD ? 'diamond' : (u < pD + pG ? 'gold' : (u < pD + pG + pS ? 'silver' : 'normal')); };
+          const TIER_MULT = { normal: [1, 1, ''], silver: [1.5, 2.0, '🥈'], gold: [2.25, 3.25, '🥇'], diamond: [3.5, 5.0, '💎'] };
+          let totalGain = 0, totalXpGain = 0, sciBonus = 0, lastCatch = fs.target, lastKg = 1, moonCaught = false, sciCaught = false;
+          for (let ci = 0; ci < catchCount; ci++) {
+            const isSci = Math.random() < 1e-8;
+            if (isSci) {
+              const sciFish = { id: 'sci_dragon', name: 'SCI Ejderi', rarity: 'SCI Seviyesi', color: '#fde047', kg: Number((999 + Math.random() * 9000).toFixed(2)), price: 0, isSci: true, unsellable: true, stars: 3, tier: 'diamond' };
+              sciCaught = true; sciBonus += 100000000; state.fishLevel = (state.fishLevel || 1) + 1000; state.fishXp = 0;
+              if (state.aquarium.length < AQUARIUM_MAX) state.aquarium.push(sciFish); else state.basket.push(sciFish);
+              lastCatch = sciFish; lastKg = sciFish.kg; continue;
+            }
+            const f = ci === 0 ? fs.target : FISH[Math.floor(Math.random() * FISH.length)];
+            const stars = rollStars();
+            const tier = rollTier();
+            const [tVal, tXp, tIco] = TIER_MULT[tier];
+            const starVal = stars === 3 ? 1.85 : (stars === 2 ? 1.35 : 1.00);
+            const starXp = stars === 3 ? 2.75 : (stars === 2 ? 1.75 : 1.00);
+            const isDragonRoll = Math.random() < Math.min(0.05, 0.0189 + rareBoost * 0.004);
+            const isMoon = isDragonRoll && stars === 3 && tier === 'diamond' && Math.random() < 0.0396;
+            const kg = f.minKg + Math.random() * (f.maxKg - f.minKg);
+            const finalPrice = Math.round(f.price * moneyMult * starVal * tVal * (isMoon ? 50 : 1));
+            const fishXp = Math.round(Math.max(18, f.price * 0.09) * xpBoost * starXp * tXp * (isMoon ? 50 : 1));
+            const entry = {
+              ...f,
+              name: isMoon ? `${curZone.planet} Ejderi` : f.name,
+              rarity: isMoon ? 'Ay Seviyesi' : f.rarity,
+              color: isMoon ? '#d8b4fe' : f.color,
+              kg, price: finalPrice, stars, tier, isMoon,
+            };
+            totalGain += finalPrice; totalXpGain += fishXp;
+            if (isMoon) { moonCaught = true; if (state.aquarium.length < AQUARIUM_MAX) state.aquarium.push(entry); else state.basket.push(entry); }
+            else state.basket.push(entry);
+            const rec = state.fishBook[f.id] || { count: 0, bestKg: 0 };
+            state.fishBook[f.id] = { count: rec.count + 1, bestKg: Math.max(rec.bestKg, kg) };
+            lastCatch = entry; lastKg = kg;
+          }
+          if (sciBonus > 0) applyBalanceDelta(sciBonus);
+          // Dynamic Fishing Leveling!
+          let fLv = state.fishLevel || 1;
+          let fXp = (state.fishXp || 0) + totalXpGain;
+          let lvUps = 0;
+          while (fLv < 10000) {
+            const need = Math.max(160, Math.round(140 * Math.pow(1 + fLv / 1200, 1.35) * (5.5 + (fLv / 10000) * 4.0)));
+            if (fXp < need) break;
+            fXp -= need; fLv++; lvUps++;
+          }
+          state.fishLevel = fLv; state.fishXp = fXp;
           save(); updateHud();
-          catchAnim = { sx: fs.bx + fs.ox, sy: fs.by, ex: player.x, ey: player.y - 46, p: 0, fish: f, kg };
+          catchAnim = { sx: fs.bx + fs.ox, sy: fs.by, ex: player.x, ey: player.y - 46, p: 0, fish: lastCatch, kg: lastKg };
           fs.mode = 'idle'; playSfx('catch');
-          toast(`🎉 ${f.name} (${kg.toFixed(1)} kg) · +${fmt(finalPrice)}${mult > 1.01 ? ` (x${mult.toFixed(2)})` : ''}`, f.color);
+          if (sciCaught) toast(`👑 EFSANEVİ MUCİZE! SCI Ejderi (∞)! +1.000 LvL & +100M ₺!`, '#fde047');
+          else if (moonCaught) toast(`🌙 AY SEVİYESİ! ${lastCatch.name} · +${fmt(totalGain)} · +${totalXpGain} XP`, '#d8b4fe');
+          else toast(`🎣 ${catchCount > 1 ? `${catchCount}× Av! ` : ''}${lastCatch.name} (${'★'.repeat(lastCatch.stars || 1)}) · +${fmt(totalGain)} · +${totalXpGain} XP${lvUps > 0 ? ` · 🎉 Lv.${fLv}!` : ''}`, lastCatch.color);
         }
       }
       if (swordSwing > 0) swordSwing = Math.max(0, swordSwing - dt);
@@ -4133,7 +4224,86 @@
       const list = [];
       if (inExpedition) {
         list.push({ y: expRegion.mine.y + expRegion.mine.h, fn: () => drawBuilding(expRegion.mine) });
-        expRegion.trees.forEach((tr) => list.push({ y: tr.y, fn: () => { drawShadow(tr.x, tr.y - 4, 72 * (tr.s || 0.75), 24 * (tr.s || 0.75), 0.22); drawSwaySprite(tr.pine ? SPR_PINE : SPR_OAK, tr.x, tr.y, tr.s || 0.75, 0.048, 1.2, tr.ph || 0); } }));
+        const landZ = getZone(currentZoneId);
+        // Planet-specific Landmarks & Flora!
+        expRegion.trees.forEach((tr, ti) => list.push({ y: tr.y, fn: () => {
+          const s = tr.s || 0.8;
+          drawShadow(tr.x, tr.y - 4, 58 * s, 20 * s, 0.24);
+          if (landZ.id === 'earth') {
+            drawSwaySprite(tr.pine ? SPR_PINE : SPR_OAK, tr.x, tr.y, s, 0.048, 1.2, tr.ph || 0);
+          } else if (['kepler', 'gliese', 'nebula', 'galaxy'].includes(landZ.id)) {
+            // Giant Bioluminescent Alien Mushroom!
+            const sway = Math.sin(t * 1.4 + (tr.ph || ti)) * 4;
+            ctx.save(); ctx.translate(tr.x, tr.y);
+            ctx.fillStyle = landZ.mineFloor; ctx.strokeStyle = '#181020'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(-10*s, 0); ctx.quadraticCurveTo(-8*s + sway*0.4, -36*s, -6*s + sway, -64*s); ctx.lineTo(6*s + sway, -64*s); ctx.quadraticCurveTo(8*s + sway*0.4, -36*s, 10*s, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+            const mg = ctx.createRadialGradient(sway, -70*s, 4, sway, -66*s, 52*s);
+            mg.addColorStop(0, landZ.portalB); mg.addColorStop(0.55, landZ.portalA); mg.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(sway, -68*s, 52*s, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = landZ.portalA; ctx.strokeStyle = landZ.portalB; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.ellipse(sway, -64*s, 36*s, 18*s, 0, Math.PI, Math.PI*2); ctx.quadraticCurveTo(sway, -52*s, sway - 36*s, -64*s); ctx.closePath(); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#ffffffcc';
+            ctx.beginPath(); ctx.arc(sway - 12*s, -72*s, 4*s, 0, Math.PI*2); ctx.arc(sway + 10*s, -75*s, 3*s, 0, Math.PI*2); ctx.arc(sway + 2*s, -67*s, 2.5*s, 0, Math.PI*2); ctx.fill();
+            ctx.restore();
+          } else if (['ceres', 'pluto', 'trappist', 'uranus', 'neptune', 'lunar'].includes(landZ.id)) {
+            // Faceted Glowing Crystal / Glacier Spire!
+            const pulse = 0.25 + 0.14 * Math.sin(t * 2.5 + ti);
+            ctx.save(); ctx.translate(tr.x, tr.y);
+            const cg = ctx.createRadialGradient(0, -40*s, 4, 0, -40*s, 54*s);
+            cg.addColorStop(0, `${landZ.portalB}66`); cg.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(0, -40*s, 54*s, 0, Math.PI*2); ctx.fill();
+            const spire = (ox, h, w, col, rot) => {
+              ctx.save(); ctx.translate(ox*s, 0); ctx.rotate(rot);
+              ctx.fillStyle = col; ctx.strokeStyle = landZ.portalB; ctx.lineWidth = 1.6;
+              ctx.beginPath(); ctx.moveTo(-w*s, 0); ctx.lineTo(-w*0.55*s, -h*0.7*s); ctx.lineTo(0, -h*s); ctx.lineTo(w*0.6*s, -h*0.68*s); ctx.lineTo(w*s, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+              ctx.fillStyle = `rgba(255,255,255,${(0.22 + pulse).toFixed(2)})`;
+              ctx.beginPath(); ctx.moveTo(0, -h*s); ctx.lineTo(w*0.5*s, -h*0.65*s); ctx.lineTo(0, 0); ctx.closePath(); ctx.fill();
+              ctx.restore();
+            };
+            spire(-16, 48, 12, landZ.seaTop, -0.22);
+            spire(16, 52, 11, landZ.seaTop, 0.20);
+            spire(0, 82, 16, landZ.portalA, 0.02);
+            ctx.restore();
+          } else {
+            // Volcanic / Crater / Ringed Alien Monolith & Boulders!
+            ctx.save(); ctx.translate(tr.x, tr.y);
+            ctx.fillStyle = landZ.mineWall; ctx.strokeStyle = '#181412'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(-28*s, 4); ctx.lineTo(-22*s, -42*s); ctx.lineTo(-6*s, -68*s); ctx.lineTo(14*s, -58*s); ctx.lineTo(28*s, -18*s); ctx.lineTo(24*s, 4); ctx.closePath(); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = landZ.grassA;
+            ctx.beginPath(); ctx.moveTo(-18*s, -34*s); ctx.lineTo(-4*s, -62*s); ctx.lineTo(12*s, -50*s); ctx.lineTo(2*s, -24*s); ctx.closePath(); ctx.fill();
+            ctx.strokeStyle = landZ.portalB; ctx.lineWidth = 2.2;
+            ctx.beginPath(); ctx.moveTo(-4*s, -50*s); ctx.lineTo(2*s, -22*s); ctx.lineTo(-2*s, -4*s); ctx.stroke();
+            ctx.restore();
+          }
+        }}));
+        // Ambient Planet Weather & Sky FX (Diamond rain, embers, aurora, stardust, sandstorms!)
+        list.push({ y: 99999, fn: () => {
+          ctx.save();
+          if (landZ.id === 'neptune' || landZ.id === 'uranus') {
+            ctx.strokeStyle = landZ.id === 'neptune' ? 'rgba(125,211,252,0.55)' : 'rgba(165,243,252,0.48)';
+            ctx.lineWidth = 2;
+            for (let i = 0; i < 36; i++) {
+              const rx = ((i * 97 + t * 240) % TOWN_W);
+              const ry = ((i * 151 + t * 420) % TOWN_H);
+              ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx - 12, ry + 26); ctx.stroke();
+            }
+          } else if (landZ.id === 'sun' || landZ.id === 'blackhole' || landZ.id === 'trappist') {
+            for (let i = 0; i < 28; i++) {
+              const ex = (i * 113 + Math.sin(t + i) * 38) % TOWN_W;
+              const ey = TOWN_H - ((i * 89 + t * 90) % TOWN_H);
+              ctx.fillStyle = i % 2 === 0 ? `${landZ.portalB}aa` : `${landZ.portalA}99`;
+              ctx.beginPath(); ctx.arc(ex, ey, 2.5 + (i % 3), 0, Math.PI * 2); ctx.fill();
+            }
+          } else if (landZ.id !== 'earth') {
+            for (let i = 0; i < 26; i++) {
+              const px = ((i * 131 + t * 32) % TOWN_W);
+              const py = (i * 97 + Math.sin(t * 1.6 + i) * 28) % TOWN_H;
+              ctx.fillStyle = i % 3 === 0 ? `${landZ.portalB}99` : `${landZ.portalA}77`;
+              ctx.beginPath(); ctx.arc(px, py, 2 + (i % 3), 0, Math.PI * 2); ctx.fill();
+            }
+          }
+          ctx.restore();
+        }});
         (expRegion.bushes || []).forEach((bs) => list.push({ y: bs.y, fn: () => { drawShadow(bs.x, bs.y - 2, 46 * bs.s, 15 * bs.s, 0.18); drawSwaySprite(SPR_BUSH, bs.x, bs.y, bs.s, 0.056, 1.85, bs.ph); } }));
         (expRegion.grasses || []).forEach((gr) => list.push({ y: gr.y, fn: () => drawSwaySprite(SPR_GRASS, gr.x, gr.y, gr.s, 0.14, 2.4, gr.ph, gr.flip) }));
         if (!expRegion.chest.opened) list.push({ y: expRegion.chest.y, fn: () => { ctx.fillStyle = '#8c5a2b'; ctx.beginPath(); ctx.roundRect(expRegion.chest.x - 18, expRegion.chest.y - 12, 36, 24, 6); ctx.fill(); ctx.fillStyle = '#f7dba0'; ctx.fillRect(expRegion.chest.x - 18, expRegion.chest.y - 2, 36, 5); } });
@@ -4212,49 +4382,71 @@
             }});
           }
           list.push({ y: mb.y, fn: () => {
-            const bob = Math.abs(Math.sin(t * 7 + mb.id)) * 2.5;
-            const walkF = Math.sin(t * 8 + mb.id) > 0 ? 1 : -1;
-            drawShadow(mb.x, mb.y + 4, 14, 6, 0.30);
-            ctx.save(); ctx.translate(mb.x, mb.y - bob);
-            ctx.imageSmoothingEnabled = false;
-            const isSkel = mb.type === 'skeleton', isBoss = mb.type === 'boss';
-            const P = isBoss ? 2.8 : 2;
-            const px = (gx, gy, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(gx * P), Math.round(gy * P), Math.round(w * P), Math.round(h * P)); };
-            if (mb.hurt > 0) ctx.filter = 'brightness(2.0) saturate(0.2)';
-            const skin = isBoss ? (activeZ.bossTint || '#9333ea') : (isSkel ? '#e5e7eb' : (activeZ.mobTint || '#6c9658'));
-            const skinDark = isBoss ? '#581c87' : (isSkel ? '#9ca3af' : '#4a6b3d');
-            const cloth = isBoss ? '#3b0764' : (isSkel ? '#cbd5e1' : '#4b5563');
-            const outline = '#1f1614';
-            // Legs
-            px(-4, -5 + (walkF > 0 ? 0 : 1), 3, 5, outline); px(-3, -4 + (walkF > 0 ? 0 : 1), 2, 3, isSkel ? '#e5e7eb' : '#334155');
-            px(1, -5 + (walkF < 0 ? 0 : 1), 3, 5, outline); px(1, -4 + (walkF < 0 ? 0 : 1), 2, 3, isSkel ? '#e5e7eb' : '#334155');
-            // Torso
-            px(-5, -13, 10, 9, outline);
-            px(-4, -12, 8, 7, cloth);
-            if (isSkel) { px(-3, -11, 6, 1, outline); px(-3, -9, 6, 1, outline); px(-3, -7, 6, 1, outline); }
-            else { px(-4, -12, 8, 2, isBoss ? '#7e22ce' : '#64748b'); px(-1, -10, 2, 4, skinDark); }
-            // Reaching arms
+            const isBoss = mb.type === 'boss';
+            const kind = isBoss ? 'boss' : (activeZ.mobKind || 'golem');
+            const bob = Math.sin(t * (kind === 'wisp' ? 3.8 : 6.0) + mb.id) * (kind === 'wisp' ? 6 : 3);
             const f = mb.facing || 1;
-            px(f > 0 ? 4 : -7, -12, 3, 6, outline); px(f > 0 ? 4 : -6, -11, 2, 4, skin);
-            px(f > 0 ? -7 : 4, -11, 3, 5, outline); px(f > 0 ? -6 : 4, -10, 2, 3, skinDark);
-            // Head
-            px(-6, -23, 12, 11, outline);
-            px(-5, -22, 10, 9, skin);
-            px(-5, -22, 10, 2, isBoss ? '#c084fc' : (isSkel ? '#f9fafb' : '#84b06b'));
-            px(-5, -15, 10, 2, skinDark);
-            // Boss crown/horns
-            if (isBoss) { px(-6, -26, 2, 4, '#fde047'); px(4, -26, 2, 4, '#fde047'); px(-2, -25, 4, 2, '#f59e0b'); }
-            // Glowing pixel eyes
-            const eyeC = isBoss ? '#fde047' : (isSkel ? '#ef4444' : '#facc15');
-            px(-3, -19, 2, 2, '#1f1614'); px(1, -19, 2, 2, '#1f1614');
-            px(-3, -19, 1, 1, eyeC); px(2, -19, 1, 1, eyeC);
-            // Mouth
-            px(-2, -16, 4, 1, '#1f1614');
+            drawShadow(mb.x, mb.y + 6, isBoss ? 26 : 16, isBoss ? 10 : 6, 0.34);
+            ctx.save(); ctx.translate(mb.x, mb.y - bob);
+            if (mb.hurt > 0) ctx.filter = 'brightness(2.0) saturate(0.2)';
+            const cMain = isBoss ? (activeZ.bossTint || '#c084fc') : (activeZ.mobTint || '#38bdf8');
+            const cAccent = activeZ.portalB || '#fde047';
+            const cDark = activeZ.mineWall || '#1f1614';
+
+            if (kind === 'wisp') {
+              const hg = ctx.createRadialGradient(0, -24, 4, 0, -24, 34);
+              hg.addColorStop(0, `${cAccent}bb`); hg.addColorStop(0.55, `${cMain}66`); hg.addColorStop(1, 'rgba(0,0,0,0)');
+              ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(0, -24, 34, 0, Math.PI * 2); ctx.fill();
+              ctx.fillStyle = cMain; ctx.strokeStyle = cAccent; ctx.lineWidth = 1.6;
+              ctx.beginPath(); ctx.moveTo(-14, -22); ctx.quadraticCurveTo(0, -48, 14, -22); ctx.quadraticCurveTo(8, -6, 0, 2 + Math.sin(t*8+mb.id)*4); ctx.quadraticCurveTo(-8, -6, -14, -22); ctx.closePath(); ctx.fill(); ctx.stroke();
+              for (let k = 0; k < 3; k++) {
+                const a = t * 3.2 + k * 2.09 + mb.id;
+                ctx.fillStyle = k === 0 ? '#ffffff' : cAccent;
+                ctx.beginPath(); ctx.arc(Math.cos(a) * 22, -24 + Math.sin(a) * 10, 3.8, 0, Math.PI * 2); ctx.fill();
+              }
+              ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(-5, -26, 2.8, 0, Math.PI * 2); ctx.arc(5, -26, 2.8, 0, Math.PI * 2); ctx.fill();
+            } else if (kind === 'drake' || kind === 'boss') {
+              const sc = isBoss ? 1.45 : 1.0;
+              const flap = Math.sin(t * 7.5 + mb.id) * 10;
+              ctx.scale(f * sc, sc);
+              if (isBoss) {
+                const bg = ctx.createRadialGradient(0, -26, 6, 0, -26, 44);
+                bg.addColorStop(0, `${cAccent}99`); bg.addColorStop(1, 'rgba(0,0,0,0)');
+                ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(0, -26, 44, 0, Math.PI * 2); ctx.fill();
+              }
+              ctx.fillStyle = cAccent; ctx.strokeStyle = '#181222'; ctx.lineWidth = 1.8;
+              ctx.beginPath(); ctx.moveTo(-4, -22); ctx.lineTo(-28, -42 + flap); ctx.quadraticCurveTo(-22, -26 + flap*0.5, -26, -16 + flap*0.4); ctx.quadraticCurveTo(-16, -18, -6, -12); ctx.closePath(); ctx.fill(); ctx.stroke();
+              ctx.beginPath(); ctx.moveTo(4, -22); ctx.lineTo(28, -40 + flap); ctx.quadraticCurveTo(22, -26 + flap*0.5, 25, -16 + flap*0.4); ctx.quadraticCurveTo(16, -18, 6, -12); ctx.closePath(); ctx.fill(); ctx.stroke();
+              ctx.fillStyle = cMain; ctx.beginPath(); ctx.ellipse(0, -18, 13, 15, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+              ctx.fillStyle = '#fff8'; ctx.beginPath(); ctx.ellipse(3, -16, 6, 10, 0, 0, Math.PI * 2); ctx.fill();
+              ctx.fillStyle = cMain; ctx.beginPath(); ctx.ellipse(3, -34, 10, 8, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+              ctx.fillStyle = isBoss ? '#fde047' : cAccent;
+              if (isBoss) {
+                ctx.beginPath(); ctx.moveTo(-8, -45); ctx.lineTo(-10, -56); ctx.lineTo(-2, -49); ctx.lineTo(3, -58); ctx.lineTo(8, -49); ctx.lineTo(15, -56); ctx.lineTo(12, -45); ctx.closePath(); ctx.fill(); ctx.stroke();
+              } else {
+                ctx.beginPath(); ctx.moveTo(-2, -40); ctx.lineTo(-10, -52); ctx.lineTo(2, -42); ctx.closePath(); ctx.fill();
+              }
+              ctx.fillStyle = isBoss ? '#fde047' : '#ffffff';
+              ctx.beginPath(); ctx.arc(7, -35, 2.5, 0, Math.PI * 2); ctx.fill();
+            } else {
+              ctx.fillStyle = cDark; ctx.strokeStyle = '#181412'; ctx.lineWidth = 2;
+              ctx.fillRect(-11, -10, 8, 12); ctx.fillRect(3, -10, 8, 12);
+              ctx.fillStyle = cMain;
+              ctx.beginPath(); ctx.roundRect(-17, -34, 34, 26, 6); ctx.fill(); ctx.stroke();
+              ctx.fillStyle = cAccent;
+              ctx.beginPath(); ctx.moveTo(0, -29); ctx.lineTo(7, -21); ctx.lineTo(0, -13); ctx.lineTo(-7, -21); ctx.closePath(); ctx.fill();
+              ctx.fillStyle = cDark; ctx.beginPath(); ctx.roundRect(-10, -45, 20, 14, 4); ctx.fill(); ctx.stroke();
+              ctx.fillStyle = cAccent;
+              ctx.beginPath(); ctx.moveTo(-10, -44); ctx.lineTo(-16, -54); ctx.lineTo(-4, -44); ctx.closePath(); ctx.fill();
+              ctx.beginPath(); ctx.moveTo(10, -44); ctx.lineTo(16, -54); ctx.lineTo(4, -44); ctx.closePath(); ctx.fill();
+              ctx.fillStyle = '#fef08a';
+              ctx.fillRect(-6, -40, 4, 3); ctx.fillRect(2, -40, 4, 3);
+            }
             ctx.filter = 'none';
-            // HP bar
-            const bw = isBoss ? 40 : 28;
-            ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(-bw / 2, -26 * P - 6, bw, 5);
-            ctx.fillStyle = isBoss ? '#c084fc' : '#ef4444'; ctx.fillRect(-bw / 2 + 1, -26 * P - 5, Math.max(0, (bw - 2) * (mb.hp / mb.maxHp)), 3);
+            const bw = isBoss ? 48 : 30;
+            const by = isBoss ? -88 : -58;
+            ctx.fillStyle = 'rgba(0,0,0,0.68)'; ctx.fillRect(-bw / 2, by, bw, 5);
+            ctx.fillStyle = isBoss ? cAccent : '#ef4444'; ctx.fillRect(-bw / 2 + 1, by + 1, Math.max(0, (bw - 2) * (mb.hp / mb.maxHp)), 3);
             ctx.restore();
           }});
         });
