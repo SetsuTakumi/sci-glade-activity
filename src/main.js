@@ -1,0 +1,1578 @@
+import * as THREE from '../vendor/three.module.min.js';
+import {
+  WORLD_W,
+  WORLD_H,
+  INTERACT_RADIUS,
+  BOAT_DOCK,
+  TOWN_SEA_PORTAL,
+  WATERFALL,
+  FARM_PLOT,
+  GARAGE_RACE_ROAD,
+  BUILDINGS,
+  CAMP_SEATS,
+  LAYER_DEFS,
+  isBlockedForPlayer,
+  isTownBoatBlocked,
+  isOnPier,
+} from './config.js';
+import {
+  EXP_W,
+  EXP_H,
+  EXP_PIER,
+  EXP_LAYER_DEFS,
+  MINE_W,
+  MINE_H,
+  MINE_EXIT,
+  MINE_LAYER_DEFS,
+  GALACTIC_ZONES,
+  GUN_DEFS,
+  SWORD_DEFS,
+  PICKAXE_DEFS,
+  ORES,
+  getZoneById,
+} from './planets_combat_config.js';
+import * as textures from './textures.js';
+import { buildTerrainAndWater } from './terrain_water.js';
+import { buildStructuresAndLights } from './buildings.js';
+import { buildFoliageAndWeather } from './foliage_weather.js';
+import { buildInteractiveFarm } from './farm_system.js';
+import { buildCustomizableCharacter, CHARACTER_CATALOG } from './character.js';
+import { buildExpeditionScene } from './expedition_scene.js';
+import { buildMineScene } from './mine_scene.js';
+import { createLoLCombat } from './lol_combat.js';
+import { createInteriorsAndMinigames } from './interiors_minigames.js';
+import { createLiveBridge } from './live_bridge.js';
+
+const SAVE_KEY = 'sci_glade_3d_state_v1';
+
+const canvas = document.getElementById('scene');
+const loadingEl = document.getElementById('loading');
+const toastEl = document.getElementById('toast');
+const coinEl = document.getElementById('coin-val');
+const townHpValEl = document.getElementById('town-hp-val');
+const mpStatusPillEl = document.getElementById('mp-status-pill');
+const btnAdminPanelEl = document.getElementById('btn-admin-panel');
+const promptEl = document.getElementById('interact-prompt');
+const promptTextEl = document.getElementById('prompt-text');
+const layerListEl = document.getElementById('layer-list');
+const layerPanelEl = document.getElementById('layer-panel');
+const layerPanelTitleEl = document.getElementById('layer-panel-title');
+const layerNoteEl = document.getElementById('layer-note');
+const layerCaretEl = document.getElementById('layer-caret');
+const jumpBarEl = document.getElementById('jump-bar');
+const labelsLayerEl = document.getElementById('labels-layer');
+const labelsCheckbox = document.getElementById('chk-building-labels');
+const labelsToggleRow = document.getElementById('labels-toggle-row');
+const weatherRowEl = document.getElementById('weather-row');
+const combatOverlayEl = document.getElementById('combat-overlay');
+const lolHudEl = document.getElementById('lol-hud');
+const controlsHintEl = document.getElementById('controls-hint');
+const planetSelectEl = document.getElementById('planet-select');
+const lolCursorEl = document.getElementById('lol-cursor');
+const seedBarEl = document.getElementById('seed-bar');
+const seedListEl = document.getElementById('seed-list');
+const seedStatsEl = document.getElementById('seed-stats');
+const healBadgeEl = document.getElementById('heal-badge');
+const healHpValEl = document.getElementById('heal-hp-val');
+
+const hpTextEl = document.getElementById('hp-text');
+const hpFillEl = document.getElementById('hp-fill');
+const qCdOverlayEl = document.getElementById('q-cd-overlay');
+const statZoneLabelEl = document.getElementById('stat-zone-label');
+const statZoneValEl = document.getElementById('stat-zone-val');
+const statDodgeValEl = document.getElementById('stat-dodge-val');
+const slotSwordEl = document.getElementById('slot-sword');
+const slotPickaxeEl = document.getElementById('slot-pickaxe');
+const slotQEl = document.getElementById('slot-q');
+const selGunEl = document.getElementById('sel-gun');
+const selSwordEl = document.getElementById('sel-sword');
+const selPickEl = document.getElementById('sel-pick');
+
+// Admin test flags (freeBuyMode is strictly OFF by default!)
+const adminFlags = {
+  freeBuyMode: false,
+  godMode: false,
+  zeroQCd: false,
+  fastMove: false,
+};
+
+let coins = 12500;
+let toastTimer = null;
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
+}
+function renderCoins() {
+  coinEl.textContent = Math.round(coins).toLocaleString('tr-TR');
+}
+function addCoins(delta) {
+  if (delta < 0 && adminFlags.freeBuyMode) {
+    showToast('🆓 Test Modu: Ücretsiz alındı (0 ₺ harcandı)');
+    return true;
+  }
+  if (delta < 0 && coins + delta < 0) {
+    showToast('💸 Yetersiz bakiye!');
+    return false;
+  }
+  coins = Math.max(0, Math.round(coins + delta));
+  renderCoins();
+  liveBridge?.sendBalanceDelta(delta);
+  persistLocalState();
+  return true;
+}
+
+// Renderer (optimized pixel ratio & shadow map)
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.06;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xcde6ef);
+scene.fog = new THREE.FogExp2(0xcde6ef, 0.0017);
+
+const camera = new THREE.PerspectiveCamera(27, window.innerWidth / window.innerHeight, 1, 1150);
+const BASE_CAM_OFFSET = new THREE.Vector3(0, 74, 146);
+const EXP_CAM_OFFSET = new THREE.Vector3(0, 70, 132);
+const MINE_CAM_OFFSET = new THREE.Vector3(0, 62, 114);
+const STUDIO_CAM_OFFSET = new THREE.Vector3(10, 6.2, 18.5);
+let zoom = 1.0;
+
+// Cinema YouTube projection refs
+const cinemaYtWrapEl = document.getElementById('cinema-yt-wrap');
+const cinemaYtIframeEl = document.getElementById('cinema-yt-iframe');
+const cinemaBarEl = document.getElementById('cinema-bar');
+const cinemaYtInputEl = document.getElementById('cinema-yt-input');
+const cinemaYtPlayEl = document.getElementById('cinema-yt-play');
+const cinemaYtStopEl = document.getElementById('cinema-yt-stop');
+const cinemaStandBtnEl = document.getElementById('cinema-stand-btn');
+
+let activeSeat = null;
+let inHealingPool = false;
+let isDjing = false;
+let characterStudioOpen = false;
+let adminOpen = false;
+let cinemaPlaying = false;
+let actionAnimType = null;
+let actionAnimTimer = 0;
+let activeSeedId = 'havuc';
+let healTickAccum = 0;
+
+// Car-only eastern race road driving sequence state
+let garageDrive = { active: false, t: 0, dur: 2.1, onDone: null };
+
+function extractYouTubeId(input) {
+  const s = String(input || '').trim();
+  if (!s) return null;
+  if (/^[a-zA-Z0-9_-]{11}$/.test(s)) return s;
+  const m = s.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([a-zA-Z0-9_-]{11})/);
+  return m ? m[1] : null;
+}
+
+function setCinemaFocusMode(on) {
+  document.body.classList.toggle('cinema-focus', Boolean(on));
+  cinemaBarEl.classList.toggle('show', Boolean(on));
+}
+
+function stopCinemaVideo() {
+  cinemaPlaying = false;
+  musicPlaying = false;
+  cinemaYtIframeEl.src = '';
+  cinemaYtWrapEl.style.display = 'none';
+  cinemaYtStopEl.style.display = 'none';
+  structures.setCinemaScreenPlaying?.(false);
+}
+
+cinemaYtPlayEl.addEventListener('click', () => {
+  const id = extractYouTubeId(cinemaYtInputEl.value);
+  if (!id) {
+    showToast('🎬 Geçerli bir YouTube linki veya 11 haneli Video ID gir.');
+    return;
+  }
+  cinemaYtIframeEl.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`;
+  cinemaPlaying = true;
+  musicPlaying = true;
+  cinemaYtStopEl.style.display = 'inline-block';
+  structures.setCinemaScreenPlaying?.(true);
+});
+cinemaYtStopEl.addEventListener('click', stopCinemaVideo);
+
+function standFromSeat() {
+  if (!activeSeat) return;
+  if (activeSeat.kind === 'bench') {
+    const dx = activeSeat.lookX - activeSeat.x;
+    const dz = activeSeat.lookZ - activeSeat.z;
+    const len = Math.hypot(dx, dz) || 1;
+    player.x = activeSeat.x + (dx / len) * 2.4;
+    player.z = activeSeat.z + (dz / len) * 2.4;
+  } else {
+    player.z += 2.8;
+  }
+  activeSeat = null;
+  setCinemaFocusMode(false);
+}
+cinemaStandBtnEl.addEventListener('click', standFromSeat);
+
+const cProjVec = new THREE.Vector3();
+function updateProjectedCinemaScreen() {
+  const show = Boolean(cinemaPlaying && currentSceneName === 'town' && townLayers.layer08_buildings?.visible && !ui.isOpen() && !adminOpen);
+  if (!show) {
+    cinemaYtWrapEl.style.display = 'none';
+    return;
+  }
+  const corners = structures.getCinemaScreenCorners?.();
+  if (!corners) {
+    cinemaYtWrapEl.style.display = 'none';
+    return;
+  }
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const proj = (v) => {
+    cProjVec.copy(v).project(camera);
+    return { x: (cProjVec.x * 0.5 + 0.5) * w, y: (-cProjVec.y * 0.5 + 0.5) * h, z: cProjVec.z };
+  };
+  const tl = proj(corners.tl);
+  const tr = proj(corners.tr);
+  const bl = proj(corners.bl);
+  const br = proj(corners.br);
+  const minX = Math.min(tl.x, bl.x);
+  const maxX = Math.max(tr.x, br.x);
+  const minY = Math.min(tl.y, tr.y);
+  const maxY = Math.max(bl.y, br.y);
+  const sw = maxX - minX;
+  const sh = maxY - minY;
+  if (tl.z > 1 || tr.z > 1 || sw < 60 || sh < 34 || maxX < 0 || minX > w || maxY < 0 || minY > h) {
+    cinemaYtWrapEl.style.display = 'none';
+    return;
+  }
+  cinemaYtWrapEl.style.display = 'block';
+  cinemaYtWrapEl.style.left = `${minX.toFixed(1)}px`;
+  cinemaYtWrapEl.style.top = `${minY.toFixed(1)}px`;
+  cinemaYtWrapEl.style.width = `${sw.toFixed(1)}px`;
+  cinemaYtWrapEl.style.height = `${sh.toFixed(1)}px`;
+}
+
+// Weather presets
+const WEATHER_PRESETS = {
+  sunny: { sky: 0xcde6ef, fog: 0xcde6ef, fogDensity: 0.0015, hemiSky: 0xfff8e7, hemiGround: 0x6f8f5f, hemiInt: 0.96, sunColor: 0xfff2d2, sunInt: 1.55, sunPos: [145, 195, 115], exposure: 1.06, isNight: false, isSunset: false, isRain: false, wind: 1.0 },
+  sunset: { sky: 0xf2b591, fog: 0xe6a887, fogDensity: 0.0019, hemiSky: 0xffd0a6, hemiGround: 0x5c4b47, hemiInt: 0.82, sunColor: 0xff9a5c, sunInt: 1.65, sunPos: [-165, 76, 100], exposure: 1.02, isNight: false, isSunset: true, isRain: false, wind: 1.25 },
+  night: { sky: 0x162238, fog: 0x162238, fogDensity: 0.0024, hemiSky: 0x45608a, hemiGround: 0x1a2628, hemiInt: 0.56, sunColor: 0x9ec0f5, sunInt: 0.68, sunPos: [-100, 150, 80], exposure: 0.96, isNight: true, isSunset: false, isRain: false, wind: 0.85 },
+  rain: { sky: 0x8ea0ab, fog: 0x8a9ca6, fogDensity: 0.0026, hemiSky: 0xbfd0d9, hemiGround: 0x4b5c50, hemiInt: 0.74, sunColor: 0xd0e2eb, sunInt: 0.82, sunPos: [95, 165, 95], exposure: 0.95, isNight: false, isSunset: false, isRain: true, wind: 1.65 },
+};
+
+let currentWeather = 'sunny';
+let currentSceneName = 'town';
+let currentZoneId = 'earth';
+let mineFloor = 1;
+let musicPlaying = false;
+
+const hemiLight = new THREE.HemisphereLight(0xfff8e7, 0x6f8f5f, 0.96);
+scene.add(hemiLight);
+
+// Tight camera-tracking shadow frustum (sd=105, 1536×1536 -> crisp & fast!)
+const sunLight = new THREE.DirectionalLight(0xfff2d2, 1.55);
+sunLight.position.set(145, 195, 115);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(1536, 1536);
+sunLight.shadow.camera.near = 20;
+sunLight.shadow.camera.far = 420;
+const sd = 105;
+sunLight.shadow.camera.left = -sd;
+sunLight.shadow.camera.right = sd;
+sunLight.shadow.camera.top = sd * 0.85;
+sunLight.shadow.camera.bottom = -sd * 0.85;
+sunLight.shadow.bias = -0.0005;
+sunLight.shadow.normalBias = 0.05;
+sunLight.target.position.set(260, 0, 148);
+scene.add(sunLight);
+scene.add(sunLight.target);
+
+// ---------- SCENE 1: TOWN (520×340, 13 layers + 50-plot Farm) ----------
+const townRoot = new THREE.Group();
+townRoot.name = 'townRoot';
+const terrain = buildTerrainAndWater(THREE, textures);
+const structures = buildStructuresAndLights(THREE, textures);
+const foliage = buildFoliageAndWeather(THREE, textures);
+const farm = buildInteractiveFarm(THREE, { onCoins: addCoins, onToast: showToast });
+
+const townLayers = {
+  layer01_baseTerrain: terrain.layer01_baseTerrain,
+  layer02_beachSeabed: terrain.layer02_beachSeabed,
+  layer03_oceanWater: terrain.layer03_oceanWater,
+  layer04_roadsPlaza: terrain.layer04_roadsPlaza,
+  layer05a_waterfallDry: terrain.layer05a_waterfallDry,
+  layer05b_waterfallWater: terrain.layer05b_waterfallWater,
+  layer06_pier: terrain.layer06_pier,
+  layer07_wallsDecor: structures.layer07_wallsDecor,
+  layer08_buildings: structures.layer08_buildings,
+  layer09_lights: structures.layer09_lights,
+  layer10_foliage: foliage.layer10_foliage,
+  layer11_borderForest: foliage.layer11_borderForest,
+  layer12_weatherWind: foliage.layer12_weatherWind,
+};
+for (const def of LAYER_DEFS) {
+  if (townLayers[def.key]) {
+    townLayers[def.key].name = def.key;
+    townRoot.add(townLayers[def.key]);
+  }
+}
+townRoot.add(farm.group);
+
+// Eastern open-sea Expedition Portal in Town
+const townPortal = new THREE.Group();
+const tpRing = new THREE.Mesh(
+  new THREE.TorusGeometry(6.5, 0.65, 12, 36),
+  new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9 })
+);
+tpRing.position.y = 6.8;
+const tpInner = new THREE.Mesh(
+  new THREE.CircleGeometry(5.9, 32),
+  new THREE.MeshBasicMaterial({ color: 0x818cf8, transparent: true, opacity: 0.45, side: THREE.DoubleSide })
+);
+tpInner.position.y = 6.8;
+townPortal.add(tpRing, tpInner);
+townPortal.position.set(TOWN_SEA_PORTAL.x, 0, TOWN_SEA_PORTAL.z);
+townPortal.rotation.y = Math.PI / 2;
+townRoot.add(townPortal);
+scene.add(townRoot);
+
+// ---------- SCENE 2: EXPEDITION ----------
+const expedition = buildExpeditionScene(THREE, textures);
+expedition.root.visible = false;
+scene.add(expedition.root);
+
+// ---------- SCENE 3: MINE INTERIOR ----------
+const mine = buildMineScene(THREE, textures);
+mine.root.visible = false;
+scene.add(mine.root);
+
+// ---------- SHARED LoL COMBAT ENGINE ----------
+const combatRoot = new THREE.Group();
+scene.add(combatRoot);
+
+let playerHp = 100;
+const playerMaxHp = 100;
+let activeHand = 'sword';
+let gunLevel = 1;
+let swordLevel = 1;
+let pickaxeLevel = 1;
+let mouseSens = 1.0;
+let camFollowSpeed = 1.0;
+let showAimLine = true;
+let pointerLockEnabled = false;
+let virtMouseX = window.innerWidth * 0.5;
+let virtMouseY = window.innerHeight * 0.5;
+let chaseTarget = null;
+
+function updateHpUi() {
+  const v = Math.max(0, Math.round(playerHp));
+  hpTextEl.textContent = `${v} / ${playerMaxHp}`;
+  hpFillEl.style.width = `${Math.max(0, Math.min(100, (v / playerMaxHp) * 100))}%`;
+  townHpValEl.textContent = String(v);
+  healHpValEl.textContent = `${v} / ${playerMaxHp}`;
+}
+
+const lolCombat = createLoLCombat(THREE, {
+  parentGroup: combatRoot,
+  overlayEl: combatOverlayEl,
+  onCoins: addCoins,
+  onPlayerDamage: (dmg) => {
+    if (adminFlags.godMode) return;
+    playerHp = Math.max(0, playerHp - dmg);
+    updateHpUi();
+    if (playerHp <= 0) {
+      playerHp = playerMaxHp;
+      updateHpUi();
+      showToast('💀 Canın tükendi! Güvenli noktaya döndün.');
+      if (currentSceneName === 'mine') switchScene('expedition');
+      else if (currentSceneName === 'expedition') {
+        player.x = 198; player.z = 148; player.target = null; chaseTarget = null;
+      }
+    }
+  },
+  onToast: showToast,
+  onWaveChange: (wave, total) => {
+    if (currentSceneName === 'expedition') {
+      statZoneLabelEl.textContent = 'RAID';
+      statZoneValEl.textContent = wave > 0 ? `${wave}/${total}` : 'HAZIR';
+    }
+  },
+});
+
+// Populate dropdowns & seed chips
+for (let i = 0; i < GALACTIC_ZONES.length; i++) {
+  const z = GALACTIC_ZONES[i];
+  const opt = document.createElement('option');
+  opt.value = z.id;
+  opt.textContent = `${z.ico} ${i + 1}. ${z.planet} (${z.mult.toFixed(1)}x)`;
+  planetSelectEl.appendChild(opt);
+}
+for (const g of GUN_DEFS) {
+  const o = document.createElement('option');
+  o.value = String(g.level);
+  o.textContent = `Q: ${g.level === 0 ? 'Yok' : `Lv.${g.level} ${g.name}`}`;
+  if (g.level === gunLevel) o.selected = true;
+  selGunEl.appendChild(o);
+}
+for (const s of SWORD_DEFS) {
+  const o = document.createElement('option');
+  o.value = String(s.level);
+  o.textContent = `1: Lv.${s.level} ${s.name}`;
+  selSwordEl.appendChild(o);
+}
+for (const p of PICKAXE_DEFS) {
+  const o = document.createElement('option');
+  o.value = String(p.level);
+  o.textContent = `2: Lv.${p.level} ${p.name}`;
+  selPickEl.appendChild(o);
+}
+for (const sdItem of farm.SEEDS) {
+  const chip = document.createElement('button');
+  chip.className = 'seed-chip' + (sdItem.id === activeSeedId ? ' active' : '');
+  chip.textContent = `${sdItem.ico} ${sdItem.name} (${sdItem.price}₺)`;
+  chip.dataset.seed = sdItem.id;
+  chip.addEventListener('click', () => {
+    activeSeedId = sdItem.id;
+    seedListEl.querySelectorAll('.seed-chip').forEach((c) => c.classList.toggle('active', c.dataset.seed === activeSeedId));
+  });
+  seedListEl.appendChild(chip);
+}
+
+function syncGearDropdowns() {
+  selGunEl.value = String(gunLevel);
+  selSwordEl.value = String(swordLevel);
+  selPickEl.value = String(pickaxeLevel);
+}
+selGunEl.addEventListener('change', () => { gunLevel = Number(selGunEl.value); persistLocalState(); });
+selSwordEl.addEventListener('change', () => { swordLevel = Number(selSwordEl.value); persistLocalState(); });
+selPickEl.addEventListener('change', () => { pickaxeLevel = Number(selPickEl.value); persistLocalState(); });
+
+function setActiveHand(hand) {
+  activeHand = hand === 'pickaxe' ? 'pickaxe' : 'sword';
+  slotSwordEl.classList.toggle('active', activeHand === 'sword');
+  slotPickaxeEl.classList.toggle('active', activeHand === 'pickaxe');
+}
+slotSwordEl.addEventListener('click', () => setActiveHand('sword'));
+slotPickaxeEl.addEventListener('click', () => setActiveHand('pickaxe'));
+slotQEl.addEventListener('click', () => {
+  if (currentSceneName === 'town') return;
+  const pt = getAimWorldPoint();
+  if (pt) lolCombat.castQ(pt.x, pt.z, gunLevel);
+});
+document.getElementById('btn-respawn-mobs').addEventListener('click', () => {
+  const zone = getZoneById(currentZoneId);
+  if (currentSceneName === 'expedition') {
+    lolCombat.spawnMobsForZone(zone, { count: 5, isMine: false, floorDepth: 1 });
+    showToast(`⚔️ ${zone.planet} yaratıkları yenilendi!`);
+  } else if (currentSceneName === 'mine') {
+    mine.configureMineFloor(zone, mineFloor);
+    lolCombat.registerOreNodes(mine.oreNodes);
+    lolCombat.spawnMobsForZone(zone, { count: 4 + (mineFloor % 3), isMine: true, floorDepth: mineFloor });
+    showToast(`⛏️ Kat ${mineFloor} yenilendi!`);
+  }
+});
+
+// Sens controls
+const sensPanelEl = document.getElementById('sens-panel');
+const rngSensEl = document.getElementById('rng-sens');
+const sensValEl = document.getElementById('sens-val');
+const rngCamSpeedEl = document.getElementById('rng-cam-speed');
+const camSpeedValEl = document.getElementById('cam-speed-val');
+const chkAimLineEl = document.getElementById('chk-aim-line');
+const chkPointerLockEl = document.getElementById('chk-pointer-lock');
+const btnLockNowEl = document.getElementById('btn-lock-now');
+
+document.getElementById('btn-sens').addEventListener('click', () => sensPanelEl.classList.toggle('show'));
+document.getElementById('btn-close-sens').addEventListener('click', () => sensPanelEl.classList.remove('show'));
+rngSensEl.addEventListener('input', () => { mouseSens = Number(rngSensEl.value); sensValEl.textContent = `${mouseSens.toFixed(2)}x`; });
+rngCamSpeedEl.addEventListener('input', () => { camFollowSpeed = Number(rngCamSpeedEl.value); camSpeedValEl.textContent = `${camFollowSpeed.toFixed(1)}x`; });
+chkAimLineEl.addEventListener('change', () => { showAimLine = chkAimLineEl.checked; });
+chkPointerLockEl.addEventListener('change', () => {
+  pointerLockEnabled = chkPointerLockEl.checked;
+  btnLockNowEl.style.display = pointerLockEnabled ? 'block' : 'none';
+  if (!pointerLockEnabled && document.pointerLockElement === canvas) document.exitPointerLock?.();
+  lolCursorEl.style.display = pointerLockEnabled && document.pointerLockElement === canvas ? 'block' : 'none';
+});
+btnLockNowEl.addEventListener('click', () => { sensPanelEl.classList.remove('show'); canvas.requestPointerLock?.(); });
+document.addEventListener('pointerlockchange', () => { lolCursorEl.style.display = document.pointerLockElement === canvas ? 'block' : 'none'; });
+
+// Customizable 3D Humanoid Character
+const character = buildCustomizableCharacter(THREE);
+const playerMesh = character.group;
+const player = { x: 260, z: 164, facing: 0, moving: false, inBoat: false, target: null };
+playerMesh.position.set(player.x, 0.06, player.z);
+scene.add(playerMesh);
+
+const camTarget = new THREE.Vector3(player.x, 0, player.z);
+
+// Live Discord Activity Multiplayer & Wallet Sync Bridge
+const liveBridge = createLiveBridge(THREE, {
+  scene,
+  buildRemoteCharacter: buildCustomizableCharacter,
+  onToast: showToast,
+  onBalanceSync: (bal) => {
+    coins = Math.max(0, Math.round(bal));
+    renderCoins();
+  },
+  onIdentityChange: ({ isAdmin }) => {
+    btnAdminPanelEl.style.display = isAdmin ? 'inline-flex' : 'none';
+    if (!isAdmin && adminOpen) closeAdminPanel();
+  },
+  onStatusChange: ({ label }) => {
+    mpStatusPillEl.textContent = label;
+  },
+});
+
+// Floating Town Building Labels
+const buildingLabels = BUILDINGS.map((b) => {
+  const el = document.createElement('div');
+  el.className = 'b-label';
+  el.textContent = `${b.icon} ${b.name}`;
+  labelsLayerEl.appendChild(el);
+  return { b, el };
+});
+const labelProjVec = new THREE.Vector3();
+
+function updateBuildingLabels() {
+  const show = Boolean(
+    currentSceneName === 'town' &&
+    townLayers.layer08_buildings?.visible &&
+    labelsCheckbox?.checked &&
+    !ui.isOpen() &&
+    !adminOpen &&
+    !garageDrive.active &&
+    activeSeat?.kind !== 'cinema'
+  );
+  labelsLayerEl.style.display = show ? 'block' : 'none';
+  if (!show) return;
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  for (const item of buildingLabels) {
+    labelProjVec.set(item.b.x, 12.0, item.b.z).project(camera);
+    const inFront = labelProjVec.z >= -1 && labelProjVec.z <= 1;
+    const sx = (labelProjVec.x * 0.5 + 0.5) * w;
+    const sy = (-labelProjVec.y * 0.5 + 0.5) * h;
+    if (inFront && sx > -40 && sx < w + 40 && sy > -30 && sy < h + 30) {
+      item.el.style.display = 'block';
+      item.el.style.left = `${sx.toFixed(1)}px`;
+      item.el.style.top = `${sy.toFixed(1)}px`;
+    } else {
+      item.el.style.display = 'none';
+    }
+  }
+}
+
+// Dynamic Layer Inspector
+let activeLayerDefs = LAYER_DEFS;
+let activeLayerMap = townLayers;
+let layerCheckboxes = {};
+let stepBuildTimer = null;
+
+function rebuildLayerPanel() {
+  clearInterval(stepBuildTimer);
+  if (currentSceneName === 'town') {
+    activeLayerDefs = LAYER_DEFS;
+    activeLayerMap = townLayers;
+    layerNoteEl.textContent = 'Şelale 05A (susuz) / 05B (3 loblu şifa gölü)';
+    labelsToggleRow.style.display = 'flex';
+    weatherRowEl.style.display = 'grid';
+  } else if (currentSceneName === 'expedition') {
+    activeLayerDefs = EXP_LAYER_DEFS;
+    activeLayerMap = expedition.layers;
+    layerNoteEl.textContent = 'Az ağaç (4 köşe) · Geniş deniz · Raid & Mağara';
+    labelsToggleRow.style.display = 'none';
+    weatherRowEl.style.display = 'grid';
+  } else {
+    activeLayerDefs = MINE_LAYER_DEFS;
+    activeLayerMap = mine.layers;
+    layerNoteEl.textContent = '04 Maden damarı (Kazma) · 06 Işıklar ayrı';
+    labelsToggleRow.style.display = 'none';
+    weatherRowEl.style.display = 'none';
+  }
+  layerPanelTitleEl.textContent = `🧱 Katmanlar (${activeLayerDefs.length})`;
+  layerListEl.innerHTML = '';
+  layerCheckboxes = {};
+  for (const def of activeLayerDefs) {
+    const row = document.createElement('label');
+    row.className = 'layer-item';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = activeLayerMap[def.key] ? activeLayerMap[def.key].visible : true;
+    cb.addEventListener('change', () => {
+      if (activeLayerMap[def.key]) activeLayerMap[def.key].visible = cb.checked;
+    });
+    layerCheckboxes[def.key] = cb;
+    const span = document.createElement('span');
+    span.textContent = def.label;
+    row.append(cb, span);
+    layerListEl.appendChild(row);
+  }
+}
+
+function setAllLayers(visible) {
+  for (const def of activeLayerDefs) {
+    if (activeLayerMap[def.key]) activeLayerMap[def.key].visible = visible;
+    if (layerCheckboxes[def.key]) layerCheckboxes[def.key].checked = visible;
+  }
+}
+
+document.getElementById('btn-all-on').addEventListener('click', () => setAllLayers(true));
+document.getElementById('btn-all-off').addEventListener('click', () => setAllLayers(false));
+document.getElementById('layer-toggle-hdr').addEventListener('click', () => {
+  layerPanelEl.classList.toggle('collapsed');
+  layerCaretEl.textContent = layerPanelEl.classList.contains('collapsed') ? '▸' : '▾';
+});
+document.getElementById('btn-step-build').addEventListener('click', () => {
+  clearInterval(stepBuildTimer);
+  setAllLayers(false);
+  let idx = 0;
+  showToast('🎬 Katmanlar sırayla inşa ediliyor...');
+  stepBuildTimer = setInterval(() => {
+    if (idx >= activeLayerDefs.length) {
+      clearInterval(stepBuildTimer);
+      showToast(`✅ ${activeLayerDefs.length} katman tamamlandı!`);
+      return;
+    }
+    const def = activeLayerDefs[idx++];
+    if (activeLayerMap[def.key]) activeLayerMap[def.key].visible = true;
+    if (layerCheckboxes[def.key]) layerCheckboxes[def.key].checked = true;
+  }, 500);
+});
+
+function rebuildJumpBar() {
+  jumpBarEl.innerHTML = '';
+  if (currentSceneName === 'town') {
+    const jumps = [
+      { label: '⛲ Meydan', x: 260, z: 164 },
+      { label: '🏡 Köşk & Tarla', x: 58, z: 58 },
+      { label: '🐾 Kulübe', x: 88, z: 50 },
+      { label: '💧 Şifa Gölü', x: 166, z: 68 },
+      { label: '🎡 Çarkıfelek', x: 289, z: 132 },
+      { label: '⚽ Halısaha', x: 96, z: 152 },
+      { label: '🎬 Sinema', x: 68, z: 298 },
+      { label: '🎵 Amfi DJ', x: 192, z: 252 },
+      { label: '🔧 Garaj', x: 428, z: 126 },
+      { label: '🌉 İskele', x: 344, z: 262 },
+    ];
+    for (const j of jumps) {
+      const chip = document.createElement('button');
+      chip.className = 'jump-chip';
+      chip.textContent = j.label;
+      chip.addEventListener('click', () => {
+        if (player.inBoat) exitTownBoat();
+        if (activeSeat) standFromSeat();
+        inHealingPool = false;
+        isDjing = false;
+        player.x = j.x; player.z = j.z; player.target = null;
+      });
+      jumpBarEl.appendChild(chip);
+    }
+  }
+}
+
+function applyAtmosphere() {
+  const p = WEATHER_PRESETS[currentWeather] || WEATHER_PRESETS.sunny;
+  const zone = getZoneById(currentZoneId);
+  if (currentSceneName === 'town') {
+    scene.background.setHex(p.sky);
+    scene.fog.color.setHex(p.fog);
+    scene.fog.density = p.fogDensity;
+    hemiLight.color.setHex(p.hemiSky);
+    hemiLight.groundColor.setHex(p.hemiGround);
+    hemiLight.intensity = p.hemiInt;
+    sunLight.color.setHex(p.sunColor);
+    sunLight.intensity = p.sunInt;
+    renderer.toneMappingExposure = p.exposure;
+  } else if (currentSceneName === 'expedition') {
+    const skyHex = p.isNight ? 0x101829 : (p.isSunset ? 0xe69f7a : zone.skyHex);
+    const fogHex = p.isNight ? 0x101829 : (p.isSunset ? 0xd9926e : zone.fogHex);
+    scene.background.setHex(skyHex);
+    scene.fog.color.setHex(fogHex);
+    scene.fog.density = p.isNight ? 0.0024 : 0.0017;
+    hemiLight.color.setHex(p.isNight ? 0x5670a0 : 0xffffff);
+    hemiLight.groundColor.setHex(p.isNight ? 0x18202c : 0x5e6e58);
+    hemiLight.intensity = p.isNight ? 0.62 : 0.96;
+    sunLight.color.setHex(p.isNight ? 0xa3c2f5 : p.isSunset ? 0xff9b63 : 0xfff4d9);
+    sunLight.intensity = p.isNight ? 0.7 : 1.48;
+    renderer.toneMappingExposure = p.isNight ? 0.95 : 1.05;
+  } else {
+    scene.background.setHex(0x0c0e12);
+    scene.fog.color.setHex(0x0e1016);
+    scene.fog.density = 0.0034;
+    hemiLight.color.setHex(0x8899aa);
+    hemiLight.groundColor.setHex(0x282420);
+    hemiLight.intensity = 0.68;
+    sunLight.color.setHex(0xffeed6);
+    sunLight.intensity = 0.9;
+    renderer.toneMappingExposure = 1.08;
+  }
+  document.querySelectorAll('.weather-btn').forEach((btn) => btn.classList.toggle('active', btn.dataset.weather === currentWeather));
+}
+document.querySelectorAll('.weather-btn').forEach((btn) => {
+  btn.addEventListener('click', () => { currentWeather = btn.dataset.weather; applyAtmosphere(); });
+});
+
+function switchScene(targetName, opts = {}) {
+  if (ui.isOpen()) ui.closeAll();
+  characterStudioOpen = false;
+  if (activeSeat) standFromSeat();
+  inHealingPool = false;
+  isDjing = false;
+  garageDrive.active = false;
+  playerMesh.visible = true;
+  structures.setGarageCarDrivePose?.({ active: false });
+  lolCombat.stopAndClear();
+  chaseTarget = null;
+  player.target = null;
+  player.inBoat = false;
+  currentSceneName = targetName;
+
+  townRoot.visible = targetName === 'town';
+  expedition.root.visible = targetName === 'expedition';
+  mine.root.visible = targetName === 'mine';
+  lolHudEl.classList.toggle('show', targetName !== 'town');
+  jumpBarEl.style.display = targetName === 'town' ? 'flex' : 'none';
+  if (targetName === 'town') sensPanelEl.classList.remove('show');
+  document.querySelectorAll('.scene-tab').forEach((t) => t.classList.toggle('active', t.dataset.scene === targetName));
+
+  const zone = getZoneById(currentZoneId);
+  if (targetName === 'town') {
+    player.x = 260; player.z = 164; zoom = 1.0;
+    camTarget.set(player.x, 0, player.z);
+    controlsHintEl.innerHTML = '<strong>Sağ Tık / WASD:</strong> Yürü · <strong>Sol Tık:</strong> Tarla Ek/Hasat<br><strong>E:</strong> Etkileşim / Banka Otur / Sandal / Göl';
+  } else if (targetName === 'expedition') {
+    expedition.setPlanet(zone);
+    player.x = opts.fromMine ? 200 : 198;
+    player.z = opts.fromMine ? 52 : 146;
+    playerHp = playerMaxHp; updateHpUi();
+    lolCombat.registerOreNodes(expedition.oreNodes);
+    lolCombat.spawnMobsForZone(zone, { count: 5, isMine: false, floorDepth: 1 });
+    statZoneLabelEl.textContent = 'DALGA'; statZoneValEl.textContent = 'HAZIR';
+    zoom = 1.0; camTarget.set(player.x, 0, player.z);
+    controlsHintEl.innerHTML = '<strong>Sağ Tık:</strong> Hareket · <strong>Q:</strong> Hızlı Ezreal-Q · <strong>S:</strong> Dur<br><strong>Sol Tık [1]:</strong> Kılıç · <strong>[2]:</strong> Kazma (Sadece Maden)';
+    showToast(`${zone.ico} ${zone.planet} · ${zone.name} (${zone.mult.toFixed(1)}x)`);
+  } else {
+    mineFloor = opts.floor || 1;
+    mine.configureMineFloor(zone, mineFloor);
+    player.x = MINE_EXIT.x; player.z = MINE_EXIT.z - 12;
+    playerHp = playerMaxHp; updateHpUi();
+    lolCombat.registerOreNodes(mine.oreNodes);
+    lolCombat.spawnMobsForZone(zone, { count: 4 + (mineFloor % 3), isMine: true, floorDepth: mineFloor });
+    statZoneLabelEl.textContent = 'MADEN'; statZoneValEl.textContent = `KAT ${mineFloor}`;
+    zoom = 0.96; camTarget.set(player.x, 0, player.z);
+    controlsHintEl.innerHTML = '<strong>Sağ Tık:</strong> Hareket · <strong>Q:</strong> Hızlı Ezreal-Q · <strong>Sol Tık [2]:</strong> Maden Kaz<br><strong>E:</strong> Çıkış / Alt Kata İn';
+    showToast(`⛏️ ${zone.planet} Madeni — Kat ${mineFloor}`);
+  }
+  applyAtmosphere();
+  rebuildLayerPanel();
+  rebuildJumpBar();
+}
+
+document.querySelectorAll('.scene-tab').forEach((btn) => btn.addEventListener('click', () => switchScene(btn.dataset.scene)));
+planetSelectEl.addEventListener('change', () => {
+  currentZoneId = planetSelectEl.value;
+  const zone = getZoneById(currentZoneId);
+  if (currentSceneName === 'expedition') {
+    expedition.setPlanet(zone);
+    lolCombat.registerOreNodes(expedition.oreNodes);
+    lolCombat.spawnMobsForZone(zone, { count: 5, isMine: false, floorDepth: 1 });
+    applyAtmosphere();
+    showToast(`${zone.ico} ${zone.planet} · ${zone.name} (${zone.mult.toFixed(1)}x)`);
+  } else if (currentSceneName === 'mine') {
+    mineFloor = 1;
+    mine.configureMineFloor(zone, 1);
+    lolCombat.registerOreNodes(mine.oreNodes);
+    lolCombat.spawnMobsForZone(zone, { count: 4, isMine: true, floorDepth: 1 });
+    statZoneValEl.textContent = 'KAT 1';
+    applyAtmosphere();
+  }
+});
+
+// Start 3D car driving animation along the eastern Car-Only Race Road!
+function startGarageDriveSequence(style, onDone) {
+  if (currentSceneName !== 'town') switchScene('town');
+  if (activeSeat) standFromSeat();
+  inHealingPool = false;
+  isDjing = false;
+  structures.setGarageCarStyle?.(style);
+  playerMesh.visible = false;
+  garageDrive = { active: true, t: 0, dur: 2.1, onDone };
+  showToast('🏎️ Araca bindin! Doğu Yarış Pistine sürülüyor...');
+}
+
+// Interiors, Mini-Games & Right-Docked Live 3D Character Studio
+const ui = createInteriorsAndMinigames({
+  onToast: showToast,
+  onGarageStyleChange: (style) => { structures.setGarageCarStyle?.(style); showToast('🚗 Garajdaki 3B araba güncellendi!'); persistLocalState(); },
+  onCoinsChange: addCoins,
+  onMusicStateChange: (playing) => { musicPlaying = Boolean(playing); },
+  onStartGarageDrive: startGarageDriveSequence,
+  onSyncCombatGear: (patch) => {
+    if (typeof patch.swordLevel === 'number') swordLevel = patch.swordLevel;
+    if (typeof patch.gunLevel === 'number') gunLevel = patch.gunLevel;
+    if (typeof patch.pickaxeLevel === 'number') pickaxeLevel = patch.pickaxeLevel;
+    syncGearDropdowns();
+    persistLocalState();
+  },
+  getCombatGear: () => ({ swordLevel, gunLevel, pickaxeLevel }),
+  onFetchLeaderboard: (scope) => liveBridge.fetchLeaderboard(scope),
+  characterCatalog: CHARACTER_CATALOG,
+});
+
+// Local persistence (saves appearance, gear, farm plots & interior state)
+function persistLocalState() {
+  try {
+    const data = {
+      coins,
+      gunLevel,
+      swordLevel,
+      pickaxeLevel,
+      appearance: character.getAppearance(),
+      uiState: ui.getState(),
+      farmPlots: farm.serializePlots(),
+    };
+    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+  } catch {}
+}
+function loadLocalState() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return;
+    const data = JSON.parse(raw);
+    if (typeof data.coins === 'number') coins = Math.max(0, Math.round(data.coins));
+    if (typeof data.gunLevel === 'number') gunLevel = data.gunLevel;
+    if (typeof data.swordLevel === 'number') swordLevel = data.swordLevel;
+    if (typeof data.pickaxeLevel === 'number') pickaxeLevel = data.pickaxeLevel;
+    if (data.appearance) character.setAppearance(data.appearance);
+    if (data.uiState) ui.setState(data.uiState);
+    if (Array.isArray(data.farmPlots)) farm.restorePlots(data.farmPlots);
+    renderCoins();
+    syncGearDropdowns();
+  } catch {}
+}
+
+document.getElementById('btn-character-studio').addEventListener('click', () => {
+  if (characterStudioOpen) {
+    ui.closeAll();
+    characterStudioOpen = false;
+    return;
+  }
+  characterStudioOpen = true;
+  player.target = null;
+  player.facing = 0.25;
+  ui.openCharacterCreator(character.getAppearance(), (nextCfg) => {
+    character.setAppearance(nextCfg);
+    persistLocalState();
+  });
+});
+
+// ==================== OWNER-EXCLUSIVE ADMIN PANEL ====================
+const adminBackdropEl = document.getElementById('admin-backdrop');
+const admFreeBuyEl = document.getElementById('adm-free-buy');
+const admGodEl = document.getElementById('adm-god');
+const admNoCdEl = document.getElementById('adm-no-cd');
+const admFastEl = document.getElementById('adm-fast');
+const admCoinInputEl = document.getElementById('adm-coin-input');
+const admSwordEl = document.getElementById('adm-sword');
+const admGunEl = document.getElementById('adm-gun');
+const admPickEl = document.getElementById('adm-pick');
+const admRodEl = document.getElementById('adm-rod');
+const admHoeEl = document.getElementById('adm-hoe');
+const admBoatEl = document.getElementById('adm-boat');
+const admEngineEl = document.getElementById('adm-engine');
+const admTurboEl = document.getElementById('adm-turbo');
+const admTiresEl = document.getElementById('adm-tires');
+const admSelfResetBtn = document.getElementById('adm-self-reset');
+
+function fillRangeSelect(el, min, max, prefix = 'Sv.') {
+  el.innerHTML = '';
+  for (let i = min; i <= max; i++) {
+    const o = document.createElement('option');
+    o.value = String(i);
+    o.textContent = i === 0 ? 'Yok (0)' : `${prefix} ${i}`;
+    el.appendChild(o);
+  }
+}
+fillRangeSelect(admSwordEl, 1, 5);
+fillRangeSelect(admGunEl, 0, 5);
+fillRangeSelect(admPickEl, 1, 5);
+fillRangeSelect(admRodEl, 1, 5);
+fillRangeSelect(admHoeEl, 1, 5);
+fillRangeSelect(admEngineEl, 1, 5);
+fillRangeSelect(admTurboEl, 1, 5);
+fillRangeSelect(admTiresEl, 1, 5);
+
+let resetArmedTimer = null;
+let resetArmed = false;
+
+function syncAdminInputsFromGame() {
+  const st = ui.getState();
+  admFreeBuyEl.checked = adminFlags.freeBuyMode;
+  admGodEl.checked = adminFlags.godMode;
+  admNoCdEl.checked = adminFlags.zeroQCd;
+  admFastEl.checked = adminFlags.fastMove;
+  admCoinInputEl.value = String(Math.round(coins));
+  admSwordEl.value = String(swordLevel);
+  admGunEl.value = String(gunLevel);
+  admPickEl.value = String(pickaxeLevel);
+  admRodEl.value = String(st.blacksmith?.rodLv || 1);
+  admHoeEl.value = String(st.blacksmith?.hoeLv || 1);
+  admBoatEl.value = String(st.boatTier || 0);
+  admEngineEl.value = String(st.garage?.engineLv || 1);
+  admTurboEl.value = String(st.garage?.turboLv || 1);
+  admTiresEl.value = String(st.garage?.tiresLv || 1);
+  btnAdminPanelEl.classList.toggle('free-on', adminFlags.freeBuyMode);
+}
+
+function openAdminPanel() {
+  if (!liveBridge.getIdentity().isAdmin) return;
+  if (ui.isOpen()) ui.closeAll();
+  characterStudioOpen = false;
+  syncAdminInputsFromGame();
+  adminOpen = true;
+  adminBackdropEl.classList.add('open');
+}
+function closeAdminPanel() {
+  adminOpen = false;
+  adminBackdropEl.classList.remove('open');
+  resetArmed = false;
+  clearTimeout(resetArmedTimer);
+  admSelfResetBtn.textContent = '🔄 Kendime Reset At';
+}
+btnAdminPanelEl.addEventListener('click', () => (adminOpen ? closeAdminPanel() : openAdminPanel()));
+document.getElementById('btn-close-admin').addEventListener('click', closeAdminPanel);
+adminBackdropEl.addEventListener('click', (e) => { if (e.target === adminBackdropEl) closeAdminPanel(); });
+
+admFreeBuyEl.addEventListener('change', () => {
+  adminFlags.freeBuyMode = admFreeBuyEl.checked;
+  btnAdminPanelEl.classList.toggle('free-on', adminFlags.freeBuyMode);
+  showToast(adminFlags.freeBuyMode ? '🆓 Ücretsiz Alım / Test Modu AÇILDI!' : '💰 Normal bakiye kesintisi aktif.');
+});
+admGodEl.addEventListener('change', () => { adminFlags.godMode = admGodEl.checked; });
+admNoCdEl.addEventListener('change', () => { adminFlags.zeroQCd = admNoCdEl.checked; });
+admFastEl.addEventListener('change', () => { adminFlags.fastMove = admFastEl.checked; });
+
+async function setExactCoins(val) {
+  const next = Math.max(0, Math.min(999_999_999, Math.round(Number(val) || 0)));
+  coins = next;
+  renderCoins();
+  admCoinInputEl.value = String(next);
+  persistLocalState();
+  await liveBridge.adminSetWalletBalance(next);
+  showToast(`💰 Bakiye ayarlandı: ${next.toLocaleString('tr-TR')} ₺`);
+}
+document.getElementById('adm-coin-set').addEventListener('click', () => setExactCoins(admCoinInputEl.value));
+document.getElementById('adm-coin-add10k').addEventListener('click', () => setExactCoins(coins + 10000));
+document.getElementById('adm-coin-add1m').addEventListener('click', () => setExactCoins(coins + 1000000));
+document.getElementById('adm-coin-zero').addEventListener('click', () => setExactCoins(0));
+
+admSwordEl.addEventListener('change', () => { swordLevel = Number(admSwordEl.value); syncGearDropdowns(); persistLocalState(); showToast(`⚔️ Kılıç Lv.${swordLevel}`); });
+admGunEl.addEventListener('change', () => { gunLevel = Number(admGunEl.value); syncGearDropdowns(); persistLocalState(); showToast(`🔫 Q Silah Lv.${gunLevel}`); });
+admPickEl.addEventListener('change', () => { pickaxeLevel = Number(admPickEl.value); syncGearDropdowns(); ui.setState({ blacksmith: { pickLv: pickaxeLevel } }); persistLocalState(); showToast(`⛏️ Kazma Lv.${pickaxeLevel}`); });
+admRodEl.addEventListener('change', () => { ui.setState({ blacksmith: { rodLv: Number(admRodEl.value) } }); persistLocalState(); showToast(`🎣 Olta Lv.${admRodEl.value}`); });
+admHoeEl.addEventListener('change', () => { ui.setState({ blacksmith: { hoeLv: Number(admHoeEl.value) } }); persistLocalState(); showToast(`🌾 Çapa Lv.${admHoeEl.value}`); });
+admBoatEl.addEventListener('change', () => { ui.setState({ boatTier: Number(admBoatEl.value) }); persistLocalState(); showToast(`🚤 Deniz aracı güncellendi`); });
+admEngineEl.addEventListener('change', () => { ui.setState({ garage: { ...ui.getState().garage, engineLv: Number(admEngineEl.value) } }); persistLocalState(); });
+admTurboEl.addEventListener('change', () => { ui.setState({ garage: { ...ui.getState().garage, turboLv: Number(admTurboEl.value) } }); persistLocalState(); });
+admTiresEl.addEventListener('change', () => { ui.setState({ garage: { ...ui.getState().garage, tiresLv: Number(admTiresEl.value) } }); persistLocalState(); });
+
+document.getElementById('adm-max-all').addEventListener('click', () => {
+  swordLevel = 5; gunLevel = 5; pickaxeLevel = 5;
+  syncGearDropdowns();
+  const st = ui.getState();
+  ui.setState({
+    blacksmith: { rodLv: 5, hoeLv: 5, pickLv: 5 },
+    boatTier: 2,
+    garage: { ...st.garage, engineLv: 5, turboLv: 5, tiresLv: 5 },
+  });
+  syncAdminInputsFromGame();
+  persistLocalState();
+  showToast('✨ Tüm eşyalar ve garaj parçaları MAX yapıldı!');
+});
+document.getElementById('adm-add-supplies').addEventListener('click', () => {
+  const st = ui.getState();
+  const m = { ...(st.marketOwned || {}) };
+  for (const k of ['worm', 'lure', 'seed', 'charm']) m[k] = (m[k] || 0) + 10;
+  ui.setState({ marketOwned: m });
+  persistLocalState();
+  showToast('📦 Tüm yem, tohum ve tılsımlardan +10 eklendi!');
+});
+document.getElementById('adm-add-ores').addEventListener('click', () => {
+  const st = ui.getState();
+  const o = { ...(st.oresOwned || {}) };
+  for (const ore of ORES) o[ore.id] = (o[ore.id] || 0) + 10;
+  ui.setState({ oresOwned: o });
+  persistLocalState();
+  showToast('💎 8 cevher türünden +10 eklendi!');
+});
+document.getElementById('adm-farm-fill').addEventListener('click', () => { farm.fillAllPlots(activeSeedId); persistLocalState(); showToast('🌱 50 parselin tamamı ekildi!'); });
+document.getElementById('adm-farm-ripen').addEventListener('click', () => { farm.ripenAllPlots(); persistLocalState(); showToast('✨ Ekili tüm ürünler olgunlaştırıldı!'); });
+document.getElementById('adm-farm-clear').addEventListener('click', () => { farm.resetAllPlots(false); persistLocalState(); showToast('🧹 Tarla tamamen temizlendi!'); });
+document.getElementById('adm-heal').addEventListener('click', () => { playerHp = playerMaxHp; updateHpUi(); showToast('❤️ Can 100/100 dolduruldu!'); });
+document.getElementById('adm-reset-daily').addEventListener('click', () => {
+  const st = ui.getState();
+  ui.setState({
+    wheel: { dailyUsed: false, lastReward: null },
+    quests: (st.quests || []).map((q) => ({ ...q, progress: 0, claimed: false })),
+  });
+  persistLocalState();
+  showToast('🎡 Çarkıfelek & günlük görev hakları yenilendi!');
+});
+admSelfResetBtn.addEventListener('click', async () => {
+  if (!resetArmed) {
+    resetArmed = true;
+    admSelfResetBtn.textContent = '⚠️ Emin misin? Tekrar Tıkla (Sıfırla)';
+    resetArmedTimer = setTimeout(() => {
+      resetArmed = false;
+      admSelfResetBtn.textContent = '🔄 Kendime Reset At';
+    }, 4500);
+    return;
+  }
+  resetArmed = false;
+  clearTimeout(resetArmedTimer);
+  admSelfResetBtn.textContent = '🔄 Kendime Reset At';
+
+  swordLevel = 1; gunLevel = 1; pickaxeLevel = 1;
+  adminFlags.freeBuyMode = false;
+  adminFlags.godMode = false;
+  adminFlags.zeroQCd = false;
+  adminFlags.fastMove = false;
+  playerHp = playerMaxHp;
+  syncGearDropdowns();
+  updateHpUi();
+  ui.resetState();
+  farm.resetAllPlots(true);
+  if (document.getElementById('adm-reset-char').checked) {
+    character.setAppearance({ gender: 'male', topStyle: 'none', bottomStyle: 'shorts', shoeStyle: 'boots' });
+  }
+  if (document.getElementById('adm-reset-coins').checked) {
+    await setExactCoins(12500);
+  }
+  localStorage.removeItem(SAVE_KEY);
+  syncAdminInputsFromGame();
+  showToast('🔄 Hesap test verileri sıfırlandı!');
+});
+
+// Input & Aiming (RMB moves everywhere; LMB only farms in Town or attacks/mines in Combat!)
+const keys = {};
+const raycaster = new THREE.Raycaster();
+const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const pointer = new THREE.Vector2();
+
+function getAimWorldPoint(clientX = virtMouseX, clientY = virtMouseY) {
+  pointer.x = (clientX / window.innerWidth) * 2 - 1;
+  pointer.y = -(clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(pointer, camera);
+  const hit = new THREE.Vector3();
+  return raycaster.ray.intersectPlane(groundPlane, hit) ? hit : null;
+}
+
+window.addEventListener('mousemove', (e) => {
+  if (document.pointerLockElement === canvas && pointerLockEnabled) {
+    virtMouseX = Math.max(0, Math.min(window.innerWidth, virtMouseX + e.movementX * mouseSens));
+    virtMouseY = Math.max(0, Math.min(window.innerHeight, virtMouseY + e.movementY * mouseSens));
+  } else {
+    virtMouseX = e.clientX;
+    virtMouseY = e.clientY;
+  }
+  lolCursorEl.style.left = `${virtMouseX}px`;
+  lolCursorEl.style.top = `${virtMouseY}px`;
+});
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+canvas.addEventListener('mousedown', (e) => {
+  if ((ui.isOpen() && !characterStudioOpen) || adminOpen || garageDrive.active) return;
+  const pt = getAimWorldPoint(e.clientX, e.clientY);
+  if (!pt) return;
+
+  if (e.button === 2) {
+    if (activeSeat) standFromSeat();
+    if (inHealingPool) inHealingPool = false;
+    if (isDjing) isDjing = false;
+    chaseTarget = null;
+    player.target = { x: pt.x, z: pt.z };
+    if (currentSceneName !== 'town') lolCombat.showMoveClickRing?.(pt.x, pt.z);
+    return;
+  }
+
+  if (e.button === 0 && currentSceneName === 'town' && !player.inBoat) {
+    const res = farm.interactAtWorld(pt.x, pt.z, activeSeedId);
+    if (res) {
+      persistLocalState();
+      return;
+    }
+  } else if (e.button === 0 && currentSceneName !== 'town' && !player.inBoat) {
+    const res = lolCombat.swingPrimary(pt.x, pt.z, activeHand, swordLevel, pickaxeLevel);
+    if (res?.chaseTarget) chaseTarget = res;
+    if (activeHand === 'sword') {
+      actionAnimType = 'sword';
+      actionAnimTimer = 0.24;
+    } else {
+      actionAnimType = 'pickaxe';
+      actionAnimTimer = 0.24;
+    }
+  }
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
+  keys[e.code] = true;
+  if (e.code === 'Escape' && adminOpen) { closeAdminPanel(); return; }
+  if (e.code === 'Escape' && characterStudioOpen) characterStudioOpen = false;
+  if ((ui.isOpen() && !characterStudioOpen) || adminOpen) return;
+
+  if (currentSceneName !== 'town') {
+    if (e.code === 'Digit1') setActiveHand('sword');
+    if (e.code === 'Digit2') setActiveHand('pickaxe');
+    if (e.code === 'KeyS' && !keys.KeyW && !keys.KeyA && !keys.KeyD) { player.target = null; chaseTarget = null; }
+    if (e.code === 'KeyQ') {
+      const pt = getAimWorldPoint();
+      if (pt) {
+        if (adminFlags.zeroQCd) lolCombat.resetQCooldown?.();
+        lolCombat.castQ(pt.x, pt.z, gunLevel);
+        if (gunLevel > 0) { actionAnimType = 'q_cast'; actionAnimTimer = 0.32; }
+      }
+    }
+  }
+  if (e.code === 'KeyE' && activeInteract) activeInteract.action();
+});
+window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+window.addEventListener('wheel', (e) => {
+  if ((ui.isOpen() && !characterStudioOpen) || adminOpen) return;
+  zoom = Math.max(0.55, Math.min(1.6, zoom + e.deltaY * 0.0007));
+}, { passive: true });
+
+// Boat helpers
+function enterTownBoat() {
+  player.inBoat = true;
+  player.target = null;
+  player.x = terrain.boatMesh ? terrain.boatMesh.position.x : BOAT_DOCK.x;
+  player.z = terrain.boatMesh ? terrain.boatMesh.position.z : BOAT_DOCK.z;
+  showToast('🚣 Sandala bindin! Denizde Sağ Tık / WASD ile özgürce dolaş.');
+}
+function exitTownBoat() {
+  player.inBoat = false;
+  player.x = 354; player.z = 270;
+  if (terrain.boatMesh) {
+    terrain.boatMesh.position.x = BOAT_DOCK.x;
+    terrain.boatMesh.position.z = BOAT_DOCK.z;
+  }
+  showToast('🌉 İskeleye çıktın.');
+}
+
+// Strict Close-Range Interaction Prompt
+let activeInteract = null;
+function updateInteractionPrompt() {
+  if ((ui.isOpen() && !characterStudioOpen) || adminOpen || garageDrive.active) {
+    promptEl.classList.remove('show');
+    activeInteract = null;
+    return;
+  }
+  if (currentSceneName === 'town') {
+    if (activeSeat) {
+      activeInteract = { text: activeSeat.kind === 'bench' ? 'Banktan Kalk' : 'Koltuktan Kalk', action: standFromSeat };
+    } else if (inHealingPool) {
+      activeInteract = {
+        text: '💧 Şifa Gölünden Çık',
+        action: () => { inHealingPool = false; player.x = WATERFALL.swimEntryX; player.z = WATERFALL.swimEntryZ + 2.5; },
+      };
+    } else if (isDjing) {
+      activeInteract = {
+        text: '🎧 DJ Kabininden İn',
+        action: () => { isDjing = false; musicPlaying = false; player.z = 231; },
+      };
+    } else if (player.inBoat) {
+      if (Math.hypot(player.x - TOWN_SEA_PORTAL.x, player.z - TOWN_SEA_PORTAL.z) < 16) {
+        activeInteract = { text: '🌀 Keşif Bölgesine Geç (20 Gezegen)', action: () => switchScene('expedition') };
+      } else if (Math.hypot(player.x - BOAT_DOCK.x, player.z - BOAT_DOCK.z) < 13) {
+        activeInteract = { text: '🌉 İskeleye Çık', action: exitTownBoat };
+      } else {
+        activeInteract = null;
+      }
+    } else if (Math.hypot(player.x - 356, player.z - 272) < 9.5) {
+      activeInteract = { text: '🚣 Sandala Bin (Özgür Deniz)', action: enterTownBoat };
+    } else if (Math.hypot(player.x - WATERFALL.swimEntryX, player.z - WATERFALL.swimEntryZ) < 9.5) {
+      activeInteract = {
+        text: '💧 Şelale Gölüne Gir (Can Yeniler)',
+        action: () => {
+          inHealingPool = true;
+          player.target = null;
+          player.x = WATERFALL.poolX;
+          player.z = WATERFALL.poolZ + 2.0;
+          showToast('💧 Şifalı suya girdin! Canın yenileniyor...');
+        },
+      };
+    } else {
+      const amfi = BUILDINGS.find((b) => b.id === 'amphitheater');
+      if (amfi && Math.hypot(player.x - amfi.djSpotX, player.z - amfi.djSpotZ) < 6.8) {
+        activeInteract = {
+          text: '🎧 DJ Kabinine Geç (Müzik Çal)',
+          action: () => {
+            isDjing = true;
+            musicPlaying = true;
+            player.x = amfi.djSpotX;
+            player.z = amfi.djSpotZ;
+            player.facing = 0;
+            showToast('🎧 DJ kabinindesin! [E] ile inebilirsin.');
+          },
+        };
+      } else {
+        // Cinema, DJ Amphitheater & Enlarged Town Bench seats
+        let nearSeat = null; let seatDist = 6.2;
+        for (const s of CAMP_SEATS) {
+          const d = Math.hypot(player.x - s.x, player.z - s.z);
+          if (d < seatDist) { seatDist = d; nearSeat = s; }
+        }
+        if (nearSeat) {
+          activeInteract = {
+            text: nearSeat.kind === 'cinema'
+              ? '🪑 Otur & Dev Sinema İzle'
+              : nearSeat.kind === 'bench'
+                ? '🪑 Banka Otur'
+                : '🪑 Otur & DJ Sahnesini İzle',
+            action: () => {
+              activeSeat = nearSeat;
+              player.x = nearSeat.x; player.z = nearSeat.z; player.target = null;
+              player.facing = Math.atan2(nearSeat.lookX - nearSeat.x, nearSeat.lookZ - nearSeat.z);
+              if (nearSeat.kind === 'cinema') setCinemaFocusMode(true);
+            },
+          };
+        } else {
+          let best = null; let bestDist = INTERACT_RADIUS;
+          for (const b of BUILDINGS) {
+            if (b.id === 'camp' || b.id === 'amphitheater') continue;
+            const d = Math.hypot(player.x - b.doorX, player.z - b.doorZ);
+            if (d < bestDist) { bestDist = d; best = b; }
+          }
+          activeInteract = best ? { text: `${best.icon} ${best.name} — ${best.actionLabel}`, action: () => ui.openBuilding(best.id) } : null;
+        }
+      }
+    }
+  } else if (currentSceneName === 'expedition') {
+    const it = expedition.getInteractable(player.x, player.z);
+    if (it?.type === 'raid') activeInteract = { text: it.label || '🗿 Raid Başlat', action: () => lolCombat.startRaid(getZoneById(currentZoneId)) };
+    else if (it?.type === 'cave') activeInteract = { text: it.label || '🕳️ Madene Gir', action: () => switchScene('mine', { floor: 1 }) };
+    else if (it?.type === 'boat') {
+      activeInteract = {
+        text: player.inBoat ? '🌉 İskeleye Çık' : '🚣 Sandala Bin',
+        action: () => {
+          player.inBoat = !player.inBoat;
+          if (!player.inBoat) { player.x = EXP_PIER.x; player.z = EXP_PIER.z; }
+          else { player.x = expedition.boatMesh.position.x; player.z = expedition.boatMesh.position.z; }
+          player.target = null;
+        },
+      };
+    } else if (it?.type === 'home') activeInteract = { text: '🏡 Ana Kasabaya Dön', action: () => switchScene('town') };
+    else if (it?.type === 'next') {
+      const idx = GALACTIC_ZONES.findIndex((z) => z.id === currentZoneId);
+      const nextZone = GALACTIC_ZONES[(idx + 1) % GALACTIC_ZONES.length];
+      activeInteract = {
+        text: `🌀 ${nextZone.ico} ${nextZone.planet} Gezegenine Geç`,
+        action: () => { currentZoneId = nextZone.id; planetSelectEl.value = nextZone.id; switchScene('expedition'); },
+      };
+    } else activeInteract = null;
+  } else {
+    const it = mine.getInteractable(player.x, player.z);
+    if (it?.type === 'exit') activeInteract = { text: '🚪 Keşif Bölgesine Çık', action: () => switchScene('expedition', { fromMine: true }) };
+    else if (it?.type === 'ladder') activeInteract = { text: `🪜 ${mineFloor + 1}. Kata İn`, action: () => switchScene('mine', { floor: mineFloor + 1 }) };
+    else activeInteract = null;
+  }
+
+  if (activeInteract && activeSeat?.kind !== 'cinema') {
+    promptTextEl.textContent = activeInteract.text;
+    promptEl.classList.add('show');
+  } else {
+    promptEl.classList.remove('show');
+  }
+}
+promptEl.addEventListener('click', () => activeInteract && activeInteract.action());
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+const clock = new THREE.Clock();
+let simTime = 0;
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, clock.getDelta());
+  simTime += dt;
+
+  // Toggle body modal-open class to hide tilt-shift horizon blur when UI overlays are open
+  document.body.classList.toggle('modal-open', Boolean(ui.isOpen() || adminOpen));
+
+  // Keep Character Studio camera state synced when closed via drawer buttons
+  if (characterStudioOpen && !ui.isOpen()) characterStudioOpen = false;
+
+  // Garage 3D Car Drive Animation along Car-Only Eastern Race Road
+  if (garageDrive.active) {
+    garageDrive.t += dt;
+    const u = Math.min(1, garageDrive.t / garageDrive.dur);
+    const eased = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+    const carX = 454 + eased * 50; // Exits East bay through Race Gate (496)
+    const carZ = GARAGE_RACE_ROAD.az;
+    structures.setGarageCarDrivePose?.({
+      active: true,
+      x: carX,
+      z: carZ,
+      rotY: Math.PI / 2,
+      wheelSpin: garageDrive.t * 16,
+    });
+    camTarget.lerp(new THREE.Vector3(carX + 8, 2.0, carZ), Math.min(1, dt * 8));
+    camera.position.lerp(new THREE.Vector3(carX - 24, 17, carZ + 38), Math.min(1, dt * 7));
+    camera.lookAt(camTarget);
+    if (u >= 1) {
+      const done = garageDrive.onDone;
+      garageDrive.active = false;
+      garageDrive.onDone = null;
+      playerMesh.visible = true;
+      player.x = 432; player.z = 126;
+      structures.setGarageCarDrivePose?.({ active: false });
+      if (typeof done === 'function') done();
+    }
+    renderer.render(scene, camera);
+    updateBuildingLabels();
+    return;
+  }
+
+  // Healing waterfall lagoon regeneration
+  healBadgeEl.classList.toggle('show', Boolean(inHealingPool && currentSceneName === 'town'));
+  if (inHealingPool && currentSceneName === 'town' && playerHp < playerMaxHp) {
+    healTickAccum += dt;
+    if (healTickAccum >= 0.25) {
+      playerHp = Math.min(playerMaxHp, playerHp + healTickAccum * 12);
+      healTickAccum = 0;
+      updateHpUi();
+    }
+  }
+
+  // Farm seed picker auto-shows near the 50-plot Farm
+  if (currentSceneName === 'town' && activeSeat?.kind !== 'cinema') {
+    const nearFarm = Math.hypot(player.x - FARM_PLOT.x, player.z - FARM_PLOT.z) < 34;
+    seedBarEl.classList.toggle('show', nearFarm);
+    if (nearFarm) {
+      const fs = farm.getStats();
+      seedStatsEl.textContent = `${fs.planted}/${fs.total} (${fs.ready} hazır)`;
+    }
+  } else {
+    seedBarEl.classList.remove('show');
+  }
+
+  // Player movement
+  const speedMult = adminFlags.fastMove ? 2.5 : 1.0;
+  if ((!ui.isOpen() || characterStudioOpen) && !adminOpen) {
+    let ix = 0, iz = 0;
+    if (keys.KeyW || keys.ArrowUp) iz -= 1;
+    if (keys.KeyS || keys.ArrowDown) iz += 1;
+    if (keys.KeyA || keys.ArrowLeft) ix -= 1;
+    if (keys.KeyD || keys.ArrowRight) ix += 1;
+
+    if (ix !== 0 || iz !== 0) {
+      if (activeSeat) standFromSeat();
+      if (inHealingPool) inHealingPool = false;
+      if (isDjing) isDjing = false;
+      player.target = null; chaseTarget = null;
+      const len = Math.hypot(ix, iz);
+      ix /= len; iz /= len;
+    } else if (chaseTarget && currentSceneName !== 'town') {
+      const tgt = chaseTarget.target;
+      if (!tgt || tgt.alive === false || (tgt.hp !== undefined && tgt.hp <= 0)) {
+        chaseTarget = null;
+      } else {
+        const range = chaseTarget.type === 'ore' ? 6.0 : (SWORD_DEFS[swordLevel - 1]?.range || 6.2) - 0.6;
+        const dx = tgt.x - player.x, dz = tgt.z - player.z;
+        const d = Math.hypot(dx, dz);
+        if (d <= range) {
+          lolCombat.swingPrimary(tgt.x, tgt.z, activeHand, swordLevel, pickaxeLevel);
+          if (chaseTarget.type === 'mob') chaseTarget = null;
+        } else { ix = dx / d; iz = dz / d; }
+      }
+    } else if (player.target) {
+      const dx = player.target.x - player.x, dz = player.target.z - player.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 1.2) player.target = null;
+      else { ix = dx / dist; iz = dz / dist; }
+    }
+
+    const activeIsBlocked = currentSceneName === 'town'
+      ? isBlockedForPlayer
+      : currentSceneName === 'expedition'
+        ? (x, z) => expedition.isBlocked(x, z, 1.5)
+        : (x, z) => mine.isBlocked(x, z, 1.5);
+
+    if (currentSceneName === 'town' && player.inBoat) {
+      const speed = 38 * speedMult;
+      const nx = player.x + ix * speed * dt;
+      const nz = player.z + iz * speed * dt;
+      if (!isTownBoatBlocked(nx, player.z)) player.x = nx;
+      if (!isTownBoatBlocked(player.x, nz)) player.z = nz;
+      player.moving = ix !== 0 || iz !== 0;
+      if (terrain.boatMesh) {
+        terrain.boatMesh.position.x = player.x;
+        terrain.boatMesh.position.z = player.z;
+        if (player.moving) terrain.boatMesh.rotation.y = Math.atan2(-iz, ix);
+      }
+      playerMesh.position.set(player.x, 0.72 + Math.sin(simTime * 2.4) * 0.14, player.z);
+    } else if (currentSceneName === 'expedition' && player.inBoat) {
+      const boatSpeed = 38 * speedMult;
+      const nx = player.x + ix * boatSpeed * dt;
+      const nz = player.z + iz * boatSpeed * dt;
+      if (!expedition.isBoatBlocked(nx, player.z, 3.2)) player.x = nx;
+      if (!expedition.isBoatBlocked(player.x, nz, 3.2)) player.z = nz;
+      player.moving = ix !== 0 || iz !== 0;
+      if (expedition.boatMesh) {
+        expedition.boatMesh.position.x = player.x;
+        expedition.boatMesh.position.z = player.z;
+        if (player.moving) expedition.boatMesh.rotation.y = Math.atan2(-iz, ix);
+      }
+      playerMesh.position.set(player.x, 0.78 + Math.sin(simTime * 2.4) * 0.14, player.z);
+    } else if (inHealingPool) {
+      player.moving = false;
+      playerMesh.position.set(player.x, -1.75 + Math.sin(simTime * 2.2) * 0.12, player.z);
+    } else if (isDjing) {
+      player.moving = false;
+      const amfi = BUILDINGS.find((b) => b.id === 'amphitheater');
+      playerMesh.position.set(amfi.djSpotX, amfi.djSpotY, amfi.djSpotZ);
+    } else {
+      const speed = (currentSceneName === 'town' ? 34 : 27.5) * speedMult;
+      const nx = player.x + ix * speed * dt;
+      const nz = player.z + iz * speed * dt;
+      player.moving = ix !== 0 || iz !== 0;
+      if (!activeIsBlocked(nx, player.z)) player.x = nx;
+      if (!activeIsBlocked(player.x, nz)) player.z = nz;
+      const py = currentSceneName === 'town' && isOnPier(player.x, player.z) ? 1.12 : 0.06;
+      playerMesh.position.set(player.x, activeSeat ? activeSeat.y : py, player.z);
+    }
+
+    if (activeSeat) {
+      player.moving = false;
+      player.facing = Math.atan2(activeSeat.lookX - activeSeat.x, activeSeat.lookZ - activeSeat.z);
+    } else if (player.moving && (ix !== 0 || iz !== 0)) {
+      player.facing = Math.atan2(ix, iz);
+    }
+    let dRot = player.facing - playerMesh.rotation.y;
+    while (dRot > Math.PI) dRot -= Math.PI * 2;
+    while (dRot < -Math.PI) dRot += Math.PI * 2;
+    playerMesh.rotation.y += dRot * Math.min(1, dt * 16);
+
+    if (actionAnimTimer > 0) {
+      actionAnimTimer = Math.max(0, actionAnimTimer - dt);
+      if (actionAnimTimer === 0) actionAnimType = null;
+    }
+    character.update(simTime, dt, {
+      moving: player.moving,
+      speedRatio: player.moving ? 1.0 : 0.0,
+      sitting: Boolean(activeSeat),
+      inBoat: player.inBoat,
+      rowing: player.inBoat && player.moving,
+      swimming: inHealingPool,
+      djing: isDjing,
+      actionType: actionAnimType,
+      actionTimer: actionAnimTimer,
+    });
+
+    liveBridge.sendMove({
+      x: player.x,
+      z: player.z,
+      sceneName: currentSceneName,
+      facing: playerMesh.rotation.y,
+      moving: player.moving,
+      inBoat: player.inBoat,
+      look: character.getAppearance(),
+    });
+  }
+
+  const maxW = currentSceneName === 'town' ? WORLD_W : currentSceneName === 'expedition' ? EXP_W : MINE_W;
+  const maxH = currentSceneName === 'town' ? WORLD_H : currentSceneName === 'expedition' ? EXP_H : MINE_H;
+
+  // Camera framing (Character Studio close-up, Cinema Focus framing BOTH screen & audience, or normal 2.5D follow)
+  if (characterStudioOpen) {
+    const tPos = new THREE.Vector3(player.x + 2.8, playerMesh.position.y + 3.0, player.z);
+    camTarget.lerp(tPos, Math.min(1, dt * 8));
+    camera.position.lerp(new THREE.Vector3(player.x + STUDIO_CAM_OFFSET.x, playerMesh.position.y + STUDIO_CAM_OFFSET.y, player.z + STUDIO_CAM_OFFSET.z), Math.min(1, dt * 8));
+    camera.lookAt(camTarget);
+  } else if (activeSeat?.kind === 'cinema') {
+    // Frame giant 28×15.75 screen at (68, 266) AND all 3 rows of seated spectators (x: 42..94, z: 295..311)!
+    const target = new THREE.Vector3(68, 6.2, 286);
+    camTarget.lerp(target, Math.min(1, dt * 6));
+    camera.position.lerp(new THREE.Vector3(68, 22.5, 366), Math.min(1, dt * 6));
+    camera.lookAt(camTarget);
+  } else {
+    const off = currentSceneName === 'town' ? BASE_CAM_OFFSET : currentSceneName === 'expedition' ? EXP_CAM_OFFSET : MINE_CAM_OFFSET;
+    const padX = currentSceneName === 'mine' ? 34 : 74;
+    const padZ = currentSceneName === 'mine' ? 28 : 54;
+    const desiredX = Math.max(padX * zoom * 0.7, Math.min(maxW - padX * zoom * 0.7, player.x));
+    const desiredZ = Math.max(padZ * zoom * 0.7, Math.min(maxH - padZ * 0.55 * zoom, player.z));
+    const lerpK = Math.min(1, dt * 7 * camFollowSpeed);
+    camTarget.x += (desiredX - camTarget.x) * lerpK;
+    camTarget.y += (0 - camTarget.y) * lerpK;
+    camTarget.z += (desiredZ - camTarget.z) * lerpK;
+    camera.position.set(camTarget.x + off.x * zoom, camTarget.y + off.y * zoom, camTarget.z + off.z * zoom);
+    camera.lookAt(camTarget);
+  }
+
+  // Snap shadow frustum tightly around camera target for sharp shadows & high FPS
+  const p = WEATHER_PRESETS[currentWeather] || WEATHER_PRESETS.sunny;
+  const sx = Math.round(camTarget.x);
+  const sz = Math.round(camTarget.z);
+  sunLight.target.position.set(sx, 0, sz);
+  sunLight.position.set(sx + p.sunPos[0] * 0.55, p.sunPos[1] * 0.65, sz + p.sunPos[2] * 0.55);
+
+  updateInteractionPrompt();
+
+  const beat = musicPlaying ? (0.5 + 0.5 * Math.sin(simTime * 6.8)) : 0;
+  const opts = {
+    isNight: p.isNight, isSunset: p.isSunset, isRain: p.isRain,
+    weather: currentWeather, windStrength: p.wind, musicBeat: beat,
+    playerPos: { x: player.x, z: player.z }, inBoat: player.inBoat, boatMoving: player.inBoat && player.moving,
+    inCinema: activeSeat?.kind === 'cinema',
+  };
+
+  if (currentSceneName === 'town') {
+    tpRing.rotation.z = simTime * 1.4;
+    terrain.update(simTime, dt, opts);
+    structures.update(simTime, dt, opts);
+    foliage.update(simTime, dt, opts);
+    farm.update(simTime, dt);
+    lolCombat.setAimPreview(false, 0, 0, 0);
+  } else {
+    const zone = getZoneById(currentZoneId);
+    if (currentSceneName === 'expedition') expedition.update(simTime, dt, opts);
+    else mine.update(simTime, dt, opts);
+    const aimPt = getAimWorldPoint();
+    lolCombat.setAimPreview(showAimLine && !ui.isOpen() && !adminOpen && !player.inBoat, aimPt?.x || player.x, aimPt?.z || player.z, gunLevel);
+    lolCombat.update(simTime, dt, {
+      camera, player, zone, width: window.innerWidth, height: window.innerHeight,
+      sceneBounds: { minX: 16, maxX: maxW - 16, minZ: 18, maxZ: currentSceneName === 'expedition' ? 152 : maxH - 14 },
+      isBlocked: currentSceneName === 'expedition' ? (x, z) => expedition.isBlocked(x, z, 1.4) : (x, z) => mine.isBlocked(x, z, 1.4),
+    });
+    const st = lolCombat.getState();
+    statDodgeValEl.textContent = String(st.dodges || 0);
+    if (st.qCooldown > 0.05) { qCdOverlayEl.style.display = 'flex'; qCdOverlayEl.textContent = st.qCooldown.toFixed(1); }
+    else qCdOverlayEl.style.display = 'none';
+  }
+
+  liveBridge.updateRemotes(simTime, dt, camera, currentSceneName, activeSeat?.kind === 'cinema' || ui.isOpen() || adminOpen);
+
+  renderer.render(scene, camera);
+  updateBuildingLabels();
+  updateProjectedCinemaScreen();
+}
+
+loadLocalState();
+applyAtmosphere();
+rebuildLayerPanel();
+rebuildJumpBar();
+updateHpUi();
+liveBridge.init();
+loadingEl.style.display = 'none';
+animate();
