@@ -1,5 +1,5 @@
 // Self-contained Layered 2.5D Interiors & Interactive Minigames Overlay Module for SCI Glade
-import { BUILDINGS } from './config.js';
+import { BUILDINGS } from './config.js?v=3d4';
 
 const STYLE_TAG_ID = 'sci-glade-interiors-minigames-css';
 

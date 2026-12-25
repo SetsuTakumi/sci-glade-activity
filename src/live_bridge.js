@@ -13,19 +13,29 @@ export function createLiveBridge(THREE, {
   onStatusChange = () => {},
 } = {}) {
   const params = new URLSearchParams(window.location.search);
-  const isLocalPreview = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
+  const isLocalHost = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
   const insideDiscord = location.hostname.endsWith('.discordsays.com') || params.has('frame_id');
+  const isLocalAdminPreview = !insideDiscord && isLocalHost && params.get('role') !== 'player';
 
   const guildId = params.get('guild_id') || params.get('guildId') || '1069194545847357530';
   const room = params.get('channel_id') || params.get('room') || guildId;
 
-  let sessionToken = sessionStorage.getItem('sci_session_token') || '';
+  function safeSessionGet(k) { try { return sessionStorage.getItem(k) || ''; } catch { return ''; } }
+  function safeSessionSet(k, v) { try { sessionStorage.setItem(k, v); } catch {} }
+  function safeSessionRemove(k) { try { sessionStorage.removeItem(k); } catch {} }
+  function safeLocalGet(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } }
+  function safeLocalSet(k, v) { try { localStorage.setItem(k, v); } catch {} }
+  function safeLocalRemove(k) { try { localStorage.removeItem(k); } catch {} }
+
+  let sessionToken = safeSessionGet('sci_session_token') || safeLocalGet('sci_session_token_v2') || '';
   let user = null; // { id, username, avatarUrl, isAdmin }
-  let isAdminVerified = isLocalPreview && location.port === '3099';
+  let isAdminVerified = isLocalAdminPreview;
   let syncedWallet = false;
   let ws = null;
   let selfId = null;
   let lastMoveSent = 0;
+  let authInFlight = false;
+  let retriedExpiredToken = false;
 
   // id -> { id, data, char, group, labelEl, targetPos, facing }
   const remotes = new Map();
@@ -39,15 +49,15 @@ export function createLiveBridge(THREE, {
   let rpcReady = false;
 
   function resolveWsUrl() {
-    const param = params.get('server') || localStorage.getItem('sci_activity_server');
-    if (param) {
-      return /^wss?:\/\//i.test(param) ? param : param.replace(/^http/i, 'ws');
-    }
     if (location.hostname.endsWith('.discordsays.com')) {
       return `wss://${location.host}/.proxy/ws`;
     }
-    if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
-      if (location.port === '3099') return null; // Standalone draft preview stays offline
+    const param = params.get('server') || safeLocalGet('sci_activity_server');
+    if (param) {
+      return /^wss?:\/\//i.test(param) ? param : param.replace(/^http/i, 'ws');
+    }
+    if (isLocalHost) {
+      if (location.port === '3099' || location.port === '3098') return null; // Standalone draft preview stays offline
       return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;
     }
     if (location.hostname === '150-230-156-41.sslip.io' || location.hostname.endsWith('.github.io')) {
@@ -82,7 +92,10 @@ export function createLiveBridge(THREE, {
   });
 
   function waitDiscordReady() {
-    if (rpcReady) return Promise.resolve();
+    if (rpcReady || window.__SCI_DISCORD_READY) {
+      rpcReady = true;
+      return Promise.resolve(window.__SCI_DISCORD_READY);
+    }
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         readyWaiters = readyWaiters.filter((w) => w.resolve !== wrap);
@@ -90,8 +103,11 @@ export function createLiveBridge(THREE, {
       }, 7000);
       const wrap = (v) => { clearTimeout(timer); resolve(v); };
       readyWaiters.push({ resolve: wrap, reject });
+      if (Array.isArray(window.__SCI_DISCORD_READY_CBS)) {
+        window.__SCI_DISCORD_READY_CBS.push(wrap);
+      }
       try {
-        window.parent.postMessage([0, { v: 1, client_id: DISCORD_CLIENT_ID, frame_id: params.get('frame_id') || '' }], '*');
+        window.parent.postMessage([0, { v: 1, encoding: 'json', client_id: DISCORD_CLIENT_ID, frame_id: params.get('frame_id') || '' }], '*');
       } catch (err) {
         clearTimeout(timer);
         reject(err);
@@ -119,8 +135,8 @@ export function createLiveBridge(THREE, {
 
   function emitIdentity() {
     const allowedAdmin = Boolean(
-      (user && user.id === OWNER_ADMIN_ID && isAdminVerified) ||
-      (isLocalPreview && location.port === '3099')
+      (user && String(user.id) === OWNER_ADMIN_ID && isAdminVerified) ||
+      isLocalAdminPreview
     );
     onIdentityChange({ user, isAdmin: allowedAdmin, syncedWallet, guildId, room });
   }
@@ -136,12 +152,13 @@ export function createLiveBridge(THREE, {
   }
 
   async function authenticate() {
-    if (!insideDiscord) {
+    if (!insideDiscord || authInFlight) {
       emitIdentity();
       return false;
     }
     const httpBase = resolveHttpBase();
     if (!httpBase) return false;
+    authInFlight = true;
     try {
       await waitDiscordReady().catch(() => {});
       let authRes;
@@ -171,15 +188,18 @@ export function createLiveBridge(THREE, {
       if (!resp.ok || !data.sessionToken || !data.user) return false;
       try { await discordRpc('AUTHENTICATE', { access_token: data.access_token }); } catch {}
       sessionToken = data.sessionToken;
-      sessionStorage.setItem('sci_session_token', sessionToken);
+      safeSessionSet('sci_session_token', sessionToken);
+      safeLocalSet('sci_session_token_v2', sessionToken);
       user = data.user;
-      isAdminVerified = Boolean(data.isAdmin && data.user.id === OWNER_ADMIN_ID);
+      isAdminVerified = Boolean(data.isAdmin && String(data.user.id) === OWNER_ADMIN_ID);
       emitIdentity();
       onToast(`🔒 ${user.username} bağlandı!`);
       return true;
     } catch {
       emitIdentity();
       return false;
+    } finally {
+      authInFlight = false;
     }
   }
 
@@ -263,9 +283,15 @@ export function createLiveBridge(THREE, {
         if (ws !== socket) return;
         selfId = msg.id;
         syncedWallet = Boolean(msg.syncedWallet);
-        isAdminVerified = Boolean(msg.isAdmin && msg.userId === OWNER_ADMIN_ID) || (isLocalPreview && location.port === '3099');
+        isAdminVerified = Boolean(msg.isAdmin && String(msg.userId) === OWNER_ADMIN_ID) || isLocalAdminPreview;
         if (msg.syncedWallet && msg.userId) {
           user = { id: msg.userId, username: msg.username || 'Oyuncu', avatarUrl: msg.avatarUrl || null, isAdmin: isAdminVerified };
+        } else if (sessionToken && !retriedExpiredToken && insideDiscord) {
+          retriedExpiredToken = true;
+          sessionToken = '';
+          safeSessionRemove('sci_session_token');
+          safeLocalRemove('sci_session_token_v2');
+          authenticate().then((ok) => { if (ok) connect(); });
         }
         if (syncedWallet && typeof msg.balance === 'number') {
           onBalanceSync(msg.balance);
@@ -387,10 +413,14 @@ export function createLiveBridge(THREE, {
   async function init() {
     emitIdentity();
     emitStatus();
-    if (insideDiscord) {
-      await authenticate();
-    }
     connect();
+    if (insideDiscord) {
+      authenticate().then((ok) => {
+        if (ok && (!syncedWallet || !ws || ws.readyState !== 1)) {
+          connect();
+        }
+      });
+    }
   }
 
   return {
@@ -400,6 +430,6 @@ export function createLiveBridge(THREE, {
     adminSetWalletBalance,
     fetchLeaderboard,
     updateRemotes,
-    getIdentity: () => ({ user, isAdmin: isAdminVerified || (isLocalPreview && location.port === '3099'), syncedWallet, guildId }),
+    getIdentity: () => ({ user, isAdmin: isAdminVerified || isLocalAdminPreview, syncedWallet, guildId }),
   };
 }

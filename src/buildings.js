@@ -1,5 +1,5 @@
-import * as THREE_DEFAULT from '../vendor/three.module.min.js';
-import { BUILDINGS, WALLS, PLAZA, PLAZA_WALL_R, isPlazaWallGap, PLAYER_BOUNDS, CAMP_SEATS, coastZ, WATERFALL, GARAGE_RACE_ROAD } from './config.js';
+import * as THREE_DEFAULT from '../vendor/three.module.min.js?v=3d4';
+import { BUILDINGS, WALLS, PLAZA, PLAZA_WALL_R, isPlazaWallGap, PLAYER_BOUNDS, CAMP_SEATS, coastZ, WATERFALL, GARAGE_RACE_ROAD } from './config.js?v=3d4';
 
 /**
  * Tiny Glade-inspired 2.5D Three.js Town Structures, Walls, Props & Lights

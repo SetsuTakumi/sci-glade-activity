@@ -2,7 +2,7 @@
 // Procedural hand-painted alpha leaf-cluster trees, forked curved trunks, blossom oaks,
 // drooping painted pine-bough trees, feathery blossom bushes, lupine flower spires,
 // fallen petals, 20k velvet watercolor grass ribbon carpet, dense border forest & weather.
-import * as THREE_MOD from '../vendor/three.module.min.js';
+import * as THREE_MOD from '../vendor/three.module.min.js?v=3d4';
 import {
   isRoadOrPlaza,
   isBuildingFootprint,
@@ -22,7 +22,7 @@ import {
   WALLS,
   WATERFALL,
   FARM_PLOT,
-} from './config.js';
+} from './config.js?v=3d4';
 
 const CHUNK_COLS = 6;
 const CHUNK_ROWS = 4;

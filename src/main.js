@@ -1,4 +1,4 @@
-import * as THREE from '../vendor/three.module.min.js';
+import * as THREE from '../vendor/three.module.min.js?v=3d4';
 import {
   WORLD_W,
   WORLD_H,
@@ -15,7 +15,7 @@ import {
   isBlockedForPlayer,
   isTownBoatBlocked,
   isOnPier,
-} from './config.js';
+} from './config.js?v=3d4';
 import {
   EXP_W,
   EXP_H,
@@ -31,19 +31,19 @@ import {
   PICKAXE_DEFS,
   ORES,
   getZoneById,
-} from './planets_combat_config.js';
-import * as textures from './textures.js';
-import { buildTerrainAndWater } from './terrain_water.js';
-import { buildStructuresAndLights } from './buildings.js';
-import { buildFoliageAndWeather } from './foliage_weather.js';
-import { buildInteractiveFarm } from './farm_system.js';
-import { buildCustomizableCharacter, CHARACTER_CATALOG } from './character.js';
-import { buildExpeditionScene } from './expedition_scene.js';
-import { buildMineScene } from './mine_scene.js';
-import { buildInteriorScene } from './interior_scene.js';
-import { createLoLCombat } from './lol_combat.js';
-import { createInteriorsAndMinigames } from './interiors_minigames.js';
-import { createLiveBridge } from './live_bridge.js';
+} from './planets_combat_config.js?v=3d4';
+import * as textures from './textures.js?v=3d4';
+import { buildTerrainAndWater } from './terrain_water.js?v=3d4';
+import { buildStructuresAndLights } from './buildings.js?v=3d4';
+import { buildFoliageAndWeather } from './foliage_weather.js?v=3d4';
+import { buildInteractiveFarm } from './farm_system.js?v=3d4';
+import { buildCustomizableCharacter, CHARACTER_CATALOG } from './character.js?v=3d4';
+import { buildExpeditionScene } from './expedition_scene.js?v=3d4';
+import { buildMineScene } from './mine_scene.js?v=3d4';
+import { buildInteriorScene } from './interior_scene.js?v=3d4';
+import { createLoLCombat } from './lol_combat.js?v=3d4';
+import { createInteriorsAndMinigames } from './interiors_minigames.js?v=3d4';
+import { createLiveBridge } from './live_bridge.js?v=3d4';
 
 const SAVE_KEY = 'sci_glade_3d_state_v1';
 
@@ -533,8 +533,15 @@ const liveBridge = createLiveBridge(THREE, {
     renderCoins();
   },
   onIdentityChange: ({ isAdmin }) => {
-    btnAdminPanelEl.style.display = isAdmin ? 'inline-flex' : 'none';
-    if (!isAdmin && adminOpen) closeAdminPanel();
+    const allowed = Boolean(isAdmin);
+    document.body.classList.toggle('is-admin-user', allowed);
+    if (!allowed) {
+      adminFlags.freeBuyMode = false;
+      adminFlags.godMode = false;
+      adminFlags.zeroQCd = false;
+      adminFlags.fastMove = false;
+      if (adminOpen) closeAdminPanel();
+    }
   },
   onStatusChange: ({ label }) => {
     mpStatusPillEl.textContent = label;
@@ -751,9 +758,9 @@ function switchScene(targetName, opts = {}) {
   mine.root.visible = targetName === 'mine';
   interior.root.visible = targetName === 'interior';
   lolHudEl.classList.toggle('show', targetName === 'expedition' || targetName === 'mine');
-  jumpBarEl.style.display = targetName === 'town' ? 'flex' : 'none';
+  document.body.classList.toggle('in-town', targetName === 'town');
+  document.body.classList.toggle('in-interior', targetName === 'interior');
   btnExitInteriorEl.style.display = targetName === 'interior' ? 'inline-flex' : 'none';
-  layerPanelEl.style.display = targetName === 'interior' ? 'none' : 'flex';
   if (targetName === 'town' || targetName === 'interior') sensPanelEl.classList.remove('show');
   if (targetName !== 'interior') activeInteriorId = null;
   document.querySelectorAll('.scene-tab').forEach((t) => t.classList.toggle('active', t.dataset.scene === targetName || (targetName === 'interior' && t.dataset.scene === 'town')));
@@ -901,12 +908,13 @@ function loadLocalState() {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return;
     const data = JSON.parse(raw);
-    if (typeof data.coins === 'number') coins = Math.max(0, Math.round(data.coins));
-    if (typeof data.gunLevel === 'number') gunLevel = data.gunLevel;
-    if (typeof data.swordLevel === 'number') swordLevel = data.swordLevel;
-    if (typeof data.pickaxeLevel === 'number') pickaxeLevel = data.pickaxeLevel;
-    if (data.appearance) character.setAppearance(data.appearance);
-    if (data.uiState) ui.setState(data.uiState);
+    if (!data || typeof data !== 'object') return;
+    if (typeof data.coins === 'number' && Number.isFinite(data.coins)) coins = Math.max(0, Math.round(data.coins));
+    if (typeof data.gunLevel === 'number' && Number.isFinite(data.gunLevel)) gunLevel = Math.max(0, Math.min(5, Math.round(data.gunLevel)));
+    if (typeof data.swordLevel === 'number' && Number.isFinite(data.swordLevel)) swordLevel = Math.max(1, Math.min(5, Math.round(data.swordLevel)));
+    if (typeof data.pickaxeLevel === 'number' && Number.isFinite(data.pickaxeLevel)) pickaxeLevel = Math.max(1, Math.min(5, Math.round(data.pickaxeLevel)));
+    if (data.appearance && typeof data.appearance === 'object') character.setAppearance(data.appearance);
+    if (data.uiState && typeof data.uiState === 'object') ui.setState(data.uiState);
     if (Array.isArray(data.farmPlots)) farm.restorePlots(data.farmPlots);
     renderCoins();
     syncGearDropdowns();
@@ -1716,11 +1724,13 @@ function animate() {
   updateProjectedCinemaScreen();
 }
 
+document.body.classList.add('in-town');
 loadLocalState();
 applyAtmosphere();
 rebuildLayerPanel();
 rebuildJumpBar();
 updateHpUi();
 liveBridge.init();
+window.__SCI_BOOT_OK = true;
 loadingEl.style.display = 'none';
 animate();

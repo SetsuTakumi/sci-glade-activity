@@ -5,6 +5,58 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <title>SCI Glade — Tiny Glade 2.5D</title>
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var fid = params.get('frame_id') || '';
+      var inDiscord = location.hostname.endsWith('.discordsays.com') || Boolean(fid);
+      window.__SCI_DISCORD_READY = null;
+      window.__SCI_DISCORD_READY_CBS = [];
+      window.addEventListener('message', function (ev) {
+        var raw = ev.data;
+        var p = Array.isArray(raw) ? raw[1] : raw;
+        if (p && typeof p === 'object' && p.cmd === 'DISPATCH' && p.evt === 'READY') {
+          window.__SCI_DISCORD_READY = p.data || {};
+          while (window.__SCI_DISCORD_READY_CBS.length) {
+            try { window.__SCI_DISCORD_READY_CBS.shift()(window.__SCI_DISCORD_READY); } catch (_) {}
+          }
+        }
+      });
+      if (inDiscord) {
+        try { localStorage.removeItem('sci_activity_server'); } catch (_) {}
+        try {
+          window.parent.postMessage([0, { v: 1, encoding: 'json', client_id: '1584511897086988383', frame_id: fid }], '*');
+        } catch (_) {}
+      }
+      function reportBootError(tag, msg) {
+        try {
+          var base = location.hostname.endsWith('.discordsays.com')
+            ? ('https://' + location.host + '/.proxy/ws')
+            : 'https://150-230-156-41.sslip.io';
+          if (location.hostname !== '127.0.0.1' && location.hostname !== 'localhost') {
+            fetch(base + '/api/auth/log', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ msg: 'BOOT_ERR[' + tag + ']: ' + String(msg).slice(0, 240) })
+            }).catch(function () {});
+          }
+        } catch (_) {}
+        var el = document.getElementById('loading');
+        if (el && !window.__SCI_BOOT_OK) {
+          el.innerHTML = '<div>⚠️ Oyun önbelleği güncelleniyor...</div>' +
+            '<small style="max-width:420px;text-align:center;padding:0 16px;">' + String(msg).slice(0, 160) + '</small>' +
+            '<button onclick="location.replace(location.pathname + location.search + (location.search ? \'&\' : \'?\') + \'_cb=\' + Date.now())" ' +
+            'style="margin-top:8px;padding:8px 16px;border-radius:999px;border:1px solid #f5b95d;background:#2b3a30;color:#fde68a;font-weight:700;cursor:pointer;">🔄 Yeniden Yükle</button>';
+        }
+      }
+      window.addEventListener('error', function (e) {
+        if (!window.__SCI_BOOT_OK) reportBootError('error', (e && (e.message || (e.error && e.error.message))) || 'module_error');
+      });
+      window.addEventListener('unhandledrejection', function (e) {
+        if (!window.__SCI_BOOT_OK) reportBootError('promise', (e && e.reason && (e.reason.message || e.reason)) || 'rejection');
+      });
+    })();
+  </script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
     html, body {
@@ -25,6 +77,12 @@
     }
     body.cinema-focus #dof-horizon-blur,
     body.modal-open #dof-horizon-blur { display: none; }
+    .admin-only-ui { display: none !important; }
+    body.is-admin-user:not(.cinema-focus) .admin-only-ui.admin-flex { display: flex !important; }
+    body.is-admin-user:not(.cinema-focus) .admin-only-ui.admin-inline-flex { display: inline-flex !important; }
+    body.is-admin-user:not(.cinema-focus) .admin-only-ui.admin-block { display: block !important; }
+    body.is-admin-user.in-interior .layer-panel.admin-only-ui,
+    body.is-admin-user:not(.in-town) .jump-bar.admin-only-ui { display: none !important; }
     #labels-layer, #combat-overlay {
       position: fixed; inset: 0; pointer-events: none; z-index: 15; overflow: hidden;
     }
@@ -340,21 +398,21 @@
   </svg>
 
   <div class="hud-top">
-    <div class="scene-tabs">
+    <div class="scene-tabs admin-only-ui admin-inline-flex">
       <button class="scene-tab active" data-scene="town">🏡 Ana Kasaba</button>
       <button class="scene-tab" data-scene="expedition">🌌 Keşif</button>
       <button class="scene-tab" data-scene="mine">⛏️ Maden</button>
     </div>
-    <select id="planet-select" class="planet-select" title="Gezegen Seç (20 Bölge)"></select>
+    <select id="planet-select" class="planet-select admin-only-ui admin-block" title="Gezegen Seç (20 Bölge)"></select>
     <div class="pill">₺ <strong id="coin-val">12.500</strong></div>
     <button class="pill pill-btn" id="btn-character-studio">👤 Karakter</button>
     <button class="pill pill-btn" id="btn-exit-interior" style="display:none;border-color:rgba(248,113,113,0.55);color:#fecaca;">🚪 Kasabaya Çık</button>
     <div class="pill" id="town-hp-pill">❤️ <strong id="town-hp-val">100</strong></div>
     <div class="pill" id="mp-status-pill" style="font-size:11px;">⚪ Tek Oyuncu</div>
-    <button class="pill pill-admin" id="btn-admin-panel" style="display:none;">👑 Admin</button>
+    <button class="pill pill-admin admin-only-ui admin-inline-flex" id="btn-admin-panel">👑 Admin</button>
   </div>
 
-  <div class="layer-panel" id="layer-panel">
+  <div class="layer-panel admin-only-ui admin-flex" id="layer-panel">
     <div class="layer-header" id="layer-toggle-hdr">
       <h3 id="layer-panel-title">🧱 Katmanlar (13)</h3>
       <span id="layer-caret">▾</span>
@@ -477,14 +535,14 @@
       <span class="skey">Q</span><span class="sico">🔫</span><span>Atış</span>
       <div class="q-cd-overlay" id="q-cd-overlay">0.0</div>
     </button>
-    <div class="gear-selects">
+    <div class="gear-selects admin-only-ui admin-flex">
       <select id="sel-gun" title="Silah Seviyesi (Q)"></select>
       <select id="sel-sword" title="Kılıç Seviyesi (1)"></select>
       <select id="sel-pick" title="Kazma Seviyesi (2)"></select>
     </div>
     <div class="lol-stat-pill"><span id="stat-zone-label">DALGA</span><b id="stat-zone-val">—</b></div>
     <div class="lol-stat-pill"><span>DODGE</span><b id="stat-dodge-val">0</b></div>
-    <button class="btn" id="btn-respawn-mobs" title="Yaratıkları Yenile">🔄</button>
+    <button class="btn admin-only-ui admin-inline-flex" id="btn-respawn-mobs" title="Yaratıkları Yenile">🔄</button>
     <button class="btn" id="btn-sens" title="LoL Sens & Kontroller">⚙️ Sens</button>
   </div>
 
@@ -518,9 +576,9 @@
     <strong>E:</strong> Etkileşim / Banka Otur / Sandal / Göl
   </div>
 
-  <div class="jump-bar" id="jump-bar"></div>
+  <div class="jump-bar admin-only-ui admin-flex" id="jump-bar"></div>
   <div class="toast" id="toast"></div>
 
-  <script type="module" src="./src/main.js?v=3d3"></script>
+  <script type="module" src="./src/main.js?v=3d4"></script>
 </body>
 </html>
