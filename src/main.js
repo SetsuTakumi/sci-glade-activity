@@ -1,4 +1,4 @@
-import * as THREE from '../vendor/three.module.min.js?v=3d6';
+import * as THREE from '../vendor/three.module.min.js?v=3d7';
 import {
   WORLD_W,
   WORLD_H,
@@ -15,7 +15,7 @@ import {
   isBlockedForPlayer,
   isTownBoatBlocked,
   isOnPier,
-} from './config.js?v=3d6';
+} from './config.js?v=3d7';
 import {
   EXP_W,
   EXP_H,
@@ -31,19 +31,19 @@ import {
   PICKAXE_DEFS,
   ORES,
   getZoneById,
-} from './planets_combat_config.js?v=3d6';
-import * as textures from './textures.js?v=3d6';
-import { buildTerrainAndWater } from './terrain_water.js?v=3d6';
-import { buildStructuresAndLights } from './buildings.js?v=3d6';
-import { buildFoliageAndWeather } from './foliage_weather.js?v=3d6';
-import { buildInteractiveFarm } from './farm_system.js?v=3d6';
-import { buildCustomizableCharacter, CHARACTER_CATALOG } from './character.js?v=3d6';
-import { buildExpeditionScene } from './expedition_scene.js?v=3d6';
-import { buildMineScene } from './mine_scene.js?v=3d6';
-import { buildInteriorScene } from './interior_scene.js?v=3d6';
-import { createLoLCombat } from './lol_combat.js?v=3d6';
-import { createInteriorsAndMinigames } from './interiors_minigames.js?v=3d6';
-import { createLiveBridge } from './live_bridge.js?v=3d6';
+} from './planets_combat_config.js?v=3d7';
+import * as textures from './textures.js?v=3d7';
+import { buildTerrainAndWater } from './terrain_water.js?v=3d7';
+import { buildStructuresAndLights } from './buildings.js?v=3d7';
+import { buildFoliageAndWeather } from './foliage_weather.js?v=3d7';
+import { buildInteractiveFarm } from './farm_system.js?v=3d7';
+import { buildCustomizableCharacter, CHARACTER_CATALOG } from './character.js?v=3d7';
+import { buildExpeditionScene } from './expedition_scene.js?v=3d7';
+import { buildMineScene } from './mine_scene.js?v=3d7';
+import { buildInteriorScene } from './interior_scene.js?v=3d7';
+import { createLoLCombat } from './lol_combat.js?v=3d7';
+import { createInteriorsAndMinigames } from './interiors_minigames.js?v=3d7';
+import { createLiveBridge } from './live_bridge.js?v=3d7';
 
 const SAVE_KEY = 'sci_glade_3d_state_v1';
 

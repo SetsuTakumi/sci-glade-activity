@@ -2,7 +2,7 @@
 // Procedural hand-painted alpha leaf-cluster trees, forked curved trunks, blossom oaks,
 // drooping painted pine-bough trees, feathery blossom bushes, lupine flower spires,
 // fallen petals, 20k velvet watercolor grass ribbon carpet, dense border forest & weather.
-import * as THREE_MOD from '../vendor/three.module.min.js?v=3d6';
+import * as THREE_MOD from '../vendor/three.module.min.js?v=3d7';
 import {
   isRoadOrPlaza,
   isBuildingFootprint,
@@ -23,7 +23,7 @@ import {
   CUSTOM_FENCES,
   WATERFALL,
   FARM_PLOT,
-} from './config.js?v=3d6';
+} from './config.js?v=3d7';
 
 const CHUNK_COLS = 10;
 const CHUNK_ROWS = 7;
@@ -1950,11 +1950,11 @@ function createWildflowerBlossomClumpGeo(T) {
 // ---------------------------------------------------------------------------
 function makeGrassArchetypeGeo(T, seed, kind) {
   const rng = createRng(seed);
-  const cRoot = new T.Color('#2b5924');
-  const cMidA = new T.Color('#5ca63a');
-  const cMidB = new T.Color('#74be4a');
-  const cTipA = new T.Color('#d4f482');
-  const cTipB = new T.Color('#e5f896');
+  const cRoot = new T.Color('#1d4718');
+  const cMidA = new T.Color('#4e9b32');
+  const cMidB = new T.Color('#6cb842');
+  const cTipA = new T.Color('#daf686');
+  const cTipB = new T.Color('#ecfb9c');
   const cDryTip = new T.Color('#dde472');
   const tmpC = new T.Color();
   const GOLDEN = 2.39996323;
@@ -2009,9 +2009,9 @@ function makeGrassArchetypeGeo(T, seed, kind) {
       const rad = 0.08 + rng() * 0.44;
       addThinBlade(
         Math.cos(az) * rad, Math.sin(az) * rad,
-        0.42 + rng() * 0.40,
-        0.028 + rng() * 0.016,
-        0.12 + rng() * 0.18,
+        0.58 + rng() * 0.48,
+        0.058 + rng() * 0.026,
+        0.16 + rng() * 0.22,
         az + (rng() - 0.5) * 0.9,
         (rng() - 0.5) * 0.14,
         false, 0
@@ -2023,9 +2023,9 @@ function makeGrassArchetypeGeo(T, seed, kind) {
       const rad = 0.06 + rng() * 0.36;
       addThinBlade(
         Math.cos(az) * rad, Math.sin(az) * rad,
-        0.88 + rng() * 0.64,
-        0.032 + rng() * 0.018,
-        0.24 + rng() * 0.32,
+        1.08 + rng() * 0.74,
+        0.068 + rng() * 0.030,
+        0.30 + rng() * 0.36,
         az + (rng() - 0.5) * 0.75,
         (rng() - 0.5) * 0.20,
         b < 4, rng() < 0.25 ? 0.35 : 0
@@ -2038,9 +2038,9 @@ function makeGrassArchetypeGeo(T, seed, kind) {
       const isHero = b < 3;
       addThinBlade(
         Math.cos(az) * rad, Math.sin(az) * rad,
-        isHero ? (1.45 + rng() * 1.00) : (0.98 + rng() * 0.52),
-        isHero ? (0.032 + rng() * 0.016) : (0.034 + rng() * 0.014),
-        isHero ? (0.38 + rng() * 0.42) : (0.24 + rng() * 0.28),
+        isHero ? (1.72 + rng() * 1.10) : (1.18 + rng() * 0.62),
+        0.074 + rng() * 0.032,
+        isHero ? (0.46 + rng() * 0.48) : (0.30 + rng() * 0.34),
         az + (rng() - 0.5) * 0.6,
         (rng() - 0.5) * 0.28,
         true, isHero ? 0.55 : 0.18
@@ -2052,8 +2052,8 @@ function makeGrassArchetypeGeo(T, seed, kind) {
       const rad = 0.08 + rng() * 0.36;
       addThinBlade(
         Math.cos(az) * rad, Math.sin(az) * rad,
-        0.38 + rng() * 0.47,
-        0.030 + rng() * 0.014,
+        0.52 + rng() * 0.52,
+        0.060 + rng() * 0.024,
         0.12 + rng() * 0.16,
         az + (rng() - 0.5) * 0.8,
         (rng() - 0.5) * 0.12,
@@ -2070,9 +2070,9 @@ function makeGrassArchetypeGeo(T, seed, kind) {
       const rX = -Math.sin(ang), rZ = Math.cos(ang);
       const fX = Math.cos(ang), fZ = Math.sin(ang);
       const v0 = pushVert(cx, cy - 0.03, cz, cloverCol, 0, 1, 0);
-      const v1 = pushVert(cx + rX * 0.16 + fX * 0.10, cy + 0.06, cz + rZ * 0.16 + fZ * 0.10, cloverTip, 0, 1, 0);
-      const v2 = pushVert(cx - rX * 0.16 + fX * 0.10, cy + 0.06, cz - rZ * 0.16 + fZ * 0.10, cloverTip, 0, 1, 0);
-      const v3 = pushVert(cx + fX * 0.28, cy + 0.02, cz + fZ * 0.28, cloverTip, 0, 1, 0);
+      const v1 = pushVert(cx + rX * 0.22 + fX * 0.13, cy + 0.06, cz + rZ * 0.22 + fZ * 0.13, cloverTip, 0, 1, 0);
+      const v2 = pushVert(cx - rX * 0.22 + fX * 0.13, cy + 0.06, cz - rZ * 0.22 + fZ * 0.13, cloverTip, 0, 1, 0);
+      const v3 = pushVert(cx + fX * 0.36, cy + 0.02, cz + fZ * 0.36, cloverTip, 0, 1, 0);
       idxList.push(v0, v1, v3, v0, v3, v2);
     }
   }
@@ -2360,14 +2360,25 @@ function buildBackdropHills(T) {
     group.add(mesh);
   }
 
-  // Layer D: 18 Rugged Faceted Grey-Limestone Mountain Peaks & Cliff Crags (MERGED into 1 draw call!)
+  // Layer D: 34 Rugged Faceted Grey-Limestone Mountain Peaks & Cliff Crags (MERGED into 1 draw call!)
   const peakSpecs = [
-    [-110, -86, 46, 56, 42], [-42, -96, 52, 68, 44], [36, -102, 58, 74, 48],
-    [118, -94, 54, 66, 44],  [192, -106, 62, 78, 50], [268, -112, 64, 82, 52],
-    [348, -104, 58, 72, 48], [428, -98, 54, 64, 44],  [508, -92, 50, 58, 42],
-    [584, -76, 46, 52, 40],  [-116, 12, 40, 46, 44],  [-118, 118, 42, 44, 48],
-    [-112, 224, 40, 42, 44], [-102, 316, 38, 36, 42], [588, 16, 42, 48, 44],
-    [594, 96, 40, 42, 44],   [590, 168, 36, 34, 38],  [10, -162, 72, 92, 58],
+    // Front row right behind the inner northern forest belt (z = -38 .. -62)
+    [-80, -44, 40, 48, 34], [-34, -50, 44, 54, 36], [14, -46, 46, 56, 38],
+    [64, -52, 48, 60, 40],  [116, -42, 48, 58, 38], [168, -40, 50, 62, 40],
+    [222, -48, 50, 64, 40], [276, -54, 52, 66, 42], [332, -46, 48, 60, 38],
+    [386, -52, 46, 56, 38], [440, -44, 44, 54, 36], [496, -48, 46, 56, 38],
+    [548, -42, 42, 50, 36],
+    // Taller second row horizon crags (z = -76 .. -108)
+    [-110, -86, 48, 64, 44], [-42, -92, 56, 76, 46], [36, -98, 60, 82, 48],
+    [118, -88, 58, 78, 46],  [192, -96, 64, 88, 52], [268, -104, 68, 92, 54],
+    [348, -94, 60, 82, 50],  [428, -92, 56, 74, 46], [508, -86, 52, 66, 44],
+    [584, -76, 48, 58, 42],  [10, -108, 66, 94, 54],
+    // West flank crags (x = -42 .. -72, z = -20 .. 340)
+    [-46, 12, 34, 42, 36],  [-58, 86, 38, 46, 40],  [-52, 166, 36, 44, 38],
+    [-64, 248, 38, 42, 40], [-50, 324, 34, 36, 38],
+    // East flank crags (x = 538 .. 575, z = -20 .. 195 — clear of East garage race road z=124..164!)
+    [544, 8, 34, 44, 36],   [562, 60, 38, 46, 36],  [552, 102, 32, 36, 20],
+    [556, 184, 30, 32, 18], [575, 195, 28, 28, 18],
   ];
   const mParts = [];
   const mRng = createRng(0x709911);
@@ -2422,7 +2433,7 @@ function applyGrassWindShader(material, sharedUniforms) {
       .replace(
         '#include <defaultnormal_vertex>',
         `#include <defaultnormal_vertex>
-        vLockedViewNormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);`
+        vLockedViewNormal = normalize((viewMatrix * vec4(normalize(objectNormal * 0.48 + vec3(0.0, 0.78, 0.0)), 0.0)).xyz);`
       )
       .replace(
         '#include <begin_vertex>',
@@ -3013,7 +3024,7 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
       bushSeeds.push({ x: lerp(f.ax, f.bx, t), z: lerp(f.az, f.bz, t) + 1.8, prio: 0.90 });
     }
   }
-  for (let i = 0; i < 420; i++) {
+  for (let i = 0; i < 860; i++) {
     bushSeeds.push({
       x: 24 + rng10() * (WORLD_W - 48),
       z: 24 + rng10() * 296,
@@ -3028,12 +3039,12 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
   bushSeeds.sort((a, b) => b.prio - a.prio);
 
   const chosenBushes = [];
-  for (let i = 0; i < bushSeeds.length && chosenBushes.length < 175; i++) {
+  for (let i = 0; i < bushSeeds.length && chosenBushes.length < 280; i++) {
     const cand = bushSeeds[i];
     if (!isValidBushSpot(cand.x, cand.z)) continue;
     let tooClose = false;
     for (let j = 0; j < chosenBushes.length; j++) {
-      if (Math.hypot(cand.x - chosenBushes[j].x, cand.z - chosenBushes[j].z) < 3.1) {
+      if (Math.hypot(cand.x - chosenBushes[j].x, cand.z - chosenBushes[j].z) < 2.65) {
         tooClose = true;
         break;
       }
@@ -3078,7 +3089,7 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
       const variant = (i + k) % 3;
       const gIdx = rng10() < 0.60 ? baseGroupIdx : Math.floor(rng10() * bushPaletteGroups.length);
       const pal = bushPaletteGroups[gIdx];
-      const baseS = k === 0 ? 1.02 + rng10() * 0.34 : 0.78 + rng10() * 0.42;
+      const baseS = k === 0 ? 1.42 + rng10() * 0.48 : 1.08 + rng10() * 0.52;
       const entry = {
         x: sx,
         z: sz,
@@ -3377,11 +3388,12 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
   const innerBorderTrees = [];
   const outerBorderTrees = [];
   const borderHash = createSpatialHash(7.5);
-  const MAX_BORDER_TREES = 1850;
+  const MAX_BORDER_TREES = 2750;
 
   function isWaterfallFrameOpen(x, z) {
-    // Keep extended Grey Cliff ridge + Waterfall + 4-lobe Lagoon open (x: 98..190, z: -8..52)
-    if (x >= 98 && x <= 190 && z >= -8 && z <= 52) return true;
+    // Keep extended Grey Cliff ridge + Waterfall + 4-lobe Lagoon open (x: 98..190, z: 7..52)
+    // Dense forest & mountains fill directly behind the cliff (z < 7)!
+    if (x >= 98 && x <= 190 && z >= 7 && z <= 52) return true;
     return false;
   }
 
@@ -3397,10 +3409,10 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
     }
 
     // STRICT FENCE RULE: ZERO border trees INSIDE the perimeter fence (z<=14.6 N, x<=14.6 W, x>=499.6 E, z>=335.6 SW)!
-    const inNorth = z >= -8.0 && z <= 14.6 && x >= -10.0 && x <= 526.0;
-    const inWest  = x >= -10.0 && x <= 14.6 && z >= -8.0 && z <= 348.0;
-    const inEast  = x >= 499.6 && x <= 528.0 && z >= -8.0 && z <= 214.0;
-    const inSW    = x >= -10.0 && x < 176.0 && z >= 335.6 && z <= 350.0;
+    const inNorth = z >= -24.0 && z <= 14.6 && x >= -24.0 && x <= 536.0;
+    const inWest  = x >= -24.0 && x <= 14.6 && z >= -24.0 && z <= 356.0;
+    const inEast  = x >= 499.6 && x <= 536.0 && z >= -24.0 && z <= 214.0;
+    const inSW    = x >= -24.0 && x < 176.0 && z >= 335.6 && z <= 356.0;
     return inNorth || inWest || inEast || inSW;
   }
 
@@ -3414,9 +3426,9 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
     if (x < 180 && z > 350) return false;
 
     const outsideInner =
-      z < -6.0 ||
-      x < -8.0 ||
-      (x > 528.0 && z <= 212.0);
+      z < -22.0 ||
+      x < -22.0 ||
+      (x > 534.0 && z <= 212.0);
     return outsideInner && x >= -90 && x <= 610 && z >= -96 && z <= 350;
   }
 
@@ -3453,30 +3465,30 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
 
   const totalBorder = () => innerBorderTrees.length + outerBorderTrees.length;
 
-  // Tier 1: Teeming tight wall of trees RIGHT OUTSIDE the fence (3.8u spacing!)
-  for (let z = -7.0; z <= 348.0; z += 3.8) {
-    for (let x = -9.0; x <= 527.0; x += 3.8) {
+  // Tier 1: Teeming tight wall of trees RIGHT OUTSIDE the fence (4.0u spacing, capped at 1550 so Tier 2 fills richly!)
+  for (let z = -23.0; z <= 355.0; z += 4.0) {
+    for (let x = -23.0; x <= 535.0; x += 4.0) {
       if (x > 14.6 && x < 499.6 && z > 14.6 && z < 335.6) continue;
-      if (totalBorder() >= MAX_BORDER_TREES) break;
+      if (innerBorderTrees.length >= 1550) break;
       const jx = x + (rng11() - 0.5) * 2.6;
       const jz = z + (rng11() - 0.5) * 2.6;
       if (!isInnerForestBelt(jx, jz)) continue;
-      if (borderHash.hasNeighborWithin(jx, jz, 3.6)) continue;
+      if (borderHash.hasNeighborWithin(jx, jz, 3.7)) continue;
       borderHash.add(jx, jz);
       const hy = Math.max(0, backdropHillHeight(jx, jz) - 0.2);
       innerBorderTrees.push(makeForestTree(jx, hy, jz, 0.94, 1.38));
     }
   }
 
-  // Tier 2: Dense mid forest ring wrapping behind inner border (~7.2 spacing)
-  for (let z = -50.0; z <= 348.0; z += 7.2) {
-    for (let x = -52.0; x <= 572.0; x += 7.2) {
-      if (x >= -8.0 && x <= 528.0 && z >= -6.0 && z <= 350.0) continue;
-      if (totalBorder() >= MAX_BORDER_TREES - 220) break;
-      const jx = x + (rng11() - 0.5) * 4.4;
-      const jz = z + (rng11() - 0.5) * 4.4;
+  // Tier 2: Dense mid forest ring wrapping behind inner border (~5.4 spacing -> continuous canopy sea!)
+  for (let z = -62.0; z <= 350.0; z += 5.4) {
+    for (let x = -64.0; x <= 576.0; x += 5.4) {
+      if (x >= -22.0 && x <= 534.0 && z >= -22.0 && z <= 350.0) continue;
+      if (totalBorder() >= MAX_BORDER_TREES - 250) break;
+      const jx = x + (rng11() - 0.5) * 3.8;
+      const jz = z + (rng11() - 0.5) * 3.8;
       if (!isOuterForestBelt(jx, jz)) continue;
-      if (borderHash.hasNeighborWithin(jx, jz, 5.9)) continue;
+      if (borderHash.hasNeighborWithin(jx, jz, 4.8)) continue;
       borderHash.add(jx, jz);
       const hy = Math.max(0, backdropHillHeight(jx, jz) - 0.35);
       outerBorderTrees.push(makeForestTree(jx, hy, jz, 1.12, 1.56));
