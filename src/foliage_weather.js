@@ -10,6 +10,8 @@ import {
   isBeachOrSea,
   isPlazaWallGap,
   isInsideLagoon,
+  isInsideRiver,
+  distToSegment,
   WORLD_W,
   WORLD_H,
   PLAZA,
@@ -458,7 +460,7 @@ function drawBlossomCluster(ctx, cx, cy, count, radius, rng) {
 
 function makeLeafClusterTex(T, withBlossoms = false) {
   if (typeof document === 'undefined') {
-    return makeFallbackSolidTex(T, 128, 168, 96, 255);
+    return makeFallbackSolidTex(T, 224, 236, 214, 255);
   }
   const size = 512;
   const c = document.createElement('canvas');
@@ -471,115 +473,125 @@ function makeLeafClusterTex(T, withBlossoms = false) {
   const cx = size * 0.5;
   const cy = size * 0.5;
 
-  // Delicate organic twigs tucked inside leaf spray
+  // Solid opaque soft-painted inner leaf cushion (r <= 126px) so spherical puff cores map cleanly with zero holes!
+  const coreDiscGrad = ctx.createRadialGradient(cx, cy, 12, cx, cy, 132);
+  coreDiscGrad.addColorStop(0.0, '#d8e3d2');
+  coreDiscGrad.addColorStop(0.75, '#cad8c3');
+  coreDiscGrad.addColorStop(1.0, 'rgba(202, 216, 195, 0.98)');
+  ctx.fillStyle = coreDiscGrad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 132, 0, Math.PI * 2);
+  ctx.fill();
+
   const subClusters = [
-    { x: cx, y: cy, r: 92 },
-    { x: cx - 104, y: cy - 66, r: 78 },
-    { x: cx + 108, y: cy - 58, r: 76 },
-    { x: cx - 116, y: cy + 54, r: 74 },
-    { x: cx + 104, y: cy + 62, r: 74 },
-    { x: cx - 8, y: cy - 122, r: 72 },
-    { x: cx + 16, y: cy + 114, r: 66 },
+    { x: cx, y: cy, r: 108 },
+    { x: cx - 102, y: cy - 66, r: 86 },
+    { x: cx + 106, y: cy - 60, r: 84 },
+    { x: cx - 114, y: cy + 56, r: 82 },
+    { x: cx + 106, y: cy + 62, r: 82 },
+    { x: cx - 6, y: cy - 118, r: 80 },
+    { x: cx + 14, y: cy + 114, r: 74 },
   ];
 
-  ctx.strokeStyle = 'rgba(92, 76, 56, 0.72)';
+  // Very delicate sunlit warm-taupe twigs tucked gently beneath leaves
+  ctx.strokeStyle = 'rgba(164, 152, 132, 0.42)';
   ctx.lineCap = 'round';
   for (let i = 1; i < subClusters.length; i++) {
     const sc = subClusters[i];
-    ctx.lineWidth = 4.5 + rng() * 2.5;
+    ctx.lineWidth = 3.5 + rng() * 2.0;
     ctx.beginPath();
-    ctx.moveTo(cx, cy + 16);
+    ctx.moveTo(cx, cy + 10);
     ctx.quadraticCurveTo(
-      (cx + sc.x) * 0.5 + (rng() - 0.5) * 32,
-      (cy + sc.y) * 0.5 + (rng() - 0.5) * 26,
+      (cx + sc.x) * 0.5 + (rng() - 0.5) * 26,
+      (cy + sc.y) * 0.5 + (rng() - 0.5) * 22,
       sc.x,
       sc.y
     );
     ctx.stroke();
   }
 
-  // Neutral-bright watercolor leaf shades so vertex colors + instance tint sculpt warm cream-sage vs cool moss!
+  // Bright near-white neutral watercolor leaf values so vertex colors + wrapped shader render exact Photo 4 pastels!
   const deepLeaves = withBlossoms
-    ? ['#6f8c66', '#79996d', '#688662']
-    : ['#74925c', '#7c9c62', '#6e8c58'];
+    ? ['#c2d0be', '#ccd8c8', '#bacab7']
+    : ['#bfd0b4', '#c7d7bc', '#b6c9ab'];
   const midLeaves = withBlossoms
-    ? ['#96b482', '#a2bf8c', '#8daa79']
-    : ['#9eba72', '#a9c478', '#96b46b'];
+    ? ['#dde8d8', '#e4eee0', '#d6e3d1']
+    : ['#dae6ce', '#e2ecd6', '#d3e0c6'];
   const tipLeaves = withBlossoms
-    ? ['#cde0a8', '#d7e6b6', '#c2d89f']
-    : ['#d2e096', '#dce6a2', '#c8d98b'];
+    ? ['#f0f6ea', '#f5f9ef', '#ebf2e4']
+    : ['#edf4e2', '#f3f7e8', '#e7efda'];
   const brightTips = withBlossoms
-    ? ['#eaf0cd', '#f2f3d8']
-    : ['#e8ecae', '#eef0bc'];
+    ? ['#fafdf4', '#ffffff']
+    : ['#f7fbf0', '#fcfef6'];
 
   // Layer 1: Inner shaded rounded leaves filling cluster core softly
   for (let s = 0; s < subClusters.length; s++) {
     const sc = subClusters[s];
-    const n = s === 0 ? 30 : 20;
+    const n = s === 0 ? 34 : 22;
     for (let i = 0; i < n; i++) {
       const a = rng() * Math.PI * 2;
-      const d = Math.sqrt(rng()) * sc.r * 0.78;
-      const lx = sc.x + Math.cos(a) * d;
-      const ly = sc.y + Math.sin(a) * d;
-      if (Math.hypot(lx - cx, ly - cy) > size * 0.43) continue;
-      const outAng = Math.atan2(ly - sc.y, lx - sc.x) + (rng() - 0.5) * 0.9;
-      const len = 34 + rng() * 24;
-      const wid = len * (0.40 + rng() * 0.14);
-      const base = deepLeaves[Math.floor(rng() * deepLeaves.length)];
-      const tip = midLeaves[Math.floor(rng() * midLeaves.length)];
-      drawWatercolorLeaf(ctx, lx, ly, outAng, len, wid, base, tip, 'rgba(62,84,48,0.22)', 'rgba(54,74,42,0.16)');
-    }
-  }
-
-  // Layer 2: Lush mid-outer rounded overlapping watercolor leaves creating scalloped silhouette
-  for (let s = 0; s < subClusters.length; s++) {
-    const sc = subClusters[s];
-    const n = s === 0 ? 22 : 17;
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2 + (rng() - 0.5) * 0.45;
-      const d = (0.34 + rng() * 0.58) * sc.r;
+      const d = Math.sqrt(rng()) * sc.r * 0.80;
       const lx = sc.x + Math.cos(a) * d;
       const ly = sc.y + Math.sin(a) * d;
       if (Math.hypot(lx - cx, ly - cy) > size * 0.44) continue;
-      const outAng = a + (rng() - 0.5) * 0.65;
-      const len = 30 + rng() * 22;
-      const wid = len * (0.42 + rng() * 0.14);
-      const base = midLeaves[Math.floor(rng() * midLeaves.length)];
-      const tip = tipLeaves[Math.floor(rng() * tipLeaves.length)];
-      drawWatercolorLeaf(ctx, lx, ly, outAng, len, wid, base, tip, 'rgba(232,240,185,0.28)', 'rgba(72,96,52,0.12)');
+      const outAng = Math.atan2(ly - sc.y, lx - sc.x) + (rng() - 0.5) * 0.85;
+      const len = 38 + rng() * 24;
+      const wid = len * (0.48 + rng() * 0.14);
+      const base = deepLeaves[Math.floor(rng() * deepLeaves.length)];
+      const tip = midLeaves[Math.floor(rng() * midLeaves.length)];
+      drawWatercolorLeaf(ctx, lx, ly, outAng, len, wid, base, tip, 'rgba(130,152,118,0.18)', 'rgba(116,142,108,0.10)');
     }
   }
 
-  // Layer 3: Sunlit top-accent individual leaves catching warm cream light
-  for (let i = 0; i < 42; i++) {
-    const sc = subClusters[Math.floor(rng() * subClusters.length)];
-    const a = rng() * Math.PI * 2;
-    const d = rng() * sc.r * 0.82;
-    const lx = sc.x + Math.cos(a) * d;
-    const ly = sc.y + Math.sin(a) * d;
-    if (Math.hypot(lx - cx, ly - cy) > size * 0.42) continue;
-    const len = 24 + rng() * 18;
-    const wid = len * (0.42 + rng() * 0.14);
-    const base = tipLeaves[Math.floor(rng() * tipLeaves.length)];
-    const tip = brightTips[Math.floor(rng() * brightTips.length)];
-    drawWatercolorLeaf(ctx, lx, ly, a + (rng() - 0.5) * 0.8, len, wid, base, tip, 'rgba(255,255,228,0.34)', null);
+  // Layer 2: Lush mid-outer rounded overlapping watercolor leaves creating puffy scalloped silhouette
+  for (let s = 0; s < subClusters.length; s++) {
+    const sc = subClusters[s];
+    const n = s === 0 ? 24 : 18;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + (rng() - 0.5) * 0.42;
+      const d = (0.34 + rng() * 0.58) * sc.r;
+      const lx = sc.x + Math.cos(a) * d;
+      const ly = sc.y + Math.sin(a) * d;
+      if (Math.hypot(lx - cx, ly - cy) > size * 0.45) continue;
+      const outAng = a + (rng() - 0.5) * 0.62;
+      const len = 34 + rng() * 22;
+      const wid = len * (0.50 + rng() * 0.15);
+      const base = midLeaves[Math.floor(rng() * midLeaves.length)];
+      const tip = tipLeaves[Math.floor(rng() * tipLeaves.length)];
+      drawWatercolorLeaf(ctx, lx, ly, outAng, len, wid, base, tip, 'rgba(250,254,240,0.34)', 'rgba(128,154,116,0.08)');
+    }
   }
 
-  // Flowering variant: sprinkle delicate cream/ivory/blush-white blossom speckles!
+  // Layer 3: Sunlit top-accent individual plump oval leaves
+  for (let i = 0; i < 48; i++) {
+    const sc = subClusters[Math.floor(rng() * subClusters.length)];
+    const a = rng() * Math.PI * 2;
+    const d = rng() * sc.r * 0.84;
+    const lx = sc.x + Math.cos(a) * d;
+    const ly = sc.y + Math.sin(a) * d;
+    if (Math.hypot(lx - cx, ly - cy) > size * 0.43) continue;
+    const len = 26 + rng() * 18;
+    const wid = len * (0.48 + rng() * 0.14);
+    const base = tipLeaves[Math.floor(rng() * tipLeaves.length)];
+    const tip = brightTips[Math.floor(rng() * brightTips.length)];
+    drawWatercolorLeaf(ctx, lx, ly, a + (rng() - 0.5) * 0.8, len, wid, base, tip, 'rgba(255,255,244,0.38)', null);
+  }
+
+  // Flowering variant: generous frosted creamy-ivory blossom clusters matching Photo 4!
   if (withBlossoms) {
     for (let s = 0; s < subClusters.length; s++) {
       const sc = subClusters[s];
-      drawBlossomCluster(ctx, sc.x + (rng() - 0.5) * 28, sc.y + (rng() - 0.5) * 28, 3 + Math.floor(rng() * 3), 24 + rng() * 16, rng);
-      drawBlossomCluster(ctx, sc.x + (rng() - 0.5) * 58, sc.y + (rng() - 0.5) * 54, 2 + Math.floor(rng() * 2), 18 + rng() * 12, rng);
+      drawBlossomCluster(ctx, sc.x + (rng() - 0.5) * 26, sc.y + (rng() - 0.5) * 26, 4 + Math.floor(rng() * 3), 28 + rng() * 18, rng);
+      drawBlossomCluster(ctx, sc.x + (rng() - 0.5) * 58, sc.y + (rng() - 0.5) * 54, 3 + Math.floor(rng() * 2), 20 + rng() * 14, rng);
     }
-    for (let k = 0; k < 16; k++) {
+    for (let k = 0; k < 22; k++) {
       const a = rng() * Math.PI * 2;
-      const d = 32 + rng() * 165;
-      drawBlossomCluster(ctx, cx + Math.cos(a) * d, cy + Math.sin(a) * d, 1 + Math.floor(rng() * 2), 12 + rng() * 10, rng);
+      const d = 24 + rng() * 172;
+      drawBlossomCluster(ctx, cx + Math.cos(a) * d, cy + Math.sin(a) * d, 2 + Math.floor(rng() * 2), 14 + rng() * 12, rng);
     }
   }
 
-  dilateAlphaRGB(ctx, size, size, withBlossoms ? 140 : 146, withBlossoms ? 172 : 176, withBlossoms ? 120 : 108, 4);
+  dilateAlphaRGB(ctx, size, size, withBlossoms ? 228 : 220, withBlossoms ? 236 : 234, withBlossoms ? 218 : 206, 4);
   return finalizeAlphaCanvasTex(T, c, 'clamp', 'clamp', 8);
 }
 
@@ -625,9 +637,9 @@ function makePineBoughTex(T) {
     ctx.stroke();
   }
 
-  const deepNeedles = ['#325946', '#3d684f', '#2f5342'];
-  const midNeedles = ['#508056', '#5c8f5e', '#497650'];
-  const tipNeedles = ['#7fa968', '#90b972', '#a6c782'];
+  const deepNeedles = ['#a4c2b0', '#adc9b6', '#9cbca8'];
+  const midNeedles = ['#c6dcc4', '#cee2cb', '#bdd6be'];
+  const tipNeedles = ['#e4f1d4', '#ebf5dc', '#f1f9e6'];
 
   const drawNeedle = (x, y, ang, len, wid, col) => {
     ctx.save();
@@ -715,238 +727,161 @@ function makePineBoughTex(T) {
     }
   }
 
-  dilateAlphaRGB(ctx, size, size, 68, 108, 72, 4);
+  dilateAlphaRGB(ctx, size, size, 198, 222, 196, 4);
   return finalizeAlphaCanvasTex(T, c, 'clamp', 'clamp', 8);
 }
 
 function makeStrandSprigTex(T, withBlossoms = false) {
   if (typeof document === 'undefined') {
-    return makeFallbackSolidTex(T, withBlossoms ? 148 : 112, withBlossoms ? 168 : 148, withBlossoms ? 104 : 84, 255);
+    return makeFallbackSolidTex(T, 220, 238, 196, 255);
   }
-  const w = 256;
-  const h = 512;
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext('2d');
-  ctx.clearRect(0, 0, w, h);
-
-  const rng = createRng(withBlossoms ? 0x8b44c91 : 0x8a54f21);
-  const cx = w * 0.5;
-
-  // Solid mossy base strip (v = 0.0..0.075) used by both ribbon roots AND mossy core mound UVs!
-  const baseGrad = ctx.createLinearGradient(0, h, 0, h - 42);
-  baseGrad.addColorStop(0.0, '#446834');
-  baseGrad.addColorStop(0.65, '#598242');
-  baseGrad.addColorStop(1.0, 'rgba(96, 138, 68, 0.96)');
-  ctx.fillStyle = baseGrad;
-  ctx.fillRect(0, h - 42, w, 44);
-
-  // Subtle organic central blade body so every slender ribbon reads full & gapless ("tane tane yaprak tutamı")
-  const coreGrad = ctx.createLinearGradient(cx, h - 10, cx, 24);
-  coreGrad.addColorStop(0.0, '#4f733b');
-  coreGrad.addColorStop(0.32, '#739a54');
-  coreGrad.addColorStop(0.72, '#9ec274');
-  coreGrad.addColorStop(1.0, '#d2e2a0');
-  ctx.fillStyle = coreGrad;
-  ctx.beginPath();
-  ctx.moveTo(cx - 58, h + 2);
-  ctx.bezierCurveTo(cx - 88, h * 0.68, cx - 64, h * 0.28, cx, 18);
-  ctx.bezierCurveTo(cx + 64, h * 0.28, cx + 88, h * 0.68, cx + 58, h + 2);
-  ctx.closePath();
-  ctx.fill();
-
-  // Delicate sinuous stem spine tucked through leaves
-  ctx.strokeStyle = 'rgba(72, 64, 42, 0.55)';
-  ctx.lineWidth = 6.5;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(cx, h - 6);
-  ctx.bezierCurveTo(cx - 10, h * 0.68, cx + 12, h * 0.36, cx + (rng() - 0.5) * 14, 34);
-  ctx.stroke();
-
-  // Neutral-bright watercolor leaf shades so olive / sage / emerald / warm-blossom tints stay vivid
-  const deepCols = ['#52753d', '#5c8244', '#4d6f3b'];
-  const midCols = ['#7ca25c', '#8ab066', '#729955'];
-  const tipCols = ['#b8d486', '#c8de96', '#dce8b0'];
-
-  // Layer 1: Inner upright overlapping tapered blades filling ribbon softly
-  for (let i = 0; i < 16; i++) {
-    const t = i / 15;
-    const py = lerp(h - 26, 62, t);
-    const widthScale = Math.sin(Math.pow(t, 0.72) * Math.PI * 0.92 + 0.16);
-    const side = i % 2 === 0 ? -1 : 1;
-    const px = cx + side * (8 + rng() * 14) * widthScale;
-    const ang = -Math.PI * 0.5 + side * (0.28 + rng() * 0.36) * (1.1 - t * 0.4);
-    const len = (56 + rng() * 34) * (0.85 + 0.25 * widthScale);
-    const wid = len * (0.34 + rng() * 0.10);
-    const c0 = t < 0.38 ? deepCols[i % deepCols.length] : midCols[i % midCols.length];
-    const c1 = t < 0.35 ? midCols[(i + 1) % midCols.length] : tipCols[i % tipCols.length];
-    drawWatercolorLeaf(ctx, px, py, ang, len, wid, c0, c1, 'rgba(232,244,196,0.22)', 'rgba(46,68,36,0.14)');
-  }
-
-  // Layer 2: Scalloped outer leaf-sprig silhouette pairs hugging both sides
-  for (let s = 0; s < 14; s++) {
-    const t = (s + 0.4) / 14.4;
-    const py = lerp(h - 32, 40, t);
-    const taper = clamp(1.06 - t * 0.58, 0.42, 1.0);
-    for (const side of [-1, 1]) {
-      const px = cx + side * (16 + rng() * 12) * taper;
-      const ang = -Math.PI * 0.5 + side * (0.36 + rng() * 0.34);
-      const len = (62 + rng() * 28) * taper;
-      const wid = len * (0.32 + rng() * 0.11);
-      const c0 = t < 0.30 ? deepCols[Math.floor(rng() * deepCols.length)] : midCols[Math.floor(rng() * midCols.length)];
-      const c1 = t < 0.26 ? midCols[Math.floor(rng() * midCols.length)] : tipCols[Math.floor(rng() * tipCols.length)];
-      drawWatercolorLeaf(ctx, px, py, ang, len, wid, c0, c1, 'rgba(242,248,210,0.28)', null);
-    }
-  }
-
-  // Crown tip tuft blade
-  drawWatercolorLeaf(ctx, cx, 92, -Math.PI * 0.5 + (rng() - 0.5) * 0.12, 82, 26, midCols[1], tipCols[2], 'rgba(255,255,228,0.38)', null);
-
-  // Subtle highlight center strokes along blade length
-  ctx.strokeStyle = 'rgba(246, 250, 218, 0.22)';
-  ctx.lineWidth = 4.0;
-  ctx.beginPath();
-  ctx.moveTo(cx, h - 46);
-  ctx.quadraticCurveTo(cx + 8, h * 0.48, cx, 42);
-  ctx.stroke();
-
-  if (withBlossoms) {
-    // Tiny sunlit cream / peach / warm-ivory blossom buds along the upper sprig!
-    const dotColors = ['#fffaf0', '#fde6c2', '#f7be86', '#f49c62', '#fffdf7', '#fae0cc'];
-    for (let i = 0; i < 14; i++) {
-      const t = 0.36 + rng() * 0.56;
-      const py = lerp(h - 38, 34, t);
-      const maxOff = lerp(66, 20, t);
-      const px = cx + (rng() - 0.5) * 2.0 * maxOff;
-      const r = 7.5 + rng() * 6.5;
-      const col = dotColors[Math.floor(rng() * dotColors.length)];
-      ctx.fillStyle = col;
-      ctx.beginPath();
-      ctx.arc(px, py, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(255, 254, 245, 0.72)';
-      ctx.beginPath();
-      ctx.arc(px - r * 0.28, py - r * 0.28, r * 0.42, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  dilateAlphaRGB(ctx, w, h, 102, 142, 74, 4);
-  return finalizeAlphaCanvasTex(T, c, 'clamp', 'clamp', 8);
-}
-
-function makeGrassRibbonTex(T) {
-  if (typeof document === 'undefined') {
-    return makeFallbackSolidTex(T, 136, 176, 88, 255);
-  }
-  const size = 256;
+  const size = 512;
   const c = document.createElement('canvas');
   c.width = size;
   c.height = size;
   const ctx = c.getContext('2d');
   ctx.clearRect(0, 0, size, size);
 
-  const rng = createRng(0x64a5512);
+  const rng = createRng(withBlossoms ? 0x8b44c91 : 0x8a54f21);
+  const cx = size * 0.5;
 
-  // Seamless wide root skirt matching meadow ground #5e8c48 identically!
-  const skirtGrad = ctx.createLinearGradient(0, size, 0, size - 54);
-  skirtGrad.addColorStop(0, 'rgba(94, 140, 72, 1.0)');
-  skirtGrad.addColorStop(0.55, 'rgba(94, 140, 72, 0.92)');
-  skirtGrad.addColorStop(1, 'rgba(116, 160, 80, 0.0)');
-  ctx.fillStyle = skirtGrad;
-  ctx.beginPath();
-  ctx.moveTo(0, size);
-  ctx.lineTo(size, size);
-  ctx.lineTo(size - 16, size - 36);
-  ctx.quadraticCurveTo(size * 0.5, size - 54, 16, size - 36);
-  ctx.closePath();
-  ctx.fill();
+  // Solid opaque rounded leafy cushion base (bottom 36% of canvas -> UV v: 0.04..0.30) for plush shrub core!
+  const baseGrad = ctx.createLinearGradient(0, size, 0, size * 0.62);
+  baseGrad.addColorStop(0.0, '#c0d4b6');
+  baseGrad.addColorStop(0.65, '#d4e6c6');
+  baseGrad.addColorStop(1.0, 'rgba(218, 236, 200, 0.96)');
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, size * 0.64, size, size * 0.36);
 
-  // 9 lush wide overlapping curved watercolor grass blades fanning softly
-  const blades = [
-    { x0: 26,  tipX: 8,   tipY: 96,  wBase: 36, curve: -10, tone: -0.05 },
-    { x0: 54,  tipX: 34,  tipY: 48,  wBase: 40, curve: -14, tone: 0.03 },
-    { x0: 82,  tipX: 70,  tipY: 22,  wBase: 42, curve: -8,  tone: 0.06 },
-    { x0: 112, tipX: 108, tipY: 10,  wBase: 44, curve: 4,   tone: 0.01 },
-    { x0: 138, tipX: 146, tipY: 16,  wBase: 44, curve: 8,   tone: 0.07 },
-    { x0: 166, tipX: 184, tipY: 32,  wBase: 42, curve: 14,  tone: -0.02 },
-    { x0: 194, tipX: 218, tipY: 56,  wBase: 39, curve: 14,  tone: 0.05 },
-    { x0: 224, tipX: 248, tipY: 104, wBase: 35, curve: 10,  tone: -0.04 },
-    { x0: 126, tipX: 126, tipY: 42,  wBase: 38, curve: -3,  tone: 0.08 },
+  // Neutral-bright pastel oval-leaf palette so AO vertex colors (#4e824c base -> #b5e078 top) stay luminous!
+  const deepLeaves = ['#bfd4b2', '#c8dcba', '#b6cca9'];
+  const midLeaves = ['#d8e8c8', '#e0eed0', '#d0e2bf'];
+  const tipLeaves = ['#eef6dc', '#f4fae4', '#e8f3d2'];
+
+  // Paint dense overlapping rounded oval leaves across base strip so shrub core looks truly leafy!
+  for (let i = 0; i < 64; i++) {
+    const lx = rng() * size;
+    const ly = size * (0.67 + rng() * 0.32);
+    const len = 34 + rng() * 24;
+    const wid = len * (0.54 + rng() * 0.14);
+    const ang = -Math.PI * 0.5 + (rng() - 0.5) * 1.1;
+    drawWatercolorLeaf(ctx, lx, ly, ang, len, wid, deepLeaves[i % 3], midLeaves[i % 3], 'rgba(255,255,244,0.22)', 'rgba(118,148,104,0.12)');
+  }
+
+  // Lush rounded fanned oval-leaf sprig bouquet filling upper 72% of card!
+  const sprigs = [
+    { x0: cx,       x1: cx,       y1: 58,  spread: 112, count: 14 },
+    { x0: cx - 36,  x1: cx - 134, y1: 118, spread: 86,  count: 11 },
+    { x0: cx + 36,  x1: cx + 134, y1: 118, spread: 86,  count: 11 },
+    { x0: cx - 64,  x1: cx - 178, y1: 210, spread: 68,  count: 9 },
+    { x0: cx + 64,  x1: cx + 178, y1: 210, spread: 68,  count: 9 },
   ];
 
-  const cRoot = [94, 140, 72];    // #5e8c48 exact meadow ground match!
-  const cMid  = [136, 176, 88];   // #88b058 warm sunlit mid
-  const cTip  = [216, 224, 142];  // #d8e08e golden sunlit wheat-green tips
-
-  const tintRgb = (rgb, shift) => {
-    const r = clamp(Math.round(rgb[0] * (1 + shift * 0.8)), 0, 255);
-    const g = clamp(Math.round(rgb[1] * (1 + shift * 0.55)), 0, 255);
-    const b = clamp(Math.round(rgb[2] * (1 - shift * 0.35)), 0, 255);
-    return `rgb(${r},${g},${b})`;
-  };
-
-  for (let i = 0; i < blades.length; i++) {
-    const bl = blades[i];
-    const hw = bl.wBase * 0.5;
-    const midX = (bl.x0 + bl.tipX) * 0.5 + bl.curve;
-    const midY = (size + bl.tipY) * 0.5;
-    const shift = bl.tone + (rng() - 0.5) * 0.03;
-
-    const grad = ctx.createLinearGradient(bl.x0, size, bl.tipX, bl.tipY);
-    grad.addColorStop(0.0, `rgb(${cRoot[0]},${cRoot[1]},${cRoot[2]})`);
-    grad.addColorStop(0.18, `rgb(${cRoot[0]},${cRoot[1]},${cRoot[2]})`);
-    grad.addColorStop(0.56, tintRgb(cMid, shift));
-    grad.addColorStop(1.0, tintRgb(cTip, shift));
-
-    ctx.fillStyle = grad;
+  // Delicate leafy stem spines
+  ctx.strokeStyle = 'rgba(146, 168, 122, 0.52)';
+  ctx.lineCap = 'round';
+  for (let i = 0; i < sprigs.length; i++) {
+    const sp = sprigs[i];
+    ctx.lineWidth = 6.0;
     ctx.beginPath();
-    ctx.moveTo(bl.x0 - hw, size + 2);
-    ctx.quadraticCurveTo(midX - hw * 0.62, midY, bl.tipX, bl.tipY);
-    ctx.quadraticCurveTo(midX + hw * 0.62, midY, bl.x0 + hw, size + 2);
-    ctx.closePath();
-    ctx.fill();
-
-    // Subtle soft sunlit brush ridge along center of wide blade
-    ctx.strokeStyle = 'rgba(232, 238, 168, 0.22)';
-    ctx.lineWidth = 3.5;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(bl.x0, size - 28);
-    ctx.quadraticCurveTo(midX, midY, (midX + bl.tipX) * 0.5, (midY + bl.tipY) * 0.5);
+    ctx.moveTo(sp.x0, size - 24);
+    ctx.quadraticCurveTo((sp.x0 + sp.x1) * 0.5, (size + sp.y1) * 0.46, sp.x1, sp.y1 + 26);
     ctx.stroke();
   }
 
-  // Vertical-matched RGB dilation so edges blend softly at every distance & mip level
-  dilateAlphaRGB(ctx, size, size, 136, 176, 88, 4, (vy) => {
-    // vy = 0 (top tip) -> 1 (bottom root)
-    const t = clamp(1.0 - vy, 0, 1);
-    if (t < 0.5) {
-      const k = t * 2.0;
-      return [
-        Math.round(lerp(cRoot[0], cMid[0], k)),
-        Math.round(lerp(cRoot[1], cMid[1], k)),
-        Math.round(lerp(cRoot[2], cMid[2], k)),
-      ];
+  // Layer 1: Plump soft inner oval leaves
+  for (let i = 0; i < sprigs.length; i++) {
+    const sp = sprigs[i];
+    for (let k = 0; k < sp.count; k++) {
+      const t = k / Math.max(1, sp.count - 1);
+      const px = lerp(sp.x0, sp.x1, t) + (rng() - 0.5) * sp.spread * (1.0 - t * 0.45);
+      const py = lerp(size - 96, sp.y1 + 18, t) + (rng() - 0.5) * 28;
+      if (px < 36 || px > size - 36 || py < 28) continue;
+      const side = (px < sp.x0 ? -1 : 1) * (0.25 + rng() * 0.45);
+      const ang = -Math.PI * 0.5 + side + (rng() - 0.5) * 0.45;
+      const len = (48 + rng() * 28) * (1.05 - t * 0.25);
+      const wid = len * (0.52 + rng() * 0.14);
+      const c0 = t < 0.35 ? deepLeaves[k % 3] : midLeaves[k % 3];
+      const c1 = t < 0.30 ? midLeaves[(k + 1) % 3] : tipLeaves[k % 3];
+      drawWatercolorLeaf(ctx, px, py, ang, len, wid, c0, c1, 'rgba(255,255,244,0.32)', 'rgba(116,148,104,0.10)');
     }
-    const k = (t - 0.5) * 2.0;
-    return [
-      Math.round(lerp(cMid[0], cTip[0], k)),
-      Math.round(lerp(cMid[1], cTip[1], k)),
-      Math.round(lerp(cMid[2], cTip[2], k)),
-    ];
-  });
+  }
 
+  // Layer 2: Sunlit outer scalloped oval-leaf crown tips
+  for (let i = 0; i < 38; i++) {
+    const sp = sprigs[i % sprigs.length];
+    const t = 0.42 + rng() * 0.58;
+    const px = lerp(sp.x0, sp.x1, t) + (rng() - 0.5) * 58;
+    const py = lerp(size - 120, sp.y1 - 8, t) + (rng() - 0.5) * 22;
+    if (px < 34 || px > size - 34 || py < 26) continue;
+    const ang = -Math.PI * 0.5 + (rng() - 0.5) * 1.1;
+    const len = 36 + rng() * 22;
+    const wid = len * (0.50 + rng() * 0.15);
+    drawWatercolorLeaf(ctx, px, py, ang, len, wid, midLeaves[i % 3], tipLeaves[i % 3], 'rgba(255,255,246,0.40)', null);
+  }
+
+  if (withBlossoms) {
+    // Crisp white daisy blossoms & soft coral/salmon wildflowers nestled across the upper oval leaves!
+    const drawMiniFlower = (fx, fy, pr, petalCols, centerCol) => {
+      const petals = rng() > 0.35 ? 5 : 6;
+      const rot = rng() * Math.PI * 2;
+      ctx.save();
+      ctx.translate(fx, fy);
+      ctx.rotate(rot);
+      ctx.fillStyle = 'rgba(255, 252, 240, 0.35)';
+      ctx.beginPath();
+      ctx.arc(0, 0, pr * 1.32, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = petalCols[Math.floor(rng() * petalCols.length)];
+      for (let p = 0; p < petals; p++) {
+        const pa = (p / petals) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.ellipse(Math.cos(pa) * pr * 0.55, Math.sin(pa) * pr * 0.55, pr * 0.54, pr * 0.40, pa, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = centerCol;
+      ctx.beginPath();
+      ctx.arc(0, 0, pr * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+    const whites = ['#ffffff', '#fafcf4', '#fffaf0'];
+    const corals = ['#f27b68', '#f6967c', '#f8b296'];
+    for (let i = 0; i < 16; i++) {
+      const fx = cx + (rng() - 0.5) * 300;
+      const fy = 78 + rng() * 255;
+      const pr = 11 + rng() * 9;
+      if (i % 3 === 0) drawMiniFlower(fx, fy, pr, corals, '#fbe384');
+      else drawMiniFlower(fx, fy, pr, whites, '#f3d268');
+    }
+  }
+
+  dilateAlphaRGB(ctx, size, size, 212, 232, 192, 4);
   return finalizeAlphaCanvasTex(T, c, 'clamp', 'clamp', 8);
 }
 
 // ---------------------------------------------------------------------------
 // Strict Exclusion & Sightline Helpers (520×340 World!)
 // ---------------------------------------------------------------------------
-function isEastRaceRoad(x, z, pad = 0) {
-  return x > 450 - pad && Math.abs(z - GARAGE_RACE_ROAD.az) < 10.5 + pad;
+function isGarageRaceRoad(x, z, pad = 0) {
+  const r = GARAGE_RACE_ROAD;
+  const clear = r.halfW + pad + 2.0;
+  if (distToSegment(x, z, r.southAx, r.southAz, r.southBx, r.southBz) <= clear) return true;
+  if (distToSegment(x, z, r.ax, r.az, r.bx, r.bz) <= clear) return true;
+  return false;
+}
+
+function isCabinPaddock(x, z, pad = 0) {
+  // Open companion meadow around cabin.paddock (x: 87..121, z: 30..54)
+  return x >= 87 - pad && x <= 121 + pad && z >= 30 - pad && z <= 54 + pad;
+}
+
+function isHomesteadFarmLane(x, z, pad = 0) {
+  // Walkable top-left lane between Homestead (z<=41) & 50-plot Farm (z>=56), reaching paddock
+  if (x >= 19 - pad && x <= 90 + pad && z >= 40 - pad && z <= 57 + pad) return true;
+  // Side farm corridor heading south toward Halısaha
+  if (x >= 66 - pad && x <= 82 + pad && z >= 50 - pad && z <= 140 + pad) return true;
+  return false;
 }
 
 function isInsidePlayableMeadow(x, z) {
@@ -957,8 +892,11 @@ function isInsidePlayableMeadow(x, z) {
 
 function isAllowedGrassSpot(x, z) {
   if (!isInsidePlayableMeadow(x, z)) return false;
-  if (isEastRaceRoad(x, z, 0)) return false;
+  if (isGarageRaceRoad(x, z, 0.2)) return false;
+  if (isInsideRiver(x, z, 1.8)) return false;
   if (isInsideLagoon(x, z, 3.2)) return false;
+  if (isCabinPaddock(x, z, 0.4)) return false;
+  if (isHomesteadFarmLane(x, z, 0.4)) return false;
   return (
     !isRoadOrPlaza(x, z, 1.4) &&
     !isBuildingFootprint(x, z, 2.0) &&
@@ -992,8 +930,11 @@ function nearWallOrFenceDist(x, z) {
 
 function isValidBushSpot(x, z) {
   if (!isInsidePlayableMeadow(x, z)) return false;
-  if (isEastRaceRoad(x, z, 0.4)) return false;
+  if (isGarageRaceRoad(x, z, 0.8)) return false;
+  if (isInsideRiver(x, z, 1.8)) return false;
   if (isInsideLagoon(x, z, 3.6)) return false;
+  if (isCabinPaddock(x, z, 1.2)) return false;
+  if (isHomesteadFarmLane(x, z, 1.2)) return false;
   if (!isAllowedGrassSpot(x, z)) return false;
   if (isRoadOrPlaza(x, z, 2.2) || isBuildingFootprint(x, z, 2.4) || isBeachOrSea(x, z, 8.2)) {
     return false;
@@ -1005,8 +946,11 @@ function isValidBushSpot(x, z) {
 function isValidInteriorTreeSpot(x, z) {
   if (x < 34 || x > WORLD_W - 34 || z < 34 || z > 312) return false;
   if (z >= coastZ(x) - 16.0) return false;
-  if (isEastRaceRoad(x, z, 2.5)) return false;
+  if (isGarageRaceRoad(x, z, 3.2)) return false;
+  if (isInsideRiver(x, z, 3.8)) return false;
   if (isInsideLagoon(x, z, 6.5)) return false;
+  if (isCabinPaddock(x, z, 4.5)) return false;
+  if (isHomesteadFarmLane(x, z, 4.2)) return false;
   if (
     isRoadOrPlaza(x, z, 6.0) ||
     isBuildingFootprint(x, z, 7.2) ||
@@ -1037,8 +981,8 @@ function isValidInteriorTreeSpot(x, z) {
   }
   // Keep relocated bottom-left cinema (68, 294) & screen corridor completely clear
   if (x > 20 && x < 120 && z > 246 && z < 334) return false;
-  // Keep top-left homestead, cabin & farm compound clear of stray canopy occlusion
-  if (x < 104 && z < 92) return false;
+  // Keep top-left homestead, cabin paddock & farm compound clear of stray canopy occlusion
+  if (x < 126 && z < 92) return false;
   return true;
 }
 
@@ -1296,122 +1240,201 @@ function createCrossedLeafCardPair(T, width, height, cupDepth = 0.18) {
   return [a, b];
 }
 
-// Build airy fluffy leaf-cluster crown from 84 layered crossed/angled cards (hero),
-// 48 cards (inner border), or 28 larger overlapping cards (outer forest)!
+// Build bright fluffy volumetric crowns from 7–9 plump spherical sub-canopy puffs
+// wrapped in outward-cupped painted multi-leaf clusters oriented along each puff's normal!
 function createLeafClusterCrownGeo(T, skeleton, seed, detail = 'hero', paletteKind = 'sage') {
   const rng = createRng(seed);
-  const cardCount = detail === 'hero' ? 84 : detail === 'inner' ? 48 : 28;
-  const cardSizeBase = detail === 'hero' ? 2.08 : detail === 'inner' ? 2.52 : 3.28;
-  const cardSegs = detail === 'hero' ? 2 : 1;
-
   const { branchTips, crownCenter } = skeleton;
   const parts = [];
-  const tmpEuler = new T.Euler();
-  const tmpQuat = new T.Quaternion();
-  const tmpPos = new T.Vector3();
-  const tmpLocal = new T.Vector3();
-  const cShadow =
-    paletteKind === 'blossom'
-      ? new T.Color('#355641')
-      : new T.Color('#2c4e36'); // deep cool moss shadow inside/underneath
-  const cMid =
-    paletteKind === 'blossom'
-      ? new T.Color('#7ca36b')
-      : new T.Color('#6f9c54');
+  const GOLDEN_ANGLE = 2.39996323;
+  const zAxis = new T.Vector3(0, 0, 1);
+
+  const puffCount = detail === 'hero' ? 9 : detail === 'inner' ? 8 : 7;
+  const cardsPerPuff = detail === 'hero' ? 10 : detail === 'inner' ? 7 : 5;
+  const cardSegs = detail === 'hero' ? 2 : 1;
+  const coreSegW = detail === 'hero' ? 8 : 6;
+  const coreSegH = detail === 'hero' ? 5 : detail === 'inner' ? 4 : 3;
+
+  // Exact Tiny Glade Photo 4 palette!
+  const cUnder = new T.Color('#55875e'); // soft cool-sage underside bounce
+  const cMid = new T.Color('#85bc68');   // vibrant pastel sage-green midtones
   const cSun =
     paletteKind === 'blossom'
-      ? new T.Color('#f7f7e4') // clean sunlit cream-white so blossoms sparkle!
-      : new T.Color('#e6ebb0'); // warm sunlit cream-sage top puffs!
+      ? new T.Color('#f7fae8')           // bright creamy-white/pale-mint blossom crown!
+      : new T.Color('#d4ec9f');          // sunlit pale chartreuse-mint sage/emerald crown!
+  const cMidBlossom = new T.Color('#b6d89c');
   const workC = new T.Color();
 
-  // First pass: generate organic puff cluster centers around actual branch tips
-  const maxR = 3.25;
-  const minY = crownCenter.y - 2.35;
-  const maxY = crownCenter.y + 2.55;
-
-  for (let i = 0; i < cardCount; i++) {
-    const tip = branchTips[i % branchTips.length];
-    const shellT = Math.pow(rng(), 0.48); // bias slightly outward for fluffy scalloped silhouette
-    const theta = rng() * Math.PI * 2;
-    const phi = Math.acos(clamp(1.0 - rng() * 1.72, -1, 1)); // slightly fuller upper dome
-    const puffRad = 0.65 + rng() * 1.15;
-
-    const px = tip.x + Math.sin(phi) * Math.cos(theta) * puffRad * shellT;
-    const py = tip.y + Math.cos(phi) * puffRad * 0.78 * shellT + (i < branchTips.length * 2 ? 0.12 : -0.10);
-    const pz = tip.z + Math.sin(phi) * Math.sin(theta) * puffRad * shellT;
-    tmpPos.set(px, py, pz);
-
-    const sizeMul = 0.82 + rng() * 0.44;
-    const w = cardSizeBase * sizeMul;
-    const h = cardSizeBase * sizeMul * (0.86 + rng() * 0.24);
-    const card = createCuppedLeafCard(T, w, h, w * 0.13, cardSegs);
-
-    // Orient card mostly tangent-ish outward around crown + strong random crossed tilt
-    const outDir = tmpPos.clone().sub(crownCenter).normalize();
-    tmpEuler.set(
-      (rng() - 0.5) * 1.65 + Math.asin(clamp(outDir.y, -0.8, 0.8)) * -0.35,
-      Math.atan2(outDir.x, outDir.z) + (rng() - 0.5) * 2.4,
-      (rng() - 0.5) * Math.PI * 2
-    );
-    tmpQuat.setFromEuler(tmpEuler);
-
-    const posAttr = card.attributes.position;
-    const normAttr = card.attributes.normal;
-    const colAttr = new Float32Array(posAttr.count * 3);
-
-    for (let v = 0; v < posAttr.count; v++) {
-      tmpLocal.set(posAttr.getX(v), posAttr.getY(v), posAttr.getZ(v));
-      tmpLocal.applyQuaternion(tmpQuat).add(tmpPos);
-      posAttr.setXYZ(v, tmpLocal.x, tmpLocal.y, tmpLocal.z);
-
-      // SPHERICALIZED VOLUME NORMALS:
-      // 76% radial outward from crownCenter + 12% local branch-tip puff + 12% straight UP (0,1,0)
-      let cx = tmpLocal.x - crownCenter.x;
-      let cy = tmpLocal.y - crownCenter.y;
-      let cz = tmpLocal.z - crownCenter.z;
-      const cl = Math.hypot(cx, cy, cz) || 1;
-      cx /= cl;
-      cy /= cl;
-      cz /= cl;
-
-      let lx = tmpLocal.x - tip.x;
-      let ly = tmpLocal.y - tip.y;
-      let lz = tmpLocal.z - tip.z;
-      const ll = Math.hypot(lx, ly, lz) || 1;
-      lx /= ll;
-      ly /= ll;
-      lz /= ll;
-
-      const nx = cx * 0.76 + lx * 0.12;
-      const ny = cy * 0.76 + ly * 0.12 + 0.12;
-      const nz = cz * 0.76 + lz * 0.12;
-      const nl = Math.hypot(nx, ny, nz) || 1;
-      normAttr.setXYZ(v, nx / nl, ny / nl, nz / nl);
-
-      // Volumetric AO + warm top-left sunlight gradient
-      const distNorm = clamp(cl / maxR, 0, 1);
-      const hNorm = clamp((tmpLocal.y - minY) / (maxY - minY), 0, 1);
-      const sunDot = clamp((nx / nl) * -0.22 + (ny / nl) * 0.68 + (nz / nl) * 0.24, 0, 1);
-      const ao = lerp(0.32, 1.0, smoothstep(0.12, 0.88, distNorm));
-      const litT = clamp(hNorm * 0.44 + sunDot * 0.36 + ao * 0.36 - 0.18, 0, 1);
-
-      if (litT < 0.48) {
-        workC.copy(cShadow).lerp(cMid, litT / 0.48);
-      } else {
-        workC.copy(cMid).lerp(cSun, (litT - 0.48) / 0.52);
-      }
-      // Subtle dark inner leaf occlusion right around center trunk
-      const innerDim = lerp(0.76, 1.0, ao);
-      colAttr[v * 3] = workC.r * innerDim;
-      colAttr[v * 3 + 1] = workC.g * innerDim;
-      colAttr[v * 3 + 2] = workC.b * innerDim;
-    }
-
-    card.setAttribute('color', new T.BufferAttribute(colAttr, 3));
-    parts.push(card);
+  // Construct 7–9 plump spherical sub-canopy puffs anchored around branch tips
+  const puffs = [];
+  // Apex dome puff
+  puffs.push({
+    cx: crownCenter.x + (rng() - 0.5) * 0.25,
+    cy: crownCenter.y + 1.08 + (rng() - 0.5) * 0.18,
+    cz: crownCenter.z + (rng() - 0.5) * 0.25,
+    r: detail === 'hero' ? 2.02 : 2.16,
+    sy: 0.88,
+  });
+  // Main forked branch-tip puffs
+  for (let b = 1; b < branchTips.length && puffs.length < puffCount; b++) {
+    const bt = branchTips[b];
+    puffs.push({
+      cx: bt.x,
+      cy: bt.y + 0.18 + (rng() - 0.5) * 0.24,
+      cz: bt.z,
+      r: (1.68 + rng() * 0.34) * (detail === 'outer' ? 1.14 : 1.0),
+      sy: 0.84 + rng() * 0.10,
+    });
+  }
+  // Mid-shoulder & lower-accent puffs filling the crown into a plump rounded cloud
+  while (puffs.length < puffCount) {
+    const idx = puffs.length - branchTips.length;
+    const az = idx * 1.98 + rng() * 0.45 + 0.6;
+    const dist = idx < 3 ? 1.65 + rng() * 0.52 : 1.38 + rng() * 0.45;
+    const yOff = idx < 3 ? 0.26 + (rng() - 0.5) * 0.38 : -0.52 + (rng() - 0.5) * 0.24;
+    puffs.push({
+      cx: crownCenter.x + Math.cos(az) * dist,
+      cy: crownCenter.y + yOff,
+      cz: crownCenter.z + Math.sin(az) * dist,
+      r: (1.42 + rng() * 0.36) * (detail === 'outer' ? 1.18 : 1.0),
+      sy: 0.82 + rng() * 0.12,
+    });
   }
 
-  return mergeIndexedGeometries(T, parts, { withUv: true });
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (let i = 0; i < puffs.length; i++) {
+    const p = puffs[i];
+    if (p.cy - p.r * p.sy < minY) minY = p.cy - p.r * p.sy;
+    if (p.cy + p.r * p.sy > maxY) maxY = p.cy + p.r * p.sy;
+  }
+  const ySpan = Math.max(0.5, maxY - minY);
+
+  const outDir = new T.Vector3();
+  const qAlign = new T.Quaternion();
+  const qRoll = new T.Quaternion();
+  const qTilt = new T.Quaternion();
+  const tmpAxis = new T.Vector3();
+  const tmpLocal = new T.Vector3();
+  const tmpPos = new T.Vector3();
+
+  const applyPuffShading = (geo, puff, aoBase) => {
+    const posAttr = geo.attributes.position;
+    const normAttr = geo.attributes.normal;
+    const colAttr = new Float32Array(posAttr.count * 3);
+    const aoAttr = new Float32Array(posAttr.count);
+
+    for (let v = 0; v < posAttr.count; v++) {
+      const vx = posAttr.getX(v);
+      const vy = posAttr.getY(v);
+      const vz = posAttr.getZ(v);
+
+      // Blend local puff normal (56%) + global crown normal (32%) + gentle UP lift (12%)
+      let lx = vx - puff.cx;
+      let ly = (vy - puff.cy) / Math.max(0.2, puff.sy);
+      let lz = vz - puff.cz;
+      const ll = Math.hypot(lx, ly, lz) || 1;
+      lx /= ll; ly /= ll; lz /= ll;
+
+      let gx = vx - crownCenter.x;
+      let gy = vy - crownCenter.y;
+      let gz = vz - crownCenter.z;
+      const gl = Math.hypot(gx, gy, gz) || 1;
+      gx /= gl; gy /= gl; gz /= gl;
+
+      const nx = lx * 0.56 + gx * 0.32;
+      const ny = ly * 0.56 + gy * 0.32 + 0.12;
+      const nz = lz * 0.56 + gz * 0.32;
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      const snx = nx / nl;
+      const sny = ny / nl;
+      const snz = nz / nl;
+      normAttr.setXYZ(v, snx, sny, snz);
+
+      const hNorm = clamp((vy - minY) / ySpan, 0, 1);
+      const sunDot = clamp(snx * -0.26 + sny * 0.74 + snz * 0.28, 0, 1);
+      const puffTop = clamp(ly * 0.5 + 0.5, 0, 1);
+      const ao = clamp(aoBase + puffTop * 0.18 + hNorm * 0.14, 0.38, 1.0);
+      aoAttr[v] = ao;
+
+      const litT = clamp(hNorm * 0.42 + sunDot * 0.42 + puffTop * 0.24 - 0.10, 0, 1);
+      if (paletteKind === 'blossom') {
+        if (litT < 0.36) workC.copy(cUnder).lerp(cMid, litT / 0.36);
+        else if (litT < 0.64) workC.copy(cMid).lerp(cMidBlossom, (litT - 0.36) / 0.28);
+        else workC.copy(cMidBlossom).lerp(cSun, (litT - 0.64) / 0.36);
+      } else {
+        if (litT < 0.44) workC.copy(cUnder).lerp(cMid, litT / 0.44);
+        else workC.copy(cMid).lerp(cSun, (litT - 0.44) / 0.56);
+      }
+      // Subtle gentle cool-sage bounce lift on cores (never muddy!)
+      const lift = lerp(0.84, 1.0, ao);
+      colAttr[v * 3] = workC.r * lift;
+      colAttr[v * 3 + 1] = workC.g * lift;
+      colAttr[v * 3 + 2] = workC.b * lift;
+    }
+    geo.setAttribute('color', new T.BufferAttribute(colAttr, 3));
+    geo.setAttribute('aPuffAO', new T.BufferAttribute(aoAttr, 1));
+  };
+
+  for (let pi = 0; pi < puffs.length; pi++) {
+    const puff = puffs[pi];
+
+    // 1) Plump inset solid-leaf core sphere (UVs inside opaque center disc [0.36..0.64] of makeLeafClusterTex!)
+    const core = new T.SphereGeometry(puff.r * 0.66, coreSegW, coreSegH);
+    core.scale(1.0, puff.sy, 1.0);
+    core.translate(puff.cx, puff.cy, puff.cz);
+    const uvAttr = core.attributes.uv;
+    for (let u = 0; u < uvAttr.count; u++) {
+      uvAttr.setXY(u, 0.36 + uvAttr.getX(u) * 0.28, 0.36 + uvAttr.getY(u) * 0.28);
+    }
+    applyPuffShading(core, puff, 0.52);
+    parts.push(core);
+
+    // 2) Crisp outward-cupped painted multi-leaf clusters wrapping the puff surface along puffNormal!
+    const phase = pi * 1.37 + rng() * Math.PI * 2;
+    for (let ci = 0; ci < cardsPerPuff; ci++) {
+      const f = (ci + 0.5) / cardsPerPuff;
+      // Bias gently toward upper/side visible hemisphere while wrapping lower rim softly
+      const yUnit = clamp(lerp(0.96, -0.46, f) + (rng() - 0.5) * 0.14, -0.65, 0.99);
+      const rRing = Math.sqrt(Math.max(0.0, 1.0 - yUnit * yUnit));
+      const az = ci * GOLDEN_ANGLE + phase + (rng() - 0.5) * 0.25;
+
+      outDir.set(Math.cos(az) * rRing, yUnit, Math.sin(az) * rRing).normalize();
+      const shellR = puff.r * (0.76 + rng() * 0.16);
+      tmpPos.set(
+        puff.cx + outDir.x * shellR,
+        puff.cy + outDir.y * shellR * puff.sy,
+        puff.cz + outDir.z * shellR
+      );
+
+      // Size generously so overlapping scalloped leaf sprays hide flat rims completely!
+      const sizeScale = detail === 'hero' ? (1.08 + rng() * 0.26) : detail === 'inner' ? (1.26 + rng() * 0.28) : (1.48 + rng() * 0.30);
+      const w = puff.r * sizeScale;
+      const h = w * (0.90 + rng() * 0.20);
+      const card = createCuppedLeafCard(T, w, h, w * 0.18, cardSegs);
+
+      // Orient card +Z strictly outward along puff normal -> zero knife-edge paper profiles!
+      qAlign.setFromUnitVectors(zAxis, outDir);
+      qRoll.setFromAxisAngle(zAxis, rng() * Math.PI * 2);
+      tmpAxis.set(rng() - 0.5, rng() - 0.5, 0).normalize();
+      qTilt.setFromAxisAngle(tmpAxis, (rng() - 0.5) * 0.24);
+      qAlign.multiply(qTilt).multiply(qRoll);
+
+      const posAttr = card.attributes.position;
+      for (let v = 0; v < posAttr.count; v++) {
+        tmpLocal.set(posAttr.getX(v), posAttr.getY(v), posAttr.getZ(v));
+        tmpLocal.applyQuaternion(qAlign).add(tmpPos);
+        posAttr.setXYZ(v, tmpLocal.x, tmpLocal.y, tmpLocal.z);
+      }
+      applyPuffShading(card, puff, 0.78);
+      parts.push(card);
+    }
+  }
+
+  return mergeIndexedGeometries(T, parts, {
+    withUv: true,
+    extraAttrDefs: [{ name: 'aPuffAO', itemSize: 1 }],
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -1476,9 +1499,9 @@ function createPineBoughCrownGeo(T, pineSkel, seed, detail = 'hero') {
   const crownCY = height * 0.56;
   const crownCZ = bendZ * 0.65;
 
-  const cShadow = new T.Color('#2d4d3e');
-  const cMid = new T.Color('#5f8c60');
-  const cTop = new T.Color('#b8d68d');
+  const cShadow = new T.Color('#4d7d5e');
+  const cMid = new T.Color('#7ab472');
+  const cTop = new T.Color('#c8e49c');
   const workC = new T.Color();
   const tmpEuler = new T.Euler();
   const tmpQuat = new T.Quaternion();
@@ -1512,6 +1535,7 @@ function createPineBoughCrownGeo(T, pineSkel, seed, detail = 'hero') {
 
       const norm = g.attributes.normal;
       const colAttr = new Float32Array(pos.count * 3);
+      const aoAttr = new Float32Array(pos.count);
 
       for (let v = 0; v < pos.count; v++) {
         tmpLocal.set(pos.getX(v), pos.getY(v), pos.getZ(v));
@@ -1526,15 +1550,16 @@ function createPineBoughCrownGeo(T, pineSkel, seed, detail = 'hero') {
         const dy = tmpLocal.y - crownCY;
         const dz = tmpLocal.z - crownCZ;
         const dl = Math.hypot(dx, dy, dz) || 1;
-        const nx = (dx / dl) * 0.72;
-        const ny = (dy / dl) * 0.72 + 0.28;
-        const nz = (dz / dl) * 0.72;
+        const nx = (dx / dl) * 0.68;
+        const ny = (dy / dl) * 0.68 + 0.32;
+        const nz = (dz / dl) * 0.68;
         const nl = Math.hypot(nx, ny, nz) || 1;
         norm.setXYZ(v, nx / nl, ny / nl, nz / nl);
 
         const hNorm = clamp((tmpLocal.y - height * 0.14) / (height * 0.88), 0, 1);
         const rNorm = clamp(Math.hypot(tmpLocal.x - baseX, tmpLocal.z - baseZ) / 3.2, 0, 1);
-        const litT = clamp(hNorm * 0.58 + rNorm * 0.32 + (ny / nl) * 0.25 - 0.16, 0, 1);
+        aoAttr[v] = clamp(0.48 + rNorm * 0.36 + hNorm * 0.20, 0.44, 1.0);
+        const litT = clamp(hNorm * 0.56 + rNorm * 0.34 + (ny / nl) * 0.22 - 0.10, 0, 1);
         if (litT < 0.5) workC.copy(cShadow).lerp(cMid, litT * 2.0);
         else workC.copy(cMid).lerp(cTop, (litT - 0.5) * 2.0);
 
@@ -1544,6 +1569,7 @@ function createPineBoughCrownGeo(T, pineSkel, seed, detail = 'hero') {
       }
 
       g.setAttribute('color', new T.BufferAttribute(colAttr, 3));
+      g.setAttribute('aPuffAO', new T.BufferAttribute(aoAttr, 1));
       parts.push(g);
     }
   }
@@ -1554,6 +1580,7 @@ function createPineBoughCrownGeo(T, pineSkel, seed, detail = 'hero') {
     const pos = g.attributes.position;
     const norm = g.attributes.normal;
     const colAttr = new Float32Array(pos.count * 3);
+    const aoAttr = new Float32Array(pos.count);
     const ang = (a / 3) * Math.PI + 0.2;
     for (let v = 0; v < pos.count; v++) {
       const px = pos.getX(v);
@@ -1566,152 +1593,149 @@ function createPineBoughCrownGeo(T, pineSkel, seed, detail = 'hero') {
       colAttr[v * 3] = cTop.r;
       colAttr[v * 3 + 1] = cTop.g;
       colAttr[v * 3 + 2] = cTop.b;
+      aoAttr[v] = 0.96;
     }
     g.setAttribute('color', new T.BufferAttribute(colAttr, 3));
+    g.setAttribute('aPuffAO', new T.BufferAttribute(aoAttr, 1));
     parts.push(g);
   }
 
-  return mergeIndexedGeometries(T, parts, { withUv: true });
+  return mergeIndexedGeometries(T, parts, {
+    withUv: true,
+    extraAttrDefs: [{ name: 'aPuffAO', itemSize: 1 }],
+  });
 }
 
 // ---------------------------------------------------------------------------
-// Strand-Clustered Gapless Bush Geometries (3 Variants, ZERO 90° X-Planes!)
-// Subtle mossy core mound + 24–32 slender curved golden-angle leaf-sprig ribbons
+// Plush Sunlit Rounded Leafy Shrubs (3 Variants, ZERO X-Planes!)
+// Full rounded leafy cushion core + 24–30 outward-cupped oval-leaf clusters
 // ---------------------------------------------------------------------------
 function createStrandTuftBushGeo(T, seed, variant = 0) {
   const rng = createRng(seed + variant * 0x1b37);
   const GOLDEN_ANGLE = 2.39996323;
   const parts = [];
-  const tmpEuler = new T.Euler();
-  const tmpQuat = new T.Quaternion();
+  const zAxis = new T.Vector3(0, 0, 1);
+  const outDir = new T.Vector3();
+  const qAlign = new T.Quaternion();
+  const qRoll = new T.Quaternion();
   const tmpV = new T.Vector3();
 
-  // Variant silhouettes: 0 = tall fountain tuft (28), 1 = broad mound (32), 2 = compact arched tuft (24)
+  // Variant silhouettes: 0 = plump dome, 1 = wide pillow mound, 2 = taller rounded hedgerow shrub
   const spec =
     variant === 1
-      ? { count: 32, maxR: 0.95, hMin: 0.58, hMax: 1.28, wMin: 0.24, wMax: 0.38, coreRx: 0.72, coreRy: 0.28, coreRz: 0.68, archMul: 0.32 }
+      ? { count: 26, coreRx: 0.92, coreRy: 0.64, coreRz: 0.86, cardMin: 0.68, cardMax: 0.96, hTop: 1.28 }
       : variant === 2
-      ? { count: 24, maxR: 0.86, hMin: 0.55, hMax: 1.38, wMin: 0.20, wMax: 0.34, coreRx: 0.60, coreRy: 0.26, coreRz: 0.58, archMul: 0.36 }
-      : { count: 28, maxR: 0.82, hMin: 0.62, hMax: 1.50, wMin: 0.21, wMax: 0.35, coreRx: 0.58, coreRy: 0.30, coreRz: 0.54, archMul: 0.26 };
+      ? { count: 22, coreRx: 0.72, coreRy: 0.84, coreRz: 0.68, cardMin: 0.62, cardMax: 0.88, hTop: 1.54 }
+      : { count: 24, coreRx: 0.80, coreRy: 0.74, coreRz: 0.78, cardMin: 0.66, cardMax: 0.94, hTop: 1.40 };
 
-  const cBase = new T.Color('#426634');
-  const cMid = new T.Color('#7ca258');
-  const cTop = new T.Color('#fefdf4');
+  // Exact Tiny Glade Photo 4 bush AO ramp: #4e824c base -> #7eb862 mid -> #b5e078 sunlit top!
+  const cBase = new T.Color('#4e824c');
+  const cMid = new T.Color('#7eb862');
+  const cTop = new T.Color('#b5e078');
   const workC = new T.Color();
 
-  // Subtle low mossy core mound inside the base so no hollow void shows underneath
+  // Full rounded leafy core dome (UVs mapped strictly into opaque bottom leafy strip of 512×512 sprig tex!)
   {
-    const core = new T.SphereGeometry(1.0, 9, 5, 0, Math.PI * 2, 0, Math.PI * 0.56);
+    const core = new T.SphereGeometry(1.0, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.62);
     const pos = core.attributes.position;
     const norm = core.attributes.normal;
     const uv = core.attributes.uv;
     const colArr = new Float32Array(pos.count * 3);
+    const aoArr = new Float32Array(pos.count);
 
     for (let v = 0; v < pos.count; v++) {
       let x = pos.getX(v);
       let y = pos.getY(v);
       let z = pos.getZ(v);
-      const lump = 1.0 + 0.09 * Math.sin(x * 3.1 + variant) * Math.cos(z * 2.9 - variant * 0.7);
+      const lump = 1.0 + 0.11 * Math.sin(x * 3.0 + variant * 1.1) * Math.cos(z * 2.8 - variant * 0.7);
       x *= spec.coreRx * lump;
-      y = Math.max(-0.05, y * spec.coreRy * lump - 0.02);
+      y = Math.max(-0.08, (y + 0.12) * spec.coreRy * lump);
       z *= spec.coreRz * lump;
       pos.setXYZ(v, x, y, z);
 
-      // Map strictly inside solid mossy base strip of strandSprigTex (v = 0.015..0.055)
-      uv.setXY(v, 0.20 + uv.getX(v) * 0.60, 0.015 + uv.getY(v) * 0.040);
+      // Map strictly inside solid opaque oval-leaf cushion strip (v = 0.04..0.28)
+      uv.setXY(v, 0.08 + uv.getX(v) * 0.84, 0.04 + uv.getY(v) * 0.24);
 
-      // Hemispherical (0,1,0)-blended normal
-      const dl = Math.hypot(x, y + 0.22, z) || 1;
-      const nx = (x / dl) * 0.38;
-      const ny = ((y + 0.22) / dl) * 0.38 + 0.62;
-      const nz = (z / dl) * 0.38;
+      const dl = Math.hypot(x / spec.coreRx, (y - 0.18) / spec.coreRy, z / spec.coreRz) || 1;
+      const nx = (x / spec.coreRx / dl) * 0.52;
+      const ny = ((y - 0.18) / spec.coreRy / dl) * 0.52 + 0.48;
+      const nz = (z / spec.coreRz / dl) * 0.52;
       const m = Math.hypot(nx, ny, nz) || 1;
       norm.setXYZ(v, nx / m, ny / m, nz / m);
 
-      const ht = clamp((y + 0.04) / (spec.coreRy + 0.06), 0, 1);
-      workC.copy(cBase).lerp(cMid, ht * 0.82);
+      const ht = clamp(y / Math.max(0.4, spec.hTop * 0.85), 0, 1);
+      aoArr[v] = clamp(0.46 + ht * 0.34, 0.44, 0.88);
+      if (ht < 0.48) workC.copy(cBase).lerp(cMid, ht / 0.48);
+      else workC.copy(cMid).lerp(cTop, (ht - 0.48) / 0.52);
       colArr[v * 3] = workC.r;
       colArr[v * 3 + 1] = workC.g;
       colArr[v * 3 + 2] = workC.b;
     }
     core.setAttribute('color', new T.BufferAttribute(colArr, 3));
+    core.setAttribute('aPuffAO', new T.BufferAttribute(aoArr, 1));
     parts.push(core);
   }
 
-  // 24–32 individual slender curved upright & fanning blade/leaf-sprig ribbons
+  // 22–26 outward-cupped oval-leaf bouquet cards hugging the plush rounded cushion!
   const seedPhase = rng() * Math.PI * 2;
   for (let i = 0; i < spec.count; i++) {
-    const tIdx = (i + 0.5) / spec.count;
-    const ringFrac = Math.sqrt(tIdx); // even radial distribution across 0.08..maxR
-    const r = clamp(lerp(0.08, spec.maxR, ringFrac) + (rng() - 0.5) * 0.06, 0.08, 0.95);
-    const az = i * GOLDEN_ANGLE + seedPhase + (rng() - 0.5) * 0.22;
+    const f = (i + 0.5) / spec.count;
+    const yUnit = clamp(lerp(0.96, -0.02, f) + (rng() - 0.5) * 0.10, 0.02, 0.99);
+    const rRing = Math.sqrt(Math.max(0.0, 1.0 - yUnit * yUnit));
+    const az = i * GOLDEN_ANGLE + seedPhase + (rng() - 0.5) * 0.24;
 
-    const w = lerp(spec.wMin, spec.wMax, rng());
-    // Taller sprigs inside center, gently stepping down around outer rim
-    const domeH = lerp(spec.hMax, spec.hMin, Math.pow(ringFrac, 1.15));
-    const h = clamp(domeH * (0.86 + rng() * 0.24), 0.55, 1.50);
+    outDir.set(Math.cos(az) * rRing, yUnit, Math.sin(az) * rRing).normalize();
+    const ox = outDir.x * spec.coreRx * (0.86 + rng() * 0.20);
+    const oy = Math.max(0.06, outDir.y * spec.coreRy * (0.90 + rng() * 0.18) + 0.08);
+    const oz = outDir.z * spec.coreRz * (0.86 + rng() * 0.20);
 
-    const card = new T.PlaneGeometry(w, h, 1, 3);
+    const w = lerp(spec.cardMin, spec.cardMax, rng());
+    const h = w * (0.96 + rng() * 0.26);
+    const card = createCuppedLeafCard(T, w, h, w * 0.16, 1);
+
+    // Orient +Z outward along shrub dome normal so leaf clusters feel plump & lush from every angle!
+    qAlign.setFromUnitVectors(zAxis, outDir);
+    qRoll.setFromAxisAngle(zAxis, (rng() - 0.5) * 0.55); // keep sprig bouquets roughly upright-fanned!
+    qAlign.multiply(qRoll);
+
     const pos = card.attributes.position;
     const norm = card.attributes.normal;
     const colArr = new Float32Array(pos.count * 3);
-
-    const archOut = h * (0.12 + ringFrac * spec.archMul) * (0.82 + rng() * 0.36);
-    const twistAmt = (rng() - 0.5) * 0.28;
-
-    for (let v = 0; v < pos.count; v++) {
-      const lx = pos.getX(v);
-      const ly = pos.getY(v) + h * 0.5; // 0..h
-      const u = clamp(ly / h, 0, 1);
-      // Slight graceful taper near top tip & soft parabolic outward curve
-      const taper = u > 0.7 ? lerp(1.0, 0.72, (u - 0.7) / 0.3) : 1.0;
-      const sx = lx * taper;
-      const sz = u * u * archOut;
-      const tw = twistAmt * u;
-      const ct = Math.cos(tw);
-      const st = Math.sin(tw);
-      pos.setXYZ(v, sx * ct - sz * st, ly, sx * st + sz * ct);
-    }
-
-    // Face ribbon tangentially/outward with gentle organic yaw & tilt jitter (NO 90° X-planes!)
-    const tiltOut = lerp(0.06, 0.58, ringFrac) + (rng() - 0.5) * 0.14;
-    const yaw = az + Math.PI * 0.5 + (rng() - 0.5) * 0.90;
-    tmpEuler.set(tiltOut, yaw, (rng() - 0.5) * 0.16, 'YXZ');
-    tmpQuat.setFromEuler(tmpEuler);
-
-    const ox = Math.cos(az) * r;
-    const oz = Math.sin(az) * r;
+    const aoArr = new Float32Array(pos.count);
 
     for (let v = 0; v < pos.count; v++) {
       tmpV.set(pos.getX(v), pos.getY(v), pos.getZ(v));
-      tmpV.applyQuaternion(tmpQuat);
+      tmpV.applyQuaternion(qAlign);
       tmpV.x += ox;
-      tmpV.y = Math.max(-0.04, tmpV.y - 0.04);
+      tmpV.y = Math.max(-0.04, tmpV.y + oy);
       tmpV.z += oz;
       pos.setXYZ(v, tmpV.x, tmpV.y, tmpV.z);
 
-      // Hemispherical (0,1,0)-blended normals for velvety Tiny Glade shading
-      const nl = Math.hypot(tmpV.x, tmpV.y + 0.32, tmpV.z) || 1;
-      const nx = (tmpV.x / nl) * 0.40;
-      const ny = ((tmpV.y + 0.32) / nl) * 0.40 + 0.60;
-      const nz = (tmpV.z / nl) * 0.40;
+      const nl = Math.hypot(tmpV.x, tmpV.y + 0.25, tmpV.z) || 1;
+      const nx = (tmpV.x / nl) * 0.48;
+      const ny = ((tmpV.y + 0.25) / nl) * 0.48 + 0.52;
+      const nz = (tmpV.z / nl) * 0.48;
       const m = Math.hypot(nx, ny, nz) || 1;
       norm.setXYZ(v, nx / m, ny / m, nz / m);
 
-      const ht = clamp(tmpV.y / spec.hMax, 0, 1);
-      const outAo = lerp(0.84, 1.0, smoothstep(0.0, 0.72, ringFrac));
-      if (ht < 0.42) workC.copy(cBase).lerp(cMid, ht / 0.42);
-      else workC.copy(cMid).lerp(cTop, smoothstep(0.42, 0.96, ht));
-      colArr[v * 3] = workC.r * outAo;
-      colArr[v * 3 + 1] = workC.g * outAo;
-      colArr[v * 3 + 2] = workC.b * outAo;
+      const ht = clamp(tmpV.y / spec.hTop, 0, 1);
+      aoArr[v] = clamp(0.66 + ht * 0.34, 0.62, 1.0);
+      if (ht < 0.40) workC.copy(cBase).lerp(cMid, ht / 0.40);
+      else workC.copy(cMid).lerp(cTop, smoothstep(0.40, 0.94, ht));
+      colArr[v * 3] = workC.r;
+      colArr[v * 3 + 1] = workC.g;
+      colArr[v * 3 + 2] = workC.b;
     }
 
     card.setAttribute('color', new T.BufferAttribute(colArr, 3));
+    card.setAttribute('aPuffAO', new T.BufferAttribute(aoArr, 1));
     parts.push(card);
   }
 
-  return mergeIndexedGeometries(T, parts, { withUv: true });
+  return mergeIndexedGeometries(T, parts, {
+    withUv: true,
+    extraAttrDefs: [{ name: 'aPuffAO', itemSize: 1 }],
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -1815,34 +1839,174 @@ function createLupineClumpGeo(T) {
 }
 
 // ---------------------------------------------------------------------------
-// Wide Curved Watercolor Grass Ribbon Card Pair (ALL Normals Strictly UP!)
+// Nestled White & Coral Wildflower Blossom Clusters (Tiny Glade Photo 4!)
 // ---------------------------------------------------------------------------
-function createGrassRibbonCardPairGeo(T) {
+function createWildflowerBlossomClumpGeo(T) {
+  const rng = createRng(0x55b1055);
   const parts = [];
 
-  const addRibbon = (width, height, rotY, zShift, segsY, leanZ) => {
-    const g = new T.PlaneGeometry(width, height, 1, segsY);
-    const pos = g.attributes.position;
-    const norm = g.attributes.normal;
-    for (let i = 0; i < pos.count; i++) {
-      const localY = pos.getY(i) + height * 0.5; // 0..height
-      const t = localY / height;
-      const curve = t * t * leanZ;
-      pos.setXYZ(i, pos.getX(i), localY - 0.03, curve + zShift);
-      // STRICT upward normal (0, 1, 0) so grass merges seamlessly into meadow ground!
-      norm.setXYZ(i, 0, 1, 0);
-    }
-    g.rotateY(rotY);
-    // Re-lock normals strictly (0, 1, 0)
-    for (let i = 0; i < norm.count; i++) norm.setXYZ(i, 0, 1, 0);
-    parts.push(g);
+  const markPetal = (g, maskVal) => {
+    const arr = new Float32Array(g.attributes.position.count);
+    arr.fill(maskVal);
+    g.setAttribute('aPetalMask', new T.BufferAttribute(arr, 1));
   };
 
-  // Wide primary arched card (2 vertical segs = 4 tris) + crossed secondary card (1 seg = 2 tris) = 6 tris total
-  addRibbon(2.15, 1.24, 0.0, -0.05, 2, 0.24);
-  addRibbon(1.78, 1.08, Math.PI * 0.48, 0.04, 1, 0.16);
+  // 4 charming blooms per clump perched at varied cozy heights
+  const blooms = [
+    { ox: 0.0,   oz: 0.0,   h: 0.86, r: 0.24, lx: 0.08,  lz: 0.06 },
+    { ox: -0.28, oz: 0.22,  h: 0.68, r: 0.20, lx: -0.20, lz: 0.16 },
+    { ox: 0.26,  oz: 0.18,  h: 0.60, r: 0.19, lx: 0.18,  lz: 0.14 },
+    { ox: 0.04,  oz: -0.26, h: 0.74, r: 0.21, lx: 0.04,  lz: -0.18 },
+  ];
 
-  return mergeIndexedGeometries(T, parts, { withUv: true });
+  for (let i = 0; i < blooms.length; i++) {
+    const bl = blooms[i];
+    const stem = new T.CylinderGeometry(0.014, 0.024, bl.h, 4, 1);
+    stem.translate(0, bl.h * 0.5, 0);
+    stem.rotateZ(-bl.lx);
+    stem.rotateX(bl.lz);
+    stem.translate(bl.ox, 0, bl.oz);
+    paintGeometryGradient(T, stem, '#4e824c', '#74b05c', '#9cd46c', 0, bl.h);
+    markPetal(stem, 0.0);
+    parts.push(stem);
+
+    const headX = bl.ox + Math.sin(bl.lx) * bl.h;
+    const headZ = bl.oz + Math.sin(bl.lz) * bl.h;
+
+    // 5 crisp rounded overlapping petals tinted via aFloretColor
+    for (let p = 0; p < 5; p++) {
+      const pa = (p / 5) * Math.PI * 2 + rng() * 0.2;
+      const petal = new T.CircleGeometry(bl.r * 0.62, 5);
+      petal.rotateX(-Math.PI * 0.5 + 0.30);
+      petal.scale(0.86, 1.0, 1.12);
+      petal.rotateY(pa);
+      petal.translate(headX + Math.cos(pa) * bl.r * 0.52, bl.h + 0.02, headZ + Math.sin(pa) * bl.r * 0.52);
+      const col = new Float32Array(petal.attributes.position.count * 3);
+      const norm = petal.attributes.normal;
+      for (let v = 0; v < petal.attributes.position.count; v++) {
+        col[v * 3] = 1.0;
+        col[v * 3 + 1] = 1.0;
+        col[v * 3 + 2] = 1.0;
+        norm.setXYZ(v, 0, 1, 0);
+      }
+      petal.setAttribute('color', new T.BufferAttribute(col, 3));
+      markPetal(petal, 1.0);
+      parts.push(petal);
+    }
+
+    // Sunny warm gold center bud
+    const center = new T.OctahedronGeometry(bl.r * 0.28, 0);
+    center.scale(1.0, 0.65, 1.0);
+    center.translate(headX, bl.h + 0.06, headZ);
+    paintGeometryGradient(T, center, '#ebb646', '#f7d568', '#fff0a4', bl.h, bl.h + 0.14);
+    markPetal(center, 0.0);
+    parts.push(center);
+  }
+
+  return mergeIndexedGeometries(T, parts, {
+    extraAttrDefs: [{ name: 'aPetalMask', itemSize: 1 }],
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Pure 3D Multi-Blade Curved Grass Tuft (6 Blades, 5 Verts / 3 Tris Each = 18 Tris/Tuft!)
+// ZERO alpha cutout borders — blends seamlessly with meadow ground #66964b -> #b7dc72 / #cde888!
+// ---------------------------------------------------------------------------
+function createIndividual3DGrassTuftGeo(T) {
+  const rng = createRng(0x64a5512);
+  const BLADES = 6;
+  const VERTS_PER_BLADE = 5;
+  const TRIS_PER_BLADE = 3;
+
+  const pos = new Float32Array(BLADES * VERTS_PER_BLADE * 3);
+  const norm = new Float32Array(BLADES * VERTS_PER_BLADE * 3);
+  const col = new Float32Array(BLADES * VERTS_PER_BLADE * 3);
+  const idx = new Uint16Array(BLADES * TRIS_PER_BLADE * 3);
+
+  const cRoot = new T.Color('#66964b');
+  const cMidA = new T.Color('#8ec25f');
+  const cMidB = new T.Color('#9cd068');
+  const cTipA = new T.Color('#b7dc72');
+  const cTipB = new T.Color('#cde888');
+  const tmpC = new T.Color();
+  const GOLDEN = 2.39996323;
+
+  // Varied organic tuft silhouette: 2 taller, 2 mid, 2 shorter curling wisps
+  const heights = [1.02, 0.90, 0.78, 0.70, 0.56, 0.48];
+
+  for (let b = 0; b < BLADES; b++) {
+    const az = b * GOLDEN + (rng() - 0.5) * 0.42;
+    const rad = 0.08 + rng() * 0.30;
+    const bx = Math.cos(az) * rad;
+    const bz = Math.sin(az) * rad;
+
+    const h = heights[b] * (0.88 + rng() * 0.24);
+    const hwBase = 0.072 + rng() * 0.026;
+    const hwMid = hwBase * 0.62;
+    const arch = h * (0.24 + rng() * 0.26);
+    const sideCurl = (rng() - 0.5) * h * 0.22;
+
+    const yaw = az + (rng() - 0.5) * 0.65;
+    const cy = Math.cos(yaw);
+    const sy = Math.sin(yaw);
+
+    // Local blade frame: width along `right`, outward curve along `fwd`
+    const fwdX = cy;
+    const fwdZ = sy;
+    const rightX = -sy;
+    const rightZ = cy;
+
+    const midY = h * 0.54;
+    const midOff = arch * 0.34;
+    const tipY = h * (0.94 - (arch / h) * 0.14);
+
+    const vBase = b * VERTS_PER_BLADE;
+    const setVert = (k, wx, wy, wz, cObj) => {
+      const vi = (vBase + k) * 3;
+      pos[vi] = wx;
+      pos[vi + 1] = wy;
+      pos[vi + 2] = wz;
+      // STRICT upward normal (0, 1, 0) so blades merge seamlessly into flat meadow!
+      norm[vi] = 0;
+      norm[vi + 1] = 1;
+      norm[vi + 2] = 0;
+      col[vi] = cObj.r;
+      col[vi + 1] = cObj.g;
+      col[vi + 2] = cObj.b;
+    };
+
+    // Mid and tip hues alternate softly between warm yellow-green #b7dc72 and sunlit mint #cde888
+    const tipMix = (b % 2 === 0 ? 0.25 : 0.75) + (rng() - 0.5) * 0.35;
+    tmpC.copy(cMidA).lerp(cMidB, clamp(tipMix, 0, 1));
+    const midColor = tmpC.clone();
+    tmpC.copy(cTipA).lerp(cTipB, clamp(tipMix, 0, 1));
+    const tipColor = tmpC.clone();
+
+    setVert(0, bx - rightX * hwBase, -0.02, bz - rightZ * hwBase, cRoot);
+    setVert(1, bx + rightX * hwBase, -0.02, bz + rightZ * hwBase, cRoot);
+    setVert(2, bx + fwdX * midOff + rightX * (sideCurl * 0.32 - hwMid), midY, bz + fwdZ * midOff + rightZ * (sideCurl * 0.32 - hwMid), midColor);
+    setVert(3, bx + fwdX * midOff + rightX * (sideCurl * 0.32 + hwMid), midY, bz + fwdZ * midOff + rightZ * (sideCurl * 0.32 + hwMid), midColor);
+    setVert(4, bx + fwdX * arch + rightX * sideCurl, tipY, bz + fwdZ * arch + rightZ * sideCurl, tipColor);
+
+    const iBase = b * TRIS_PER_BLADE * 3;
+    idx[iBase] = vBase;
+    idx[iBase + 1] = vBase + 1;
+    idx[iBase + 2] = vBase + 2;
+    idx[iBase + 3] = vBase + 1;
+    idx[iBase + 4] = vBase + 3;
+    idx[iBase + 5] = vBase + 2;
+    idx[iBase + 6] = vBase + 2;
+    idx[iBase + 7] = vBase + 3;
+    idx[iBase + 8] = vBase + 4;
+  }
+
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new T.BufferAttribute(norm, 3));
+  g.setAttribute('color', new T.BufferAttribute(col, 3));
+  g.setIndex(new T.BufferAttribute(idx, 1));
+  g.computeBoundingSphere();
+  return g;
 }
 
 // ---------------------------------------------------------------------------
@@ -2123,10 +2287,10 @@ function buildBackdropHills(T) {
 }
 
 // ---------------------------------------------------------------------------
-// Custom GPU Wind, Player Parting & Locked View-Space Normal Shaders
+// Custom GPU Wind, Player Parting, Canopy AO Wrap & Locked Normal Shaders
 // ---------------------------------------------------------------------------
 function applyGrassWindShader(material, sharedUniforms) {
-  material.customProgramCacheKey = () => 'sci_glade_velvet_grass_v3';
+  material.customProgramCacheKey = () => 'sci_glade_3d_blades_v4';
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = sharedUniforms.uTime;
     shader.uniforms.uWindStrength = sharedUniforms.uWindStrength;
@@ -2156,17 +2320,17 @@ function applyGrassWindShader(material, sharedUniforms) {
         vMeadowPatch = 0.0;
         #ifdef USE_INSTANCING
           vec3 baseWorld = instanceMatrix[3].xyz;
-          float hNorm = clamp(position.y / 1.18, 0.0, 1.35);
+          float hNorm = clamp(max(0.0, position.y) / 0.96, 0.0, 1.25);
           float bendMask = hNorm * hNorm;
 
-          // Continuous rolling Tiny Glade wind waves flowing West -> East (+X)
-          float wavePhase = baseWorld.x * 0.042 - uTime * (1.85 + uWindStrength * 0.85)
-                          + sin(baseWorld.z * 0.056 + uTime * 0.54) * 1.6;
-          float gust = sin(wavePhase) * 0.54
+          // Traveling rolling Tiny Glade wind-gust waves West -> East (+X)
+          float wavePhase = baseWorld.x * 0.040 - uTime * (1.85 + uWindStrength * 0.85)
+                          + sin(baseWorld.z * 0.054 + uTime * 0.56) * 1.65;
+          float gust = sin(wavePhase) * 0.52
                      + sin(wavePhase * 2.15 + baseWorld.z * 0.095) * 0.24
                      + 0.28;
-          float windX = gust * (0.42 + 0.48 * uWindStrength) * bendMask;
-          float windZ = cos(wavePhase * 0.78 + baseWorld.x * 0.075) * (0.16 * uWindStrength) * bendMask;
+          float windX = gust * (0.38 + 0.44 * uWindStrength) * bendMask;
+          float windZ = cos(wavePhase * 0.78 + baseWorld.x * 0.075) * (0.15 * uWindStrength) * bendMask;
 
           // Smooth radial player parting around uPlayerPos
           vec2 toTuft = baseWorld.xz - uPlayerPos;
@@ -2174,11 +2338,11 @@ function applyGrassWindShader(material, sharedUniforms) {
           float pushAmt = smoothstep(4.6, 0.38, pDist);
           pushAmt *= pushAmt;
           vec2 pushDir = pDist > 0.001 ? (toTuft / pDist) : vec2(1.0, 0.0);
-          vec2 pushXZ = pushDir * (pushAmt * 1.50 * hNorm);
+          vec2 pushXZ = pushDir * (pushAmt * 1.45 * hNorm);
 
           vec2 deltaXZ = vec2(windX, windZ) + pushXZ;
           float bendMag = length(deltaXZ);
-          float deltaY = -min(position.y * 0.50, bendMag * 0.28 * hNorm);
+          float deltaY = -min(max(0.0, position.y) * 0.48, bendMag * 0.28 * hNorm);
           vec3 worldDelta = vec3(deltaXZ.x, deltaY, deltaXZ.y);
 
           vec3 axX = instanceMatrix[0].xyz;
@@ -2188,8 +2352,8 @@ function applyGrassWindShader(material, sharedUniforms) {
           transformed.y += dot(worldDelta, axY) / max(dot(axY, axY), 0.0001);
           transformed.z += dot(worldDelta, axZ) / max(dot(axZ, axZ), 0.0001);
 
-          vGustShimmer = clamp((gust - 0.14) * 0.56 * bendMask, 0.0, 0.46);
-          // Subtle sunlit meadow patch noise ONLY on upper blades (roots stay 100% locked to #5e8c48!)
+          vGustShimmer = clamp((gust - 0.14) * 0.48 * bendMask, 0.0, 0.38);
+          // Subtle sunlit meadow patch warmth ONLY on upper blades (roots stay locked to #66964b!)
           float macroA = sin(baseWorld.x * 0.025 + cos(baseWorld.z * 0.022) * 1.6);
           float macroB = cos(baseWorld.z * 0.031 - baseWorld.x * 0.018);
           vMeadowPatch = (macroA * 0.6 + macroB * 0.4) * smoothstep(0.16, 0.88, hNorm);
@@ -2216,14 +2380,14 @@ function applyGrassWindShader(material, sharedUniforms) {
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        diffuseColor.rgb += vec3(0.055, 0.068, -0.018) * vMeadowPatch;
-        diffuseColor.rgb += vec3(0.22, 0.21, 0.06) * (vGustShimmer * uSunShimmer);`
+        diffuseColor.rgb += vec3(0.055, 0.072, -0.014) * vMeadowPatch;
+        diffuseColor.rgb += vec3(0.16, 0.18, 0.05) * (vGustShimmer * uSunShimmer);`
       );
   };
 }
 
-function applyLupineWindShader(material, sharedUniforms) {
-  material.customProgramCacheKey = () => 'sci_glade_lupine_wind_v3';
+function applyLupineWindShader(material, sharedUniforms, hSpan = 1.85, cacheKey = 'sci_glade_lupine_wind_v4') {
+  material.customProgramCacheKey = () => cacheKey;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = sharedUniforms.uTime;
     shader.uniforms.uWindStrength = sharedUniforms.uWindStrength;
@@ -2251,23 +2415,23 @@ function applyLupineWindShader(material, sharedUniforms) {
         `#include <begin_vertex>
         #ifdef USE_INSTANCING
           vec3 baseWorld = instanceMatrix[3].xyz;
-          float hNorm = clamp(position.y / 1.85, 0.0, 1.35);
+          float hNorm = clamp(max(0.0, position.y) / ${hSpan.toFixed(2)}, 0.0, 1.35);
           float bendMask = hNorm * hNorm;
 
-          float wavePhase = baseWorld.x * 0.042 - uTime * (1.85 + uWindStrength * 0.8)
-                          + sin(baseWorld.z * 0.056 + uTime * 0.54) * 1.6;
+          float wavePhase = baseWorld.x * 0.040 - uTime * (1.85 + uWindStrength * 0.8)
+                          + sin(baseWorld.z * 0.054 + uTime * 0.54) * 1.6;
           float gust = sin(wavePhase) * 0.52 + sin(wavePhase * 2.1 + baseWorld.z * 0.12) * 0.22 + 0.26;
-          float windX = gust * (0.28 + 0.34 * uWindStrength) * bendMask;
-          float windZ = cos(wavePhase * 0.82 + baseWorld.x * 0.09) * (0.12 * uWindStrength) * bendMask;
+          float windX = gust * (0.24 + 0.28 * uWindStrength) * bendMask;
+          float windZ = cos(wavePhase * 0.82 + baseWorld.x * 0.09) * (0.10 * uWindStrength) * bendMask;
 
           vec2 toFl = baseWorld.xz - uPlayerPos;
           float pDist = length(toFl);
           float pushAmt = smoothstep(3.8, 0.35, pDist);
           pushAmt *= pushAmt;
           vec2 pushDir = pDist > 0.001 ? (toFl / pDist) : vec2(1.0, 0.0);
-          vec2 pushXZ = pushDir * (pushAmt * 0.95 * hNorm);
+          vec2 pushXZ = pushDir * (pushAmt * 0.85 * hNorm);
 
-          vec3 worldDelta = vec3(windX + pushXZ.x, -min(position.y * 0.32, length(vec2(windX, windZ) + pushXZ) * 0.2), windZ + pushXZ.y);
+          vec3 worldDelta = vec3(windX + pushXZ.x, -min(max(0.0, position.y) * 0.30, length(vec2(windX, windZ) + pushXZ) * 0.18), windZ + pushXZ.y);
           vec3 axX = instanceMatrix[0].xyz;
           vec3 axY = instanceMatrix[1].xyz;
           vec3 axZ = instanceMatrix[2].xyz;
@@ -2279,14 +2443,25 @@ function applyLupineWindShader(material, sharedUniforms) {
   };
 }
 
-// Locked sphericalized volume normals + gentle leaf flutter for trees & feathery bushes!
-function applyLeafCanopyWindShader(material, sharedUniforms, cacheKey, heightStart = 2.0, heightSpan = 5.4, swayScale = 1.0, playerPush = false) {
+// Hemispherical canopy AO + warm sunlit top-rim wrap shader for luminous Tiny Glade puffs & bushes!
+function applyLeafCanopyWindShader(
+  material,
+  sharedUniforms,
+  cacheKey,
+  heightStart = 2.0,
+  heightSpan = 5.4,
+  swayScale = 1.0,
+  playerPush = false,
+  sunTintUniform = null
+) {
   material.customProgramCacheKey = () => cacheKey;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = sharedUniforms.uTime;
     shader.uniforms.uWindStrength = sharedUniforms.uWindStrength;
     shader.uniforms.uSunShimmer = sharedUniforms.uSunShimmer;
     shader.uniforms.uPlayerPos = sharedUniforms.uPlayerPos;
+    shader.uniforms.uCanopyBounceCol = sharedUniforms.uCanopyBounceCol;
+    shader.uniforms.uCanopySunCol = sunTintUniform || sharedUniforms.uCanopySunSage;
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -2295,41 +2470,53 @@ function applyLeafCanopyWindShader(material, sharedUniforms, cacheKey, heightSta
         uniform float uTime;
         uniform float uWindStrength;
         uniform vec2 uPlayerPos;
+        attribute float aPuffAO;
         varying float vCrownGust;
+        varying float vPuffAO;
+        varying float vCanopyH;
+        varying vec3 vCanopyWorldN;
         varying vec3 vLockedViewNormal;`
       )
       .replace(
         '#include <defaultnormal_vertex>',
         `#include <defaultnormal_vertex>
-        vLockedViewNormal = normalize(transformedNormal);`
+        vLockedViewNormal = normalize(transformedNormal);
+        vec3 canopyWN = objectNormal;
+        #ifdef USE_INSTANCING
+          canopyWN = mat3(instanceMatrix) * canopyWN;
+        #endif
+        canopyWN = mat3(modelMatrix) * canopyWN;
+        vCanopyWorldN = normalize(canopyWN);`
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vCrownGust = 0.0;
+        vPuffAO = aPuffAO;
+        vCanopyH = clamp((position.y - ${heightStart.toFixed(2)}) / ${heightSpan.toFixed(2)}, 0.0, 1.0);
         #ifdef USE_INSTANCING
           vec3 baseWorld = instanceMatrix[3].xyz;
           float hNorm = clamp((position.y - ${heightStart.toFixed(2)}) / ${heightSpan.toFixed(2)}, 0.0, 1.25);
           float swayMask = hNorm * hNorm;
 
-          float wavePhase = baseWorld.x * 0.042 - uTime * (1.65 + uWindStrength * 0.68)
+          float wavePhase = baseWorld.x * 0.040 - uTime * (1.60 + uWindStrength * 0.65)
                           + sin(baseWorld.z * 0.046 + uTime * 0.45) * 1.3;
           float gust = sin(wavePhase) * 0.55 + sin(wavePhase * 1.9 + baseWorld.z * 0.09) * 0.24 + 0.24;
-          float flutter = sin(uTime * 3.1 + position.x * 1.9 + position.z * 1.7 + baseWorld.x * 0.26)
-                        * 0.055 * uWindStrength * hNorm * ${swayScale.toFixed(2)};
+          float flutter = sin(uTime * 3.0 + position.x * 1.8 + position.z * 1.7 + baseWorld.x * 0.25)
+                        * 0.048 * uWindStrength * hNorm * ${swayScale.toFixed(2)};
 
           vec2 pushXZ = vec2(0.0);
           ${playerPush ? `
             vec2 toB = baseWorld.xz - uPlayerPos;
             float pd = length(toB);
             float pAmt = smoothstep(3.2, 0.4, pd);
-            pushXZ = (pd > 0.001 ? toB / pd : vec2(1.0, 0.0)) * (pAmt * pAmt * 0.65 * hNorm);
+            pushXZ = (pd > 0.001 ? toB / pd : vec2(1.0, 0.0)) * (pAmt * pAmt * 0.55 * hNorm);
           ` : ''}
 
           vec3 worldDelta = vec3(
-            gust * (0.20 + 0.24 * uWindStrength) * swayMask * ${swayScale.toFixed(2)} + flutter + pushXZ.x,
-            flutter * 0.28,
-            cos(wavePhase * 0.72 + baseWorld.x * 0.06) * (0.09 * uWindStrength) * swayMask * ${swayScale.toFixed(2)} + flutter * 0.5 + pushXZ.y
+            gust * (0.18 + 0.22 * uWindStrength) * swayMask * ${swayScale.toFixed(2)} + flutter + pushXZ.x,
+            flutter * 0.24,
+            cos(wavePhase * 0.72 + baseWorld.x * 0.06) * (0.08 * uWindStrength) * swayMask * ${swayScale.toFixed(2)} + flutter * 0.45 + pushXZ.y
           );
 
           vec3 axX = instanceMatrix[0].xyz;
@@ -2348,7 +2535,12 @@ function applyLeafCanopyWindShader(material, sharedUniforms, cacheKey, heightSta
         '#include <common>',
         `#include <common>
         uniform float uSunShimmer;
+        uniform vec3 uCanopyBounceCol;
+        uniform vec3 uCanopySunCol;
         varying float vCrownGust;
+        varying float vPuffAO;
+        varying float vCanopyH;
+        varying vec3 vCanopyWorldN;
         varying vec3 vLockedViewNormal;`
       )
       .replace(
@@ -2360,9 +2552,22 @@ function applyLeafCanopyWindShader(material, sharedUniforms, cacheKey, heightSta
         }`
       )
       .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        vec3 cWN = length(vCanopyWorldN) > 0.001 ? normalize(vCanopyWorldN) : vec3(0.0, 1.0, 0.0);
+        float hemiY = clamp(cWN.y * 0.5 + 0.5, 0.0, 1.0);
+        float sunWrap = smoothstep(-0.28, 0.85, dot(cWN, normalize(vec3(-0.32, 0.84, 0.44))));
+        // Soft cool-sage underside bounce eliminates dark muddy interiors completely!
+        vec3 coolBounce = uCanopyBounceCol * (0.24 * (1.0 - hemiY * 0.55) * mix(0.72, 1.0, vPuffAO));
+        // Warm sunlit creamy top-rim wrap lifts puff tops cleanly like Photo 4!
+        float topRim = sunWrap * (0.36 + 0.64 * vCanopyH) * mix(0.62, 1.0, vPuffAO);
+        vec3 warmRim = uCanopySunCol * (0.22 * topRim * (0.68 + 0.32 * uSunShimmer));
+        totalEmissiveRadiance += diffuseColor.rgb * (coolBounce + warmRim);`
+      )
+      .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        diffuseColor.rgb += vec3(0.14, 0.14, 0.045) * (vCrownGust * uSunShimmer);`
+        diffuseColor.rgb += vec3(0.08, 0.09, 0.03) * (vCrownGust * uSunShimmer);`
       );
   };
 }
@@ -2382,13 +2587,12 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
   const layer12_weatherWind = new T.Group();
   layer12_weatherWind.name = 'layer12_weatherWind';
 
-  // Procedural hand-painted alpha CanvasTextures!
+  // Procedural hand-painted alpha CanvasTextures (NO grass sticker texture — grass is pure 3D blades!)
   const leafClusterTex = makeLeafClusterTex(T, false);
   const leafClusterBlossomTex = makeLeafClusterTex(T, true);
   const pineBoughTex = makePineBoughTex(T);
   const strandSprigTex = makeStrandSprigTex(T, false);
   const strandSprigBlossomTex = makeStrandSprigTex(T, true);
-  const grassRibbonTex = makeGrassRibbonTex(T);
 
   const smokeTex =
     typeof textures?.makeSmokePuffTex === 'function'
@@ -2400,65 +2604,83 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
       ? textures.makeLightGlowTex('#ffffff')
       : makeFallbackRadialTex(T, 'rgba(255,255,255,0.95)', 'rgba(255,248,215,0.38)');
 
+  const baseBounceCol = new T.Color('#6ea87e');
+  const baseSunSageCol = new T.Color('#e0f2b0');
+  const baseSunBlossomCol = new T.Color('#fbfdf0');
+  const sunsetBounceCol = new T.Color('#6d6e68');
+  const sunsetSunCol = new T.Color('#ffdfb0');
+  const nightBounceCol = new T.Color('#284458');
+  const nightSunCol = new T.Color('#4a6e8a');
+  const rainBounceCol = new T.Color('#4a7268');
+  const rainSunCol = new T.Color('#9abca8');
+
   const sharedUniforms = {
     uTime: { value: 0 },
     uWindStrength: { value: 1.0 },
     uPlayerPos: { value: new T.Vector2(-999, -999) },
     uSunShimmer: { value: 1.0 },
+    uCanopyBounceCol: { value: baseBounceCol.clone() },
+    uCanopySunSage: { value: baseSunSageCol.clone() },
+    uCanopySunBlossom: { value: baseSunBlossomCol.clone() },
   };
 
   const dummy = new T.Object3D();
   const tmpColor = new T.Color();
 
-  // Shared Materials (Silky WebGL Draw Calls!)
+  // Shared Materials (alphaTest: 0.38 + alphaToCoverage when supported on leaf crowns!)
   const trunkMat = new T.MeshLambertMaterial({ vertexColors: true });
   const boulderMat = new T.MeshLambertMaterial({ vertexColors: true });
 
-  const oakLeafMat = new T.MeshLambertMaterial({
+  const enableA2C = (mat) => {
+    if ('alphaToCoverage' in mat) mat.alphaToCoverage = true;
+    return mat;
+  };
+
+  const oakLeafMat = enableA2C(new T.MeshLambertMaterial({
     map: leafClusterTex,
-    alphaTest: 0.42,
+    alphaTest: 0.38,
     side: T.DoubleSide,
     vertexColors: true,
-  });
-  applyLeafCanopyWindShader(oakLeafMat, sharedUniforms, 'sci_glade_leaf_oak_v3', 2.2, 5.4, 1.0);
+  }));
+  applyLeafCanopyWindShader(oakLeafMat, sharedUniforms, 'sci_glade_leaf_oak_v4', 2.2, 5.4, 1.0, false, sharedUniforms.uCanopySunSage);
 
-  const blossomLeafMat = new T.MeshLambertMaterial({
+  const blossomLeafMat = enableA2C(new T.MeshLambertMaterial({
     map: leafClusterBlossomTex,
-    alphaTest: 0.42,
+    alphaTest: 0.38,
     side: T.DoubleSide,
     vertexColors: true,
-  });
-  applyLeafCanopyWindShader(blossomLeafMat, sharedUniforms, 'sci_glade_leaf_blossom_v3', 2.2, 5.4, 1.04);
+  }));
+  applyLeafCanopyWindShader(blossomLeafMat, sharedUniforms, 'sci_glade_leaf_blossom_v4', 2.2, 5.4, 1.04, false, sharedUniforms.uCanopySunBlossom);
 
-  const pineBoughMat = new T.MeshLambertMaterial({
+  const pineBoughMat = enableA2C(new T.MeshLambertMaterial({
     map: pineBoughTex,
-    alphaTest: 0.40,
+    alphaTest: 0.38,
     side: T.DoubleSide,
     vertexColors: true,
-  });
-  applyLeafCanopyWindShader(pineBoughMat, sharedUniforms, 'sci_glade_pine_bough_v3', 1.8, 6.4, 0.82);
+  }));
+  applyLeafCanopyWindShader(pineBoughMat, sharedUniforms, 'sci_glade_pine_bough_v4', 1.8, 6.4, 0.82, false, sharedUniforms.uCanopySunSage);
 
-  const strandBushMat = new T.MeshLambertMaterial({
+  const strandBushMat = enableA2C(new T.MeshLambertMaterial({
     map: strandSprigTex,
     alphaTest: 0.36,
     side: T.DoubleSide,
     vertexColors: true,
-  });
-  applyLeafCanopyWindShader(strandBushMat, sharedUniforms, 'sci_glade_strand_bush_v4', 0.05, 1.48, 0.62, true);
+  }));
+  applyLeafCanopyWindShader(strandBushMat, sharedUniforms, 'sci_glade_strand_bush_v5', 0.05, 1.48, 0.56, true, sharedUniforms.uCanopySunSage);
 
-  const strandBushBlossomMat = new T.MeshLambertMaterial({
+  const strandBushBlossomMat = enableA2C(new T.MeshLambertMaterial({
     map: strandSprigBlossomTex,
     alphaTest: 0.36,
     side: T.DoubleSide,
     vertexColors: true,
-  });
-  applyLeafCanopyWindShader(strandBushBlossomMat, sharedUniforms, 'sci_glade_strand_bush_blossom_v4', 0.05, 1.48, 0.62, true);
+  }));
+  applyLeafCanopyWindShader(strandBushBlossomMat, sharedUniforms, 'sci_glade_strand_bush_blossom_v5', 0.05, 1.48, 0.56, true, sharedUniforms.uCanopySunBlossom);
 
-  // Palettes (Sunlit Sage-Green Oaks, Warm Golden-Olive Oaks, White-Blossom-Speckled Trees!)
-  const sageOakTints = ['#e6f2cf', '#dcebc2', '#eef5d8', '#d4e6bc'];
-  const goldenOliveTints = ['#efe4a4', '#e5da94', '#f4e8ac', '#d8d68c'];
-  const blossomTints = ['#ffffff', '#f8faec', '#fff8ee', '#f2f7e8'];
-  const pineTints = ['#f2f8ec', '#e5f1e2', '#daeadd', '#eef4e0'];
+  // Luminous pastel instance tints (multiply near-white leaf textures & exact Photo 4 vertex ramps!)
+  const sageOakTints = ['#ffffff', '#f5fdec', '#edf9e6', '#fcfef4'];
+  const goldenOliveTints = ['#fff8de', '#f9f2ca', '#fffbe6', '#f2f0ca'];
+  const blossomTints = ['#ffffff', '#fcfef7', '#fffaf4', '#f8fcf4'];
+  const pineTints = ['#f8fcf4', '#edf7ec', '#e5f2ea', '#f4faee'];
 
   // Shared tree geometry prototypes (ZERO spheres, ZERO cones anywhere!)
   const heroOakSkelA = createForkedOakSkeleton(T, 0x1a201, 'hero');
@@ -2489,12 +2711,12 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
     const oaksSplitA = geos.oakCrownB ? oaksA.filter((_, i) => i % 2 === 0) : oaksA;
     const oaksSplitB = geos.oakCrownB ? oaksA.filter((_, i) => i % 2 === 1) : [];
 
-    const addInstanced = (geo, mat, items, tinted, label) => {
+    const addInstanced = (geo, mat, items, tinted, label, receiveShadowFlag = false) => {
       if (!items.length || !geo) return null;
       if (chunked) {
         return addChunkedInstancedMeshes(T, parentGroup, items, geo, mat, `${namePrefix}_${label}`, {
           castShadow,
-          receiveShadow: true,
+          receiveShadow: receiveShadowFlag,
           windPad: 2.2,
           getMatrix(it, d) {
             d.position.set(it.x, it.y || 0, it.z);
@@ -2507,7 +2729,7 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
       const im = new T.InstancedMesh(geo, mat, items.length);
       im.name = `${namePrefix}_${label}`;
       im.castShadow = castShadow;
-      im.receiveShadow = true;
+      im.receiveShadow = receiveShadowFlag;
       im.frustumCulled = false;
 
       for (let i = 0; i < items.length; i++) {
@@ -2530,32 +2752,33 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
 
     const deciduous = [...oaksA, ...blossoms];
     if (geos.oakTrunkB) {
-      addInstanced(geos.oakTrunk, trunkMat, oaksSplitA, false, 'oak_trunks_a');
-      addInstanced(geos.oakTrunkB, trunkMat, oaksSplitB, false, 'oak_trunks_b');
-      addInstanced(geos.oakTrunk, trunkMat, blossoms, false, 'blossom_trunks');
+      addInstanced(geos.oakTrunk, trunkMat, oaksSplitA, false, 'oak_trunks_a', true);
+      addInstanced(geos.oakTrunkB, trunkMat, oaksSplitB, false, 'oak_trunks_b', true);
+      addInstanced(geos.oakTrunk, trunkMat, blossoms, false, 'blossom_trunks', true);
     } else {
-      addInstanced(geos.oakTrunk, trunkMat, deciduous, false, 'deciduous_trunks');
+      addInstanced(geos.oakTrunk, trunkMat, deciduous, false, 'deciduous_trunks', true);
     }
 
-    addInstanced(geos.oakCrown, oakLeafMat, oaksSplitA, true, 'oak_leaves_a');
-    if (geos.oakCrownB) addInstanced(geos.oakCrownB, oakLeafMat, oaksSplitB, true, 'oak_leaves_b');
-    addInstanced(geos.blossomCrown, blossomLeafMat, blossoms, true, 'blossom_leaves');
-    addInstanced(geos.pineTrunk, trunkMat, pines, false, 'pine_trunks');
-    addInstanced(geos.pineCrown, pineBoughMat, pines, true, 'pine_boughs');
+    // receiveShadow = false on ALL tree leaf/bough crowns so dark muddy self-shadow stripes vanish!
+    addInstanced(geos.oakCrown, oakLeafMat, oaksSplitA, true, 'oak_leaves_a', false);
+    if (geos.oakCrownB) addInstanced(geos.oakCrownB, oakLeafMat, oaksSplitB, true, 'oak_leaves_b', false);
+    addInstanced(geos.blossomCrown, blossomLeafMat, blossoms, true, 'blossom_leaves', false);
+    addInstanced(geos.pineTrunk, trunkMat, pines, false, 'pine_trunks', true);
+    addInstanced(geos.pineCrown, pineBoughMat, pines, true, 'pine_boughs', false);
   };
 
   // =========================================================================
-  // LAYER 10 · 20K VELVET GRASS CARPET, FEATHERY BUSHES, LUPINES, PETALS & 14 TREES
+  // LAYER 10 · 28K 3D INDIVIDUAL GRASS BLADES (~168K BLADES!), BUSHES, LUPINES & BLOSSOMS
   // =========================================================================
   const rng10 = createRng(0x10f011a6);
 
-  // 10A. ~20,000 Overlapping Painted Wide Watercolor Grass Ribbon Cards!
+  // 10A. 28,000 Pure 3D Curved Multi-Blade Grass Tufts (6 blades/tuft ≈ 168,000 blades!)
   const grassCandidates = [];
-  const grassStep = 1.92;
-  for (let z = 24.4; z <= 330.0; z += grassStep) {
-    for (let x = 24.4; x <= WORLD_W - 24.4; x += grassStep) {
-      const jx = x + (rng10() - 0.5) * 1.72;
-      const jz = z + (rng10() - 0.5) * 1.72;
+  const grassStep = 1.54;
+  for (let z = 24.2; z <= 331.0; z += grassStep) {
+    for (let x = 24.2; x <= WORLD_W - 24.2; x += grassStep) {
+      const jx = x + (rng10() - 0.5) * 1.38;
+      const jz = z + (rng10() - 0.5) * 1.38;
       if (!isAllowedGrassSpot(jx, jz)) continue;
 
       const patch = fbm2D(jx, jz, 0.030, 701);
@@ -2563,29 +2786,28 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
       const nearWall = wallDist < 4.5;
       const nearEdge =
         isRoadOrPlaza(jx, jz, 3.0) || isBuildingFootprint(jx, jz, 3.4) || isBeachOrSea(jx, jz, 8.8);
-      const score = patch * 0.65 + rng10() * 0.45 + (nearWall ? 0.32 : 0) + (nearEdge ? 0.12 : 0);
+      const score = patch * 0.65 + rng10() * 0.45 + (nearWall ? 0.34 : 0) + (nearEdge ? 0.10 : 0);
       grassCandidates.push({ x: jx, z: jz, score, patch, nearWall, nearEdge, wallDist });
     }
   }
 
   grassCandidates.sort((a, b) => b.score - a.score);
-  const TARGET_GRASS = 20000;
+  const TARGET_GRASS = 28000;
   const grassSpots = grassCandidates.slice(0, Math.min(TARGET_GRASS, grassCandidates.length));
 
-  const grassGeo = createGrassRibbonCardPairGeo(T);
+  const grassGeo = createIndividual3DGrassTuftGeo(T);
   const grassMat = new T.MeshLambertMaterial({
-    map: grassRibbonTex,
-    alphaTest: 0.34,
+    vertexColors: true,
     side: T.DoubleSide,
   });
   applyGrassWindShader(grassMat, sharedUniforms);
 
-  const grassTints = ['#ffffff', '#fcfef6', '#f7fbf0', '#fefdf4', '#f5faee'];
+  const grassTints = ['#ffffff', '#f8fdec', '#f3fae5', '#fffef4', '#eef8e2'];
   const grassItems = grassSpots.map((sp) => {
-    const baseXZ = 1.04 + rng10() * 0.56;
-    const wallBoost = sp.nearWall ? lerp(1.38, 1.0, clamp(sp.wallDist / 4.5, 0, 1)) : 1.0;
-    const edgeTaper = sp.nearEdge && !sp.nearWall ? 0.72 + rng10() * 0.16 : 1.0;
-    const scaleY = (0.76 + sp.patch * 0.52) * (0.85 + rng10() * 0.30) * wallBoost * edgeTaper;
+    const baseXZ = 1.02 + rng10() * 0.54;
+    const wallBoost = sp.nearWall ? lerp(1.36, 1.0, clamp(sp.wallDist / 4.5, 0, 1)) : 1.0;
+    const edgeTaper = sp.nearEdge && !sp.nearWall ? 0.76 + rng10() * 0.16 : 1.0;
+    const scaleY = (0.78 + sp.patch * 0.48) * (0.85 + rng10() * 0.30) * wallBoost * edgeTaper;
     return {
       x: sp.x,
       z: sp.z,
@@ -2596,7 +2818,7 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
     };
   });
 
-  addChunkedInstancedMeshes(T, layer10_foliage, grassItems, grassGeo, grassMat, 'meadow_velvet_grass_ribbons', {
+  addChunkedInstancedMeshes(T, layer10_foliage, grassItems, grassGeo, grassMat, 'meadow_3d_grass_blades', {
     castShadow: false,
     receiveShadow: true,
     windPad: 1.5,
@@ -2680,18 +2902,18 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
     createStrandTuftBushGeo(T, 0xb05403, 2),
   ];
 
-  // Cohesive olive / sage / emerald / warm-blossom shrub palettes
+  // Luminous pastel sunlit bush instance tints (keep vertex AO #4e824c -> #b5e078 vivid!)
   const bushPaletteGroups = [
-    { name: 'olive',   blossom: false, tints: ['#c8ca82', '#bcc176', '#d2cf8a'] },
-    { name: 'sage',    blossom: false, tints: ['#d2e4ba', '#c3d9ad', '#dce9c8'] },
-    { name: 'emerald', blossom: false, tints: ['#a4d49a', '#92c88c', '#b4dca8'] },
-    { name: 'blossom', blossom: true,  tints: ['#fff2e0', '#fbe4cc', '#fff7eb'] },
+    { name: 'sage',    blossom: false, tints: ['#ffffff', '#f4fded', '#edf8e6'] },
+    { name: 'lime',    blossom: false, tints: ['#f8fde8', '#eef9e0', '#fcfeec'] },
+    { name: 'mint',    blossom: false, tints: ['#edf9ee', '#e6f6e9', '#f2fbf2'] },
+    { name: 'blossom', blossom: true,  tints: ['#ffffff', '#fffaf6', '#fafdf4'] },
   ];
 
   // Tight multi-bush organic clusters (3–6 sub-bushes per clump at 0.55..1.05u offsets!)
   const bushBuckets = [
     [[], [], []], // plain leaf variants 0,1,2
-    [[], [], []], // warm-blossom variants 0,1,2
+    [[], [], []], // white/coral blossom variants 0,1,2
   ];
   for (let i = 0; i < chosenBushes.length; i++) {
     const cb = chosenBushes[i];
@@ -2703,23 +2925,22 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
       let sz = cb.z;
       if (k > 0) {
         const ang = clumpAngle0 + (k - 1) * (Math.PI * 2 / Math.max(1, subCount - 1)) + (rng10() - 0.5) * 0.55;
-        const off = 0.55 + rng10() * 0.50; // strictly 0.55..1.05u tight organic cluster offset
+        const off = 0.55 + rng10() * 0.50;
         sx = cb.x + Math.cos(ang) * off;
         sz = cb.z + Math.sin(ang) * off;
       }
       if (!isValidBushSpot(sx, sz)) continue;
-      // Mix all 3 variants + gently mix palettes within each clump
       const variant = (i + k) % 3;
-      const gIdx = rng10() < 0.65 ? baseGroupIdx : Math.floor(rng10() * bushPaletteGroups.length);
+      const gIdx = rng10() < 0.60 ? baseGroupIdx : Math.floor(rng10() * bushPaletteGroups.length);
       const pal = bushPaletteGroups[gIdx];
-      const baseS = k === 0 ? 0.96 + rng10() * 0.34 : 0.72 + rng10() * 0.42;
+      const baseS = k === 0 ? 1.02 + rng10() * 0.34 : 0.78 + rng10() * 0.42;
       const entry = {
         x: sx,
         z: sz,
         y: 0.0,
-        sx: baseS * (0.92 + rng10() * 0.18),
-        sy: baseS * (0.78 + rng10() * 0.42), // varied heights within clump
-        sz: baseS * (0.92 + rng10() * 0.18),
+        sx: baseS * (0.94 + rng10() * 0.16),
+        sy: baseS * (0.80 + rng10() * 0.36),
+        sz: baseS * (0.94 + rng10() * 0.16),
         rotY: rng10() * Math.PI * 2,
         tint: pal.tints[Math.floor(rng10() * pal.tints.length)],
       };
@@ -2733,7 +2954,7 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
     for (let v = 0; v < 3; v++) {
       addChunkedInstancedMeshes(T, layer10_foliage, bushBuckets[bIdx][v], strandBushGeos[v], mat, `${tag}_v${v}`, {
         castShadow: true,
-        receiveShadow: true,
+        receiveShadow: false,
         windPad: 0.95,
         getMatrix(it, d) {
           d.position.set(it.x, it.y, it.z);
@@ -2747,50 +2968,86 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
     }
   }
 
-  // 10C. Tall Purple / Lavender / Lilac Lupine Flower Spires (~240 clumps rising from bushes & walls!)
+  // 10C. Tall Purple / Lilac Lupine Flower Spires & Nestled White / Coral Blossoms!
   const lupinePalettes = [
-    new T.Color('#805cc9'), // rich purple lupine
-    new T.Color('#a486e4'), // soft lavender
-    new T.Color('#c2a8f2'), // pastel lilac
-    new T.Color('#9274dc'), // periwinkle violet
-    new T.Color('#d2bbf0'), // blush cream-lilac
+    new T.Color('#6f52d6'), // vivid iris-purple lupine (Photo 4!)
+    new T.Color('#8c6be8'), // bright lilac-violet
+    new T.Color('#b698f8'), // soft sunlit lavender
+    new T.Color('#7f60e2'), // vibrant periwinkle
+    new T.Color('#ccb6fa'), // creamy pastel lilac
+  ];
+  const blossomPalettes = [
+    new T.Color('#fffdf8'), // crisp ivory-white blossom
+    new T.Color('#f4f9f0'), // pale mint-white blossom
+    new T.Color('#f27a66'), // vibrant coral wildflower
+    new T.Color('#f69a7c'), // soft salmon-coral
+    new T.Color('#f9b99c'), // warm peach-coral
   ];
   const lupineSpots = [];
   const lupineHash = createSpatialHash(2.4);
+  const blossomSpots = [];
+  const blossomHash = createSpatialHash(2.0);
 
-  const tryAddLupine = (lx, lz, scaleMin = 0.82, scaleMax = 1.24) => {
+  const tryAddLupine = (lx, lz, scaleMin = 0.84, scaleMax = 1.28) => {
     if (!isAllowedGrassSpot(lx, lz)) return false;
-    if (isEastRaceRoad(lx, lz, 0) || isInsideLagoon(lx, lz, 3.0)) return false;
+    if (isGarageRaceRoad(lx, lz, 0.4) || isInsideRiver(lx, lz, 1.8) || isInsideLagoon(lx, lz, 3.0)) return false;
+    if (isCabinPaddock(lx, lz, 0.6) || isHomesteadFarmLane(lx, lz, 0.6)) return false;
     if (isRoadOrPlaza(lx, lz, 1.4) || isBuildingFootprint(lx, lz, 1.9) || isWallFootprint(lx, lz, 1.0)) {
       return false;
     }
-    if (lupineHash.hasNeighborWithin(lx, lz, 1.15)) return false;
+    if (lupineHash.hasNeighborWithin(lx, lz, 1.05)) return false;
     lupineHash.add(lx, lz);
     const s = scaleMin + rng10() * (scaleMax - scaleMin);
     lupineSpots.push({
       x: lx,
       z: lz,
       s,
-      sy: s * (0.94 + rng10() * 0.22),
+      sy: s * (0.94 + rng10() * 0.24),
       rotY: rng10() * Math.PI * 2,
       colIdx: Math.floor(rng10() * lupinePalettes.length),
     });
     return true;
   };
 
-  // Rising right out of every feathery bush!
+  const tryAddBlossom = (bx, bz, scaleMin = 0.82, scaleMax = 1.32) => {
+    if (!isAllowedGrassSpot(bx, bz)) return false;
+    if (isGarageRaceRoad(bx, bz, 0.4) || isInsideRiver(bx, bz, 1.8) || isInsideLagoon(bx, bz, 3.0)) return false;
+    if (isCabinPaddock(bx, bz, 0.6) || isHomesteadFarmLane(bx, bz, 0.6)) return false;
+    if (isRoadOrPlaza(bx, bz, 1.3) || isBuildingFootprint(bx, bz, 1.8) || isWallFootprint(bx, bz, 0.9)) {
+      return false;
+    }
+    if (blossomHash.hasNeighborWithin(bx, bz, 0.95)) return false;
+    blossomHash.add(bx, bz);
+    const s = scaleMin + rng10() * (scaleMax - scaleMin);
+    blossomSpots.push({
+      x: bx,
+      z: bz,
+      s,
+      sy: s * (0.88 + rng10() * 0.26),
+      rotY: rng10() * Math.PI * 2,
+      colIdx: Math.floor(rng10() * blossomPalettes.length),
+    });
+    return true;
+  };
+
+  // Nestled lupine spikes & white/coral blossoms hugging every leafy bush!
   for (let i = 0; i < chosenBushes.length; i++) {
     const cb = chosenBushes[i];
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < 3; k++) {
       const ang = rng10() * Math.PI * 2;
-      const dist = 0.45 + rng10() * 1.15;
-      tryAddLupine(cb.x + Math.cos(ang) * dist, cb.z + Math.sin(ang) * dist, 0.90, 1.32);
+      const dist = 0.42 + rng10() * 1.45;
+      tryAddLupine(cb.x + Math.cos(ang) * dist, cb.z + Math.sin(ang) * dist, 0.92, 1.36);
+    }
+    for (let k = 0; k < 3; k++) {
+      const ang = rng10() * Math.PI * 2;
+      const dist = 0.65 + rng10() * 1.85;
+      tryAddBlossom(cb.x + Math.cos(ang) * dist, cb.z + Math.sin(ang) * dist, 0.85, 1.34);
     }
   }
   // Along ALL stone walls, fences & outcrops
   for (let i = 0; i < WALLS.length; i++) {
     const w = WALLS[i];
-    const perimCount = Math.max(4, Math.round((w.w + w.d) * 0.42));
+    const perimCount = Math.max(4, Math.round((w.w + w.d) * 0.44));
     for (let k = 0; k < perimCount; k++) {
       const side = k % 4;
       let lx = w.x;
@@ -2799,19 +3056,18 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
       else if (side === 1) { lx += (rng10() - 0.5) * (w.w + 2); lz += w.d * 0.5 + 1.5 + rng10() * 1.2; }
       else if (side === 2) { lx -= w.w * 0.5 + 1.5 + rng10() * 1.2; lz += (rng10() - 0.5) * (w.d + 2); }
       else { lx += w.w * 0.5 + 1.5 + rng10() * 1.2; lz += (rng10() - 0.5) * (w.d + 2); }
-      tryAddLupine(lx, lz, 0.85, 1.25);
+      tryAddLupine(lx, lz, 0.86, 1.28);
+      tryAddBlossom(lx + (rng10() - 0.5) * 1.4, lz + (rng10() - 0.5) * 1.4, 0.82, 1.25);
     }
   }
   // Around circular plaza stone ring wall
   for (let k = 0; k < 30; k++) {
     const ang = (k / 30) * Math.PI * 2 + (rng10() - 0.5) * 0.1;
     if (isPlazaWallGap(ang)) continue;
-    tryAddLupine(
-      PLAZA.x + Math.cos(ang) * (PLAZA_WALL_R + 1.8 + rng10() * 1.4),
-      PLAZA.z + Math.sin(ang) * (PLAZA_WALL_R + 1.8 + rng10() * 1.4),
-      0.86,
-      1.24
-    );
+    const px = PLAZA.x + Math.cos(ang) * (PLAZA_WALL_R + 1.8 + rng10() * 1.4);
+    const pz = PLAZA.z + Math.sin(ang) * (PLAZA_WALL_R + 1.8 + rng10() * 1.4);
+    tryAddLupine(px, pz, 0.88, 1.26);
+    tryAddBlossom(px + (rng10() - 0.5) * 1.6, pz + (rng10() - 0.5) * 1.6, 0.82, 1.26);
   }
 
   // 10D. 14 Thoughtfully Placed Hero Interior Accent Trees (Zero Door / Sightline / Race-Road Blocking!)
@@ -2908,7 +3164,7 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
   );
 
   // 10E. Scattered Tiny Flat Fallen Petals / Blossoms Around Bushes, Walls & Blossom Trees!
-  const petalPalettes = ['#fffdf5', '#f8ece2', '#f6c298', '#e5d4f8', '#fdebd4', '#f7dce0'];
+  const petalPalettes = ['#fffdf5', '#f8ece2', '#f49a80', '#e5d4f8', '#f27c68', '#f7dce0'];
   const petalPositions = [];
   const pushPetalsAround = (cx, cz, count, minR, maxR) => {
     for (let k = 0; k < count; k++) {
@@ -2917,7 +3173,8 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
       const px = cx + Math.cos(a) * d;
       const pz = cz + Math.sin(a) * d;
       if (!isInsidePlayableMeadow(px, pz)) continue;
-      if (isEastRaceRoad(px, pz, 0) || isInsideLagoon(px, pz, 2.5)) continue;
+      if (isGarageRaceRoad(px, pz, 0.2) || isInsideRiver(px, pz, 1.8) || isInsideLagoon(px, pz, 2.5)) continue;
+      if (isCabinPaddock(px, pz, 0.4) || isHomesteadFarmLane(px, pz, 0.4)) continue;
       if (isBuildingFootprint(px, pz, 0.8) || isBeachOrSea(px, pz, 5.5)) continue;
       petalPositions.push({
         x: px,
@@ -2985,8 +3242,11 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
 
   function isInnerForestBelt(x, z) {
     if (isWaterfallFrameOpen(x, z)) return false;
-    if (isEastRaceRoad(x, z, 2.0)) return false; // clean tunnel gap through border trees for East race road!
+    if (isGarageRaceRoad(x, z, 2.5)) return false; // clean tunnel gap for South-then-East garage road!
+    if (isInsideRiver(x, z, 2.2)) return false;
     if (isInsideLagoon(x, z, 4.0)) return false;
+    if (isCabinPaddock(x, z, 2.5)) return false;
+    if (isHomesteadFarmLane(x, z, 2.5)) return false;
     if (x > 492 && z > 216) return false;
     if (x > 180 && z >= coastZ(x) - 4.0) return false;
     if (isWallFootprint(x, z, 1.5) || isRoadOrPlaza(x, z, 2.0) || isBuildingFootprint(x, z, 2.4)) {
@@ -3002,7 +3262,8 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
 
   function isOuterForestBelt(x, z) {
     if (isWaterfallFrameOpen(x, z)) return false;
-    if (isEastRaceRoad(x, z, 2.0)) return false; // keep East race road tunnel open past border trees!
+    if (isGarageRaceRoad(x, z, 2.5)) return false;
+    if (isInsideRiver(x, z, 2.2)) return false;
     if (isInsideLagoon(x, z, 4.0)) return false;
     if (x > 480 && z > 212) return false;
     if (x >= 180 && z > 224) return false;
@@ -3156,8 +3417,11 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
     else if (band === 2) { sx = 494 + rng11() * 16; sz = 16 + rng11() * 198; }
     else { sx = 12 + rng11() * 166; sz = 326 + rng11() * 14; }
     if (isWaterfallFrameOpen(sx, sz)) continue;
-    if (isEastRaceRoad(sx, sz, 0.8)) continue;
+    if (isGarageRaceRoad(sx, sz, 1.0)) continue;
+    if (isInsideRiver(sx, sz, 1.8)) continue;
     if (isInsideLagoon(sx, sz, 3.6)) continue;
+    if (isCabinPaddock(sx, sz, 1.2)) continue;
+    if (isHomesteadFarmLane(sx, sz, 1.2)) continue;
     if (sx > 494 && sz > 214) continue;
     if (sx > 180 && sz >= coastZ(sx) - 3.5) continue;
     if (isRoadOrPlaza(sx, sz, 1.8) || isBuildingFootprint(sx, sz, 2.2) || isWallFootprint(sx, sz, 1.1)) continue;
@@ -3184,7 +3448,7 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
     for (let v = 0; v < 3; v++) {
       addChunkedInstancedMeshes(T, layer11_borderForest, borderShrubBuckets[bIdx][v], strandBushGeos[v], mat, `${tag}_v${v}`, {
         castShadow: false,
-        receiveShadow: true,
+        receiveShadow: false,
         windPad: 1.2,
         getMatrix(it, d) {
           d.position.set(it.x, it.y, it.z);
@@ -3203,8 +3467,11 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
   const borderBoulders = [];
   const addBoulder = (x, z, sMin = 0.88, sMax = 1.78) => {
     if (x > 494 && z > 214) return;
-    if (isEastRaceRoad(x, z, 1.0)) return;
+    if (isGarageRaceRoad(x, z, 1.2)) return;
+    if (isInsideRiver(x, z, 1.8)) return;
     if (isInsideLagoon(x, z, 3.8)) return;
+    if (isCabinPaddock(x, z, 1.0)) return;
+    if (isHomesteadFarmLane(x, z, 1.0)) return;
     if (x > 180 && z >= coastZ(x) - 3.0) return;
     if (isRoadOrPlaza(x, z, 2.2) || isBuildingFootprint(x, z, 2.0)) return;
     for (let i = 0; i < borderBoulders.length; i++) {
@@ -3270,11 +3537,11 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
       vertexColors: true,
       side: T.DoubleSide,
     });
-    applyLupineWindShader(lupineMat, sharedUniforms);
+    applyLupineWindShader(lupineMat, sharedUniforms, 1.85, 'sci_glade_lupine_wind_v4');
 
     addChunkedInstancedMeshes(T, layer10_foliage, lupineSpots, lupineGeo, lupineMat, 'lupine_flower_spires', {
       castShadow: false,
-      receiveShadow: true,
+      receiveShadow: false,
       windPad: 0.9,
       buildGeoForChunk(chunkItems) {
         const g = new T.BufferGeometry();
@@ -3292,6 +3559,46 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
         }
         g.setAttribute('aFloretColor', new T.InstancedBufferAttribute(fColors, 3));
         if (lupineGeo.boundingSphere) g.boundingSphere = lupineGeo.boundingSphere.clone();
+        else g.computeBoundingSphere();
+        return g;
+      },
+      getMatrix(it, d) {
+        d.position.set(it.x, 0.0, it.z);
+        d.rotation.set(0, it.rotY, 0);
+        d.scale.set(it.s, it.sy, it.s);
+      },
+    });
+  }
+
+  // Build nestled White & Coral Wildflower Blossom Clumps across 6×4 chunks!
+  if (blossomSpots.length > 0) {
+    const blossomGeo = createWildflowerBlossomClumpGeo(T);
+    const blossomMat = new T.MeshLambertMaterial({
+      vertexColors: true,
+      side: T.DoubleSide,
+    });
+    applyLupineWindShader(blossomMat, sharedUniforms, 0.85, 'sci_glade_blossom_wind_v4');
+
+    addChunkedInstancedMeshes(T, layer10_foliage, blossomSpots, blossomGeo, blossomMat, 'wildflower_blossom_clumps', {
+      castShadow: false,
+      receiveShadow: false,
+      windPad: 0.7,
+      buildGeoForChunk(chunkItems) {
+        const g = new T.BufferGeometry();
+        g.setAttribute('position', blossomGeo.attributes.position);
+        g.setAttribute('normal', blossomGeo.attributes.normal);
+        g.setAttribute('color', blossomGeo.attributes.color);
+        g.setAttribute('aPetalMask', blossomGeo.attributes.aPetalMask);
+        if (blossomGeo.index) g.setIndex(blossomGeo.index);
+        const fColors = new Float32Array(chunkItems.length * 3);
+        for (let i = 0; i < chunkItems.length; i++) {
+          const c = blossomPalettes[chunkItems[i].colIdx];
+          fColors[i * 3] = c.r;
+          fColors[i * 3 + 1] = c.g;
+          fColors[i * 3 + 2] = c.b;
+        }
+        g.setAttribute('aFloretColor', new T.InstancedBufferAttribute(fColors, 3));
+        if (blossomGeo.boundingSphere) g.boundingSphere = blossomGeo.boundingSphere.clone();
         else g.computeBoundingSphere();
         return g;
       },
@@ -3446,15 +3753,15 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
   driftingParticles.renderOrder = 15;
   layer12_weatherWind.add(driftingParticles);
 
-  // 12C. Soft Drifting Cloud Shadows across 520×340 world (y = 0.25)
+  // 12C. Subtle Airy Cloud Shadows across 520×340 world (y = 0.03, opacity <= 0.035 — zero farm stripes!)
   const cloudShadowTex = makeCloudShadowTex(T, smokeTex);
   const cloudShadows = [];
   const cloudSpecs = [
-    { x: 70,  z: 86,  w: 145, d: 92, speed: 2.8, baseOp: 0.080 },
-    { x: 245, z: 162, w: 168, d: 102, speed: 2.3, baseOp: 0.075 },
-    { x: 405, z: 98,  w: 142, d: 88, speed: 3.1, baseOp: 0.078 },
-    { x: 145, z: 268, w: 155, d: 95, speed: 2.6, baseOp: 0.072 },
-    { x: 350, z: 220, w: 138, d: 84, speed: 2.4, baseOp: 0.070 },
+    { x: 70,  z: 86,  w: 145, d: 92, speed: 2.8, baseOp: 0.032 },
+    { x: 245, z: 162, w: 168, d: 102, speed: 2.3, baseOp: 0.029 },
+    { x: 405, z: 98,  w: 142, d: 88, speed: 3.1, baseOp: 0.031 },
+    { x: 145, z: 268, w: 155, d: 95, speed: 2.6, baseOp: 0.027 },
+    { x: 350, z: 220, w: 138, d: 84, speed: 2.4, baseOp: 0.026 },
   ];
   const cloudPlaneGeo = new T.PlaneGeometry(1, 1);
   cloudPlaneGeo.rotateX(-Math.PI * 0.5);
@@ -3463,14 +3770,14 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
     const cs = cloudSpecs[i];
     const cMat = new T.MeshBasicMaterial({
       map: cloudShadowTex,
-      color: '#11211b',
+      color: '#294a4a',
       transparent: true,
       opacity: cs.baseOp,
       depthWrite: false,
     });
     const cMesh = new T.Mesh(cloudPlaneGeo, cMat);
     cMesh.name = `cloud_shadow_${i}`;
-    cMesh.position.set(cs.x, 0.25 + i * 0.003, cs.z);
+    cMesh.position.set(cs.x, 0.03, cs.z);
     cMesh.scale.set(cs.w, 1, cs.d);
     cMesh.rotation.y = (i - 2.0) * 0.16;
     cMesh.renderOrder = 3;
@@ -3596,6 +3903,21 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
     sharedUniforms.uPlayerPos.value.set(px, pz);
     sharedUniforms.uSunShimmer.value =
       1.0 * (1.0 - rainMix * 0.68 - nightMix * 0.8) + sunsetMix * 0.28;
+    sharedUniforms.uCanopyBounceCol.value
+      .copy(baseBounceCol)
+      .lerp(sunsetBounceCol, sunsetMix)
+      .lerp(rainBounceCol, rainMix)
+      .lerp(nightBounceCol, nightMix);
+    sharedUniforms.uCanopySunSage.value
+      .copy(baseSunSageCol)
+      .lerp(sunsetSunCol, sunsetMix)
+      .lerp(rainSunCol, rainMix)
+      .lerp(nightSunCol, nightMix);
+    sharedUniforms.uCanopySunBlossom.value
+      .copy(baseSunBlossomCol)
+      .lerp(sunsetSunCol, sunsetMix)
+      .lerp(rainSunCol, rainMix)
+      .lerp(nightSunCol, nightMix);
 
     // 12A. Animate sweeping Tiny Glade wind ribbons
     workColor
@@ -3681,7 +4003,7 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
     pPosAttr.needsUpdate = true;
     pColAttr.needsUpdate = true;
 
-    // 12C. Lazy Cloud Shadows drifting across y = 0.25
+    // 12C. Subtle Cloud Shadows drifting softly across y = 0.03 (capped <= 0.035)
     const cloudWeatherVis = 1.0 - rainMix * 0.62 - nightMix * 0.72 - sunsetMix * 0.12;
     const minCloudX = -95;
     const maxCloudX = WORLD_W + 95;

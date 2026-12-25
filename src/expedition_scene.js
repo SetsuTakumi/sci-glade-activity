@@ -395,17 +395,72 @@ function buildRowboatMesh(THREE, woodMat, darkWoodMat, brassMat) {
     boat.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ribPts), 12, 0.048, 5, false), darkWoodMat));
   }
 
-  // Duckboard floor slats
-  for (const sz of [-0.36, 0.0, 0.36]) {
-    const slat = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.06, 0.26), hullMat);
-    slat.position.set(0.05, -0.02, sz);
+  // Raised solid inner bilge floor (y_local = 0.29) + slatted wooden floorboards (y_local = 0.33)
+  // + inner hull hardware water-occluder (y_local = 0.27, colorWrite: false, depthWrite: true, renderOrder: -1)
+  function sandalInnerHB(u, yTarget) {
+    const keelLift = smoothstep(0.76, 1.0, u) * 0.36 + smoothstep(0.20, 0.0, u) * 0.14;
+    const keelY = -0.24 + keelLift;
+    const sheerY = sandalSheerY(u);
+    const t = clamp((yTarget - keelY) / Math.max(0.05, sheerY - keelY), 0, 1);
+    const absS = Math.pow(t, 1.0 / 1.42);
+    return Math.pow(absS, 0.80) * sandalHalfBeam(u);
+  }
+
+  const occPos = [];
+  const occIdx = [];
+  const bilgePos = [];
+  const occStations = 20;
+  for (let i = 0; i <= occStations; i++) {
+    const u = lerp(0.02, 0.96, i / occStations);
+    const x = lerp(-3.2, 3.55, u);
+    const hbOcc = Math.max(0.04, sandalInnerHB(u, 0.27) * 0.985);
+    const hbBilge = Math.max(0.03, sandalInnerHB(u, 0.29) * 0.975);
+    occPos.push(x, 0.27, -hbOcc, x, 0.27, hbOcc);
+    bilgePos.push(x, 0.29, -hbBilge, x, 0.29, hbBilge);
+  }
+  for (let i = 0; i < occStations; i++) {
+    const a = i * 2;
+    const b = a + 1;
+    const c = a + 2;
+    const d = a + 3;
+    occIdx.push(a, b, c, b, d, c);
+  }
+
+  const occluderGeo = new THREE.BufferGeometry();
+  occluderGeo.setAttribute('position', new THREE.Float32BufferAttribute(occPos, 3));
+  occluderGeo.setIndex(occIdx);
+  const occluderMat = new THREE.MeshBasicMaterial({
+    colorWrite: false,
+    depthWrite: true,
+    side: THREE.DoubleSide,
+  });
+  const waterOccluder = new THREE.Mesh(occluderGeo, occluderMat);
+  waterOccluder.name = 'sandalWaterOccluder';
+  waterOccluder.renderOrder = -1;
+  boat.add(waterOccluder);
+
+  const bilgeGeo = new THREE.BufferGeometry();
+  bilgeGeo.setAttribute('position', new THREE.Float32BufferAttribute(bilgePos, 3));
+  bilgeGeo.setIndex(occIdx);
+  bilgeGeo.computeVertexNormals();
+  const bilgeFloor = new THREE.Mesh(bilgeGeo, darkWoodMat);
+  bilgeFloor.receiveShadow = true;
+  boat.add(bilgeFloor);
+
+  // Raised slatted wooden floorboards cleanly above water level (y_local >= 0.30)
+  for (const sz of [-0.46, -0.23, 0.0, 0.23, 0.46]) {
+    const lenScale = Math.abs(sz) > 0.38 ? 3.1 : Math.abs(sz) > 0.18 ? 3.9 : 4.5;
+    const slat = new THREE.Mesh(new THREE.BoxGeometry(lenScale, 0.06, 0.18), hullMat);
+    slat.position.set(0.06, 0.33, sz);
     slat.receiveShadow = true;
     boat.add(slat);
   }
 
-  // 2 cross-seat benches (thwarts)
-  for (const st of [{ x: -1.15, y: 0.48, w: 0.60, d: 2.02 }, { x: 1.05, y: 0.48, w: 0.60, d: 2.18 }]) {
-    const bench = new THREE.Mesh(new THREE.BoxGeometry(st.w, 0.10, st.d), darkWoodMat);
+  // 2 raised cross-seat benches (thwarts) sitting cleanly above water level & fitted to hull curve
+  for (const st of [{ x: -1.15, y: 0.55, w: 0.62 }, { x: 1.05, y: 0.55, w: 0.62 }]) {
+    const u = clamp((st.x + 3.2) / 6.75, 0.05, 0.95);
+    const benchD = sandalInnerHB(u, st.y) * 1.94;
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(st.w, 0.11, benchD), darkWoodMat);
     bench.position.set(st.x, st.y, 0);
     bench.castShadow = true;
     bench.receiveShadow = true;
@@ -482,6 +537,7 @@ function buildRowboatMesh(THREE, woodMat, darkWoodMat, brassMat) {
   bulb.position.set(-3.36, 1.38, 0);
   boat.add(bulb);
 
+  boat.scale.setScalar(1.36);
   boat.userData.oarPivots = oarPivots;
   boat.userData.rowBlend = 0;
   boat.userData.lanternMat = bulbMat;
@@ -1021,9 +1077,9 @@ export function buildExpeditionScene(THREE = THREE_MOD, textures = null) {
   }
   layers.exp03_wideOcean.add(pierGrp);
 
-  // Moored wooden rowboat right off pier end (198, SEA_Y + 0.06, 171)
+  // Moored proportional wooden rowboat right off pier end (198, SEA_Y + 0.16, 171)
   const boatMesh = buildRowboatMesh(THREE, woodMat, darkWoodMat, brassMat);
-  boatMesh.position.set(EXP_PIER.x, SEA_Y + 0.06, 171);
+  boatMesh.position.set(EXP_PIER.x, SEA_Y + 0.16, 171);
   boatMesh.rotation.y = 0.06;
   layers.exp03_wideOcean.add(boatMesh);
 
@@ -1598,8 +1654,8 @@ export function buildExpeditionScene(THREE = THREE_MOD, textures = null) {
     layers.exp07_lights.add(halo);
     pierLanternHalos.push(halo);
   }
-  const boatLanternHalo = makeGlowSprite(0xffd27a, 3.2, 0.56);
-  boatLanternHalo.position.set(boatMesh.position.x - 3.36, 1.45, boatMesh.position.z);
+  const boatLanternHalo = makeGlowSprite(0xffd27a, 3.6, 0.56);
+  boatLanternHalo.position.set(boatMesh.position.x - 3.36 * 1.36, 1.38 * 1.36, boatMesh.position.z);
   layers.exp07_lights.add(boatLanternHalo);
 
   // Portal beacon halos matching clean floating boat-gate arches
@@ -2156,7 +2212,7 @@ export function buildExpeditionScene(THREE = THREE_MOD, textures = null) {
     portalNext.ringB.rotation.y = -time * 0.72;
 
     // Gentle Sandal bob/rocking & animated rowing oars without overwriting horizontal position
-    boatMesh.position.y = SEA_Y + 0.08 + Math.sin(time * 2.1) * 0.16;
+    boatMesh.position.y = SEA_Y + 0.16 + Math.sin(time * 2.1) * 0.14;
     boatMesh.rotation.x = Math.sin(time * 1.45 + 0.4) * 0.045;
     boatMesh.rotation.z = Math.cos(time * 1.8) * 0.038;
     if (boatMesh.userData.oarPivots) {
@@ -2175,9 +2231,9 @@ export function buildExpeditionScene(THREE = THREE_MOD, textures = null) {
       boatMesh.userData.lanternMat.emissiveIntensity = lerp(0.5, 1.5, nightSmoothed) * (1.0 + Math.sin(time * 5.7) * 0.04);
     }
     boatLanternHalo.position.set(
-      boatMesh.position.x - Math.cos(boatMesh.rotation.y) * 3.36,
-      boatMesh.position.y + 1.38,
-      boatMesh.position.z + Math.sin(boatMesh.rotation.y) * 3.36
+      boatMesh.position.x - Math.cos(boatMesh.rotation.y) * (3.36 * 1.36),
+      boatMesh.position.y + (1.38 * 1.36),
+      boatMesh.position.z + Math.sin(boatMesh.rotation.y) * (3.36 * 1.36)
     );
 
     // Raid Pillar crystal bob/spin & orbiting shards + sigil rotation

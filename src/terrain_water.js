@@ -11,13 +11,16 @@ import {
   BOAT_DOCK,
   PLAZA,
   WATERFALL,
-  FARM_PLOT,
-  BUILDINGS,
   ROADS,
   DIRT_APRONS,
   GARAGE_RACE_ROAD,
+  RIVERS,
+  BRIDGES,
   lagoonSignedField,
   isInsideLagoon,
+  distToRiver,
+  isInsideRiver,
+  getBridgeAt,
   distToSegment,
   isRoadOrPlaza,
   isBuildingFootprint,
@@ -128,6 +131,90 @@ function computeSeabedY(x, z) {
   return y;
 }
 
+// West river mossy stone ending pool center & radius
+const WEST_RIVER_POOL = { x: 134, z: 206, r: 4.8 };
+
+// Smooth corner-rounded polyline sampler (zero overshoot past BRIDGES!) with arc-length parameterization
+function sampleRoundedRiverPath(points, fillet = 8.0, segSamples = 12) {
+  const n = points.length;
+  if (n < 2) return [];
+  const raw = [{ x: points[0][0], z: points[0][1] }];
+
+  for (let i = 1; i < n - 1; i++) {
+    const pPrev = points[i - 1];
+    const pCurr = points[i];
+    const pNext = points[i + 1];
+    const v1x = pCurr[0] - pPrev[0];
+    const v1z = pCurr[1] - pPrev[1];
+    const v2x = pNext[0] - pCurr[0];
+    const v2z = pNext[1] - pCurr[1];
+    const l1 = Math.hypot(v1x, v1z) || 1;
+    const l2 = Math.hypot(v2x, v2z) || 1;
+    const f = Math.min(fillet, l1 * 0.28, l2 * 0.28);
+
+    const ax = pCurr[0] - (v1x / l1) * f;
+    const az = pCurr[1] - (v1z / l1) * f;
+    const bx = pCurr[0] + (v2x / l2) * f;
+    const bz = pCurr[1] + (v2z / l2) * f;
+
+    // Straight approach steps leading into corner fillet
+    const last = raw[raw.length - 1];
+    const appLen = Math.hypot(ax - last.x, az - last.z);
+    const appSteps = Math.max(2, Math.round(appLen / 5.5));
+    for (let s = 1; s < appSteps; s++) {
+      const t = s / appSteps;
+      raw.push({ x: lerp(last.x, ax, t), z: lerp(last.z, az, t) });
+    }
+    raw.push({ x: ax, z: az });
+
+    // Quadratic Bézier fillet around interior bend
+    for (let s = 1; s <= segSamples; s++) {
+      const t = s / segSamples;
+      const omt = 1 - t;
+      raw.push({
+        x: omt * omt * ax + 2 * omt * t * pCurr[0] + t * t * bx,
+        z: omt * omt * az + 2 * omt * t * pCurr[1] + t * t * bz,
+      });
+    }
+  }
+
+  const endPt = points[n - 1];
+  const last = raw[raw.length - 1];
+  const tailLen = Math.hypot(endPt[0] - last.x, endPt[1] - last.z);
+  const tailSteps = Math.max(2, Math.round(tailLen / 5.5));
+  for (let s = 1; s <= tailSteps; s++) {
+    const t = s / tailSteps;
+    raw.push({ x: lerp(last.x, endPt[0], t), z: lerp(last.z, endPt[1], t) });
+  }
+
+  // Compute cumulative arc length, tangent, and outward right normal
+  let totalS = 0;
+  const out = [];
+  for (let i = 0; i < raw.length; i++) {
+    if (i > 0) totalS += Math.hypot(raw[i].x - raw[i - 1].x, raw[i].z - raw[i - 1].z);
+    const prev = raw[Math.max(0, i - 1)];
+    const next = raw[Math.min(raw.length - 1, i + 1)];
+    const tx = next.x - prev.x;
+    const tz = next.z - prev.z;
+    const tl = Math.hypot(tx, tz) || 1;
+    out.push({
+      x: raw[i].x,
+      z: raw[i].z,
+      s: totalS,
+      tx: tx / tl,
+      tz: tz / tl,
+      nx: -tz / tl,
+      nz: tx / tl,
+    });
+  }
+  const denom = totalS || 1;
+  for (const pt of out) {
+    pt.t = pt.s / denom;
+    pt.totalLen = denom;
+  }
+  return out;
+}
+
 // Displace a sphere/icosahedron deterministically into a chunky faceted Tiny Glade boulder
 function createSculptedRockGeo(THREE, radius, detail, seed, flattenY = 0.82, mossCap = true) {
   const geo = new THREE.IcosahedronGeometry(radius, detail);
@@ -234,6 +321,7 @@ function buildLayer01BaseTerrain(THREE, grassTex) {
   const colors = new Float32Array(vCount * 3);
   const seaSigned = new Float32Array(vCount);
   const lagoonField = new Float32Array(vCount);
+  const riverField = new Float32Array(vCount);
 
   for (let iz = 0; iz <= rows; iz++) {
     const z = minZ + iz * step;
@@ -247,6 +335,10 @@ function buildLayer01BaseTerrain(THREE, grassTex) {
 
       const lf = lagoonSignedField(x, z);
       lagoonField[idx] = lf;
+
+      const dEndPool = Math.hypot(x - WEST_RIVER_POOL.x, z - WEST_RIVER_POOL.z) - WEST_RIVER_POOL.r;
+      const dRiv = Math.min(distToRiver(x, z).dist, dEndPool);
+      riverField[idx] = dRiv;
 
       // Flatten strictly around town roads, buildings, plaza, pier & beach
       const flatTown =
@@ -278,6 +370,11 @@ function buildLayer01BaseTerrain(THREE, grassTex) {
       // Depress around multi-lobed Healing Lagoon rim so recessed stone basin hugs cleanly into grass
       if (lf < 0.20) {
         y -= smoothstep(0.20, -0.08, lf) * 0.78;
+      }
+
+      // Depress shallow rounded riverbeds along both meandering RIVERS & west ending pool
+      if (dRiv < 2.2) {
+        y -= smoothstep(2.2, -1.4, dRiv) * 1.15;
       }
 
       // Outer world skirt drop at extreme margins so camera never sees an edge void
@@ -321,17 +418,19 @@ function buildLayer01BaseTerrain(THREE, grassTex) {
       const c = a + stride;
       const d = c + 1;
 
-      // Cut cleanly around the sea area (z > coastZ(x) - 4.0) and interior of multi-lobed lagoon
+      // Cut cleanly around the sea area (z > coastZ(x) - 4.0), lagoon interior & deep river centers
       const cutTri1 =
         (seaSigned[a] > -4.0 && seaSigned[c] > -4.0 && seaSigned[b] > -4.0) ||
-        (lagoonField[a] < -0.05 && lagoonField[c] < -0.05 && lagoonField[b] < -0.05);
+        (lagoonField[a] < -0.05 && lagoonField[c] < -0.05 && lagoonField[b] < -0.05) ||
+        (riverField[a] < -0.55 && riverField[c] < -0.55 && riverField[b] < -0.55);
       if (!cutTri1) {
         indices.push(a, c, b);
       }
 
       const cutTri2 =
         (seaSigned[b] > -4.0 && seaSigned[c] > -4.0 && seaSigned[d] > -4.0) ||
-        (lagoonField[b] < -0.05 && lagoonField[c] < -0.05 && lagoonField[d] < -0.05);
+        (lagoonField[b] < -0.05 && lagoonField[c] < -0.05 && lagoonField[d] < -0.05) ||
+        (riverField[b] < -0.55 && riverField[c] < -0.55 && riverField[d] < -0.55);
       if (!cutTri2) {
         indices.push(b, c, d);
       }
@@ -1128,9 +1227,11 @@ function buildLayer04RoadsPlaza(THREE, cobbleTex, dirtTex, stoneTex) {
     const y = 0.045 + crown;
 
     // Wide smooth vertex-alpha falloff: 4.8u on roads, 6.0u on DIRT_APRONS
+    // Also fade road out smoothly where meandering rivers pass beneath the 4 arched footbridges!
     const featherInner = lerp(-2.6, -2.8, apron);
     const featherOuter = lerp(2.2, 3.2, apron);
-    const vAlpha = 1.0 - smoothstep(featherInner, featherOuter, sdf);
+    const rivClear = smoothstep(-0.2, 1.45, distToRiver(x, z).dist);
+    const vAlpha = (1.0 - smoothstep(featherInner, featherOuter, sdf)) * rivClear;
 
     vi = roadPos.length / 3;
     vertIndexMap[gIdx] = vi;
@@ -1291,28 +1392,30 @@ function buildLayer04RoadsPlaza(THREE, cobbleTex, dirtTex, stoneTex) {
   roadsMesh.renderOrder = 0;
   group.add(roadsMesh);
 
-  // --- 2B. Dedicated Car-Only Eastern Race Road (GARAGE_RACE_ROAD) ---
+  // --- 2B. Bottom-Exit L-Shaped Mechanic Workshop Driveway (GARAGE_RACE_ROAD) ---
   const raceGroup = new THREE.Group();
   raceGroup.name = 'garageRaceRoad';
 
-  const rrLen = GARAGE_RACE_ROAD.bx - GARAGE_RACE_ROAD.ax + 2.0; // starts tucked cleanly inside Garage east bay
-  const rrStartX = GARAGE_RACE_ROAD.ax - 2.0;
-  const rrCenterX = rrStartX + rrLen * 0.5;
-  const rrCenterZ = GARAGE_RACE_ROAD.az;
-  const rrHalfW = GARAGE_RACE_ROAD.halfW; // 5.8
-  const rrShoulderPad = 2.8;
-  const rrFullW = (rrHalfW + rrShoulderPad) * 2;
+  const rrHalfW = GARAGE_RACE_ROAD.halfW; // 5.4
+  const rrMinX = GARAGE_RACE_ROAD.southAx - rrHalfW - 4.0; // ~452.6
+  const rrMaxX = GARAGE_RACE_ROAD.bx + 2.0;                // 528.0
+  const rrMinZ = GARAGE_RACE_ROAD.southAz - 2.0;           // 124.0
+  const rrMaxZ = GARAGE_RACE_ROAD.az + rrHalfW + 4.0;      // ~153.4
+  const rrW = rrMaxX - rrMinX;
+  const rrD = rrMaxZ - rrMinZ;
 
-  const raceGeo = new THREE.PlaneGeometry(rrLen, rrFullW, 24, 16);
+  const raceGeo = new THREE.PlaneGeometry(rrW, rrD, 36, 20);
   raceGeo.rotateX(-Math.PI * 0.5);
 
   const raceMat = new THREE.ShaderMaterial({
     uniforms: {
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
-      uCenterZ: { value: rrCenterZ },
+      uSouthX: { value: GARAGE_RACE_ROAD.southAx },
+      uSouthZ0: { value: GARAGE_RACE_ROAD.southAz },
+      uEastZ: { value: GARAGE_RACE_ROAD.az },
+      uEastX1: { value: GARAGE_RACE_ROAD.bx },
       uHalfW: { value: rrHalfW },
-      uStartX: { value: rrStartX },
-      uEndX: { value: GARAGE_RACE_ROAD.bx },
+      uTurnR: { value: 8.0 },
       uAmbient: sharedAmbient,
       uSunColor: sharedSunColor,
       uNight: sharedNight,
@@ -1330,10 +1433,12 @@ function buildLayer04RoadsPlaza(THREE, cobbleTex, dirtTex, stoneTex) {
     `,
     fragmentShader: /* glsl */ `
       #include <fog_pars_fragment>
-      uniform float uCenterZ;
+      uniform float uSouthX;
+      uniform float uSouthZ0;
+      uniform float uEastZ;
+      uniform float uEastX1;
       uniform float uHalfW;
-      uniform float uStartX;
-      uniform float uEndX;
+      uniform float uTurnR;
       uniform vec3 uAmbient;
       uniform vec3 uSunColor;
       uniform float uNight;
@@ -1341,65 +1446,72 @@ function buildLayer04RoadsPlaza(THREE, cobbleTex, dirtTex, stoneTex) {
 
       ${glslNoiseLib}
 
-      void main() {
-        float x = vWorldXZ.x;
-        float dz = vWorldXZ.y - uCenterZ;
-        float adz = abs(dz);
+      // Smooth L-shaped centerline distance & arc length (South exit -> quarter-arc -> East)
+      vec2 evalGarageRoad(vec2 p) {
+        float cx = uSouthX + uTurnR;
+        float cz = uEastZ - uTurnR;
+        float arcLen = 1.5707963 * uTurnR;
+        float seg1Len = cz - uSouthZ0;
 
-        // Soft feathered grass shoulders outside the race lane curbs
-        float shoulderNoise = (fbm(vWorldXZ * 0.25) - 0.5) * 0.55;
-        float edgeAlpha = 1.0 - smoothstep(uHalfW - 0.1, uHalfW + 2.55, adz + shoulderNoise);
-        float westFade = smoothstep(uStartX, uStartX + 2.5, x);
-        float alpha = edgeAlpha * westFade;
+        if (p.x <= cx && p.y <= cz) {
+          float s = clamp(p.y - uSouthZ0, 0.0, seg1Len);
+          return vec2(length(p - vec2(uSouthX, uSouthZ0 + s)), s);
+        }
+        if (p.x >= cx && p.y >= cz) {
+          float s = clamp(p.x - cx, 0.0, uEastX1 - cx);
+          return vec2(length(p - vec2(cx + s, uEastZ)), seg1Len + arcLen + s);
+        }
+        if (p.x < cx && p.y > cz) {
+          vec2 d = p - vec2(cx, cz);
+          float rad = length(d);
+          float ang = atan(d.y, d.x);
+          if (ang < 0.0) ang += 6.2831853;
+          float u = clamp((3.14159265 - ang) / 1.5707963, 0.0, 1.0);
+          return vec2(abs(rad - uTurnR), seg1Len + u * arcLen);
+        }
+        float dA = length(p - vec2(uSouthX, cz));
+        float dB = length(p - vec2(cx, uEastZ));
+        return dA < dB ? vec2(dA, seg1Len) : vec2(dB, seg1Len + arcLen);
+      }
+
+      void main() {
+        vec2 gr = evalGarageRoad(vWorldXZ);
+        float d = gr.x;
+        float sArc = gr.y;
+
+        // Soft feathered meadow shoulders outside the clean stone curbs
+        float shoulderNoise = (fbm(vWorldXZ * 0.25) - 0.5) * 0.45;
+        float edgeAlpha = 1.0 - smoothstep(uHalfW - 0.05, uHalfW + 2.35, d + shoulderNoise);
+        float northFade = smoothstep(uSouthZ0 - 0.5, uSouthZ0 + 2.2, vWorldXZ.y);
+        float alpha = edgeAlpha * northFade;
         if (alpha <= 0.002) discard;
 
-        // Sleek dark blue-slate stone-asphalt with fine aggregate grit
-        float grit = vnoise(vWorldXZ * 4.5) * 0.055 + vnoise(vWorldXZ * 13.0) * 0.03;
-        float macro = (fbm(vWorldXZ * 0.11) - 0.5) * 0.06;
-        vec3 asphalt = vec3(0.24, 0.26, 0.29) + grit + macro;
+        // Clean dark slate stone-asphalt with fine aggregate grit
+        float grit = vnoise(vWorldXZ * 4.5) * 0.05 + vnoise(vWorldXZ * 13.0) * 0.028;
+        float macro = (fbm(vWorldXZ * 0.11) - 0.5) * 0.055;
+        vec3 asphalt = vec3(0.28, 0.30, 0.33) + grit + macro;
 
-        // Subtle dual rubber tire wear tracks
-        float track1 = exp(-pow((adz - 2.15) / 0.85, 2.0));
-        asphalt *= mix(1.0, 0.86, track1 * 0.55 * smoothstep(462.0, 474.0, x));
+        // Subtle dual tire wear bands
+        float wear = exp(-pow((d - 1.95) / 0.85, 2.0));
+        asphalt *= mix(1.0, 0.88, wear * 0.45 * smoothstep(2.0, 10.0, sArc));
 
-        // Gravel shoulder band transitioning softly out under the red/white curbs
-        float gravelMask = smoothstep(uHalfW - 0.35, uHalfW + 0.55, adz);
-        vec3 gravel = vec3(0.54, 0.50, 0.43) + grit * 0.8;
+        // Soft warm gravel shoulder band transitioning smoothly outside stone curbs
+        float gravelMask = smoothstep(uHalfW - 0.30, uHalfW + 0.55, d);
+        vec3 gravel = vec3(0.58, 0.54, 0.47) + grit * 0.75;
         vec3 col = mix(asphalt, gravel, gravelMask);
 
-        // Crisp white edge shoulder lines inside the curbs
-        float edgeLine = (1.0 - smoothstep(0.11, 0.21, abs(adz - (uHalfW - 0.82)))) * smoothstep(464.5, 466.5, x);
-        float paintFade = 0.88 - 0.12 * vnoise(vWorldXZ * 2.1);
+        // Subtle pale shoulder edge lines & dashed cream-white center lane line
+        float paintFade = 0.84 - 0.12 * vnoise(vWorldXZ * 2.1);
+        float edgeLine = (1.0 - smoothstep(0.10, 0.19, abs(d - (uHalfW - 0.72)))) * smoothstep(2.8, 5.2, sArc) * 0.65;
+        float dashPhase = fract(sArc * 0.125); // 8u period -> ~3.8u dash, ~4.2u gap
+        float dashOn = smoothstep(4.0, 6.0, sArc) * smoothstep(0.04, 0.08, dashPhase) * (1.0 - smoothstep(0.46, 0.50, dashPhase));
+        float centerLine = (1.0 - smoothstep(0.10, 0.18, d)) * dashOn * 0.78;
 
-        // Subtle dashed white center line
-        float dashPhase = fract((x - 466.0) * 0.125); // 8u period -> ~3.8u dash, ~4.2u gap
-        float dashOn = step(0.0, x - 477.5) * smoothstep(0.04, 0.08, dashPhase) * (1.0 - smoothstep(0.46, 0.50, dashPhase));
-        float centerLine = (1.0 - smoothstep(0.11, 0.20, adz)) * dashOn * 0.82;
-
-        // Painted white starting grid chevrons just outside Garage East vehicle exit (x ~ 468..476)
-        float chevronMask = 0.0;
-        for (int i = 0; i < 3; i++) {
-          float tipX = 470.4 + float(i) * 2.85;
-          float chevX = tipX - adz * 0.58;
-          float wing = smoothstep(0.0, 0.3, adz) * (1.0 - smoothstep(3.35, 3.65, adz));
-          // Avoid notch gap right at tip
-          float tipSolid = 1.0 - smoothstep(3.35, 3.65, adz);
-          float stroke = 1.0 - smoothstep(0.28, 0.40, abs(x - chevX));
-          chevronMask = max(chevronMask, stroke * tipSolid * mix(1.0, 0.96, wing));
-        }
-
-        // Crisp subtle checkered launch strip right at Garage East exit (x = 467.2)
-        float checkX = 1.0 - smoothstep(0.65, 0.72, abs(x - 467.2));
-        float checkBand = step(abs(dz), uHalfW - 1.05);
-        float sqX = step(0.5, fract((x - 466.5) * 1.45));
-        float sqZ = step(0.5, fract((dz + 6.0) * 0.92));
-        float checker = checkX * checkBand * abs(sqX - sqZ) * 0.90;
-
-        vec3 paintCol = vec3(0.95, 0.94, 0.90);
-        float totalPaint = clamp(max(max(edgeLine, centerLine), max(chevronMask * 0.92, checker)), 0.0, 1.0) * paintFade;
+        vec3 paintCol = vec3(0.93, 0.91, 0.86);
+        float totalPaint = clamp(max(edgeLine, centerLine), 0.0, 1.0) * paintFade;
         col = mix(col, paintCol, totalPaint);
 
-        vec3 litCol = col * (uAmbient + uSunColor * 1.08);
+        vec3 litCol = col * (uAmbient + uSunColor * 1.04);
         gl_FragColor = vec4(litCol, alpha);
         #include <fog_fragment>
         #include <tonemapping_fragment>
@@ -1415,44 +1527,89 @@ function buildLayer04RoadsPlaza(THREE, cobbleTex, dirtTex, stoneTex) {
   });
 
   const raceRoadMesh = new THREE.Mesh(raceGeo, raceMat);
-  raceRoadMesh.position.set(rrCenterX, 0.056, rrCenterZ);
+  raceRoadMesh.position.set(rrMinX + rrW * 0.5, 0.056, rrMinZ + rrD * 0.5);
   raceRoadMesh.name = 'garageRaceAsphalt';
   raceRoadMesh.renderOrder = 1;
   raceGroup.add(raceRoadMesh);
 
-  // Crisp 3D red-and-white racing apex curbs along both sides outside the Garage East wall (x: 466.5..524)
-  const curbStartX = 466.6;
-  const curbEndX = 524.0;
-  const curbSegLen = 1.95;
-  const curbCountSide = Math.floor((curbEndX - curbStartX) / curbSegLen);
-  const curbGeo = new THREE.BoxGeometry(curbSegLen - 0.05, 0.16, 0.78);
-  const curbMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.72,
-    metalness: 0.04,
+  // Clean dressed stone curbing running smoothly along both sides of the L-shaped driveway (no F1 red/white curbs!)
+  const curbSamples = [];
+  const sxRoad = GARAGE_RACE_ROAD.southAx; // 462
+  const ezRoad = GARAGE_RACE_ROAD.az;      // 144
+  const turnR = 8.0;
+  const arcCx = sxRoad + turnR;            // 470
+  const arcCz = ezRoad - turnR;            // 136
+  // South straight exit just outside garage south wall (z: 129.4 .. 136)
+  for (let z = 129.4; z <= arcCz; z += 1.65) {
+    curbSamples.push({ x: sxRoad, z, nx: 1, nz: 0, tx: 0, tz: 1 });
+  }
+  // Smooth quarter-circle bend from South (+Z) to East (+X)
+  const arcSegs = 9;
+  for (let i = 1; i <= arcSegs; i++) {
+    const u = i / arcSegs;
+    const ang = Math.PI - u * (Math.PI * 0.5); // PI -> PI/2
+    const cx = arcCx + Math.cos(ang) * turnR;
+    const cz = arcCz + Math.sin(ang) * turnR;
+    curbSamples.push({
+      x: cx,
+      z: cz,
+      nx: -Math.cos(ang), // inward toward (arcCx, arcCz)
+      nz: -Math.sin(ang),
+      tx: -Math.sin(ang),
+      tz: Math.cos(ang),
+    });
+  }
+  // East straight run (x: 472 .. 524)
+  for (let x = arcCx + 1.9; x <= 524.0; x += 1.95) {
+    curbSamples.push({ x, z: ezRoad, nx: 0, nz: -1, tx: 1, tz: 0 });
+  }
+
+  const curbBlockGeo = new THREE.BoxGeometry(1.75, 0.17, 0.68);
+  const stoneCurbMat = new THREE.MeshStandardMaterial({
+    map: stoneTex,
+    roughness: 0.86,
+    metalness: 0.02,
   });
-  const curbsInst = new THREE.InstancedMesh(curbGeo, curbMat, curbCountSide * 2);
-  curbsInst.name = 'garageRaceApexCurbs';
+  const curbBlocks = [];
+  const curbRng = mulberry32(462144);
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < curbSamples.length; i++) {
+      const sp = curbSamples[i];
+      const offset = side * (rrHalfW + 0.06);
+      const bx = sp.x + sp.nx * offset;
+      const bz = sp.z + sp.nz * offset;
+      // Check tight inner curve spacing so blocks don't stack
+      if (side > 0 && i > 0) {
+        const prev = curbSamples[i - 1];
+        const px = prev.x + prev.nx * offset;
+        const pz = prev.z + prev.nz * offset;
+        if (Math.hypot(bx - px, bz - pz) < 0.85) continue;
+      }
+      const lenScale = side > 0 && sp.x < arcCx + 1 && sp.z > arcCz ? 0.56 : 1.05;
+      curbBlocks.push({
+        x: bx,
+        z: bz,
+        ry: -Math.atan2(sp.tz, sp.tx),
+        lenScale,
+        shade: 0.88 + curbRng() * 0.14,
+      });
+    }
+  }
+  const curbsInst = new THREE.InstancedMesh(curbBlockGeo, stoneCurbMat, curbBlocks.length);
+  curbsInst.name = 'garageStoneCurbs';
   curbsInst.receiveShadow = true;
   curbsInst.castShadow = true;
-
   const cDummy = new THREE.Object3D();
-  const curbRed = new THREE.Color(0xc9382e);
-  const curbWhite = new THREE.Color(0xf2efe6);
-  let ci = 0;
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < curbCountSide; i++) {
-      const cx = curbStartX + (i + 0.5) * curbSegLen;
-      const cz = rrCenterZ + side * (rrHalfW - 0.12);
-      cDummy.position.set(cx, 0.075, cz);
-      // Slight inward bevel slope toward the track like real racing apex curbs
-      cDummy.rotation.set(side * -0.14, 0, 0);
-      cDummy.scale.set(1, 1, 1);
-      cDummy.updateMatrix();
-      curbsInst.setMatrixAt(ci, cDummy.matrix);
-      curbsInst.setColorAt(ci, (i + (side > 0 ? 0 : 1)) % 2 === 0 ? curbRed : curbWhite);
-      ci++;
-    }
+  const cTone = new THREE.Color();
+  for (let i = 0; i < curbBlocks.length; i++) {
+    const cb = curbBlocks[i];
+    cDummy.position.set(cb.x, 0.08, cb.z);
+    cDummy.rotation.set(0, cb.ry, 0);
+    cDummy.scale.set(cb.lenScale, 0.92 + (i % 3) * 0.06, 1.0);
+    cDummy.updateMatrix();
+    curbsInst.setMatrixAt(i, cDummy.matrix);
+    cTone.setRGB(cb.shade, cb.shade * 0.97, cb.shade * 0.92);
+    curbsInst.setColorAt(i, cTone);
   }
   curbsInst.instanceMatrix.needsUpdate = true;
   if (curbsInst.instanceColor) curbsInst.instanceColor.needsUpdate = true;
@@ -1460,56 +1617,225 @@ function buildLayer04RoadsPlaza(THREE, cobbleTex, dirtTex, stoneTex) {
 
   group.add(raceGroup);
 
-  // --- 3. Clean Flat Dark Tilled Base Pad for FARM_PLOT (farm_system.js draws the 50 raised furrows!) ---
-  const farmGroup = new THREE.Group();
-  farmGroup.name = 'farmTilledPlot';
+  // --- 3. 4 Arched Cobblestone-and-Timber Tiny Glade Footbridges (BRIDGES) ---
+  // Matches exact elevation `getTownWalkHeight(x, z) = 0.06 + archH * cos(u * PI / 2)`!
+  const bridgesGroup = new THREE.Group();
+  bridgesGroup.name = 'tinyGladeFootbridges';
 
-  const fx0 = FARM_PLOT.x - FARM_PLOT.w * 0.5 - 0.8;
-  const fz0 = FARM_PLOT.z - FARM_PLOT.d * 0.5 - 0.8;
-  const padW = FARM_PLOT.w + 1.6;
-  const padD = FARM_PLOT.d + 1.6;
-
-  const soilTex = dirtTex.clone();
-  soilTex.needsUpdate = true;
-  soilTex.wrapS = THREE.RepeatWrapping;
-  soilTex.wrapT = THREE.RepeatWrapping;
-  soilTex.repeat.set(6, 3);
-
-  const farmGeo = new THREE.PlaneGeometry(padW, padD, 1, 1);
-  farmGeo.rotateX(-Math.PI * 0.5);
-  const farmMat = new THREE.MeshStandardMaterial({
-    map: soilTex,
-    color: 0x4b3525,
-    roughness: 0.98,
-    metalness: 0.0,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
+  const brCobbleMat = new THREE.MeshStandardMaterial({
+    map: roadCobbleTex,
+    roughness: 0.88,
+    metalness: 0.02,
   });
-  const farmSoilMesh = new THREE.Mesh(farmGeo, farmMat);
-  farmSoilMesh.position.set(fx0 + padW * 0.5, 0.032, fz0 + padD * 0.5);
-  farmSoilMesh.receiveShadow = true;
-  farmGroup.add(farmSoilMesh);
-
-  // Subtle rounded low dark loam border apron beneath the outer edge so transition to grass is soft
-  const farmRimGeo = new THREE.PlaneGeometry(padW + 1.2, padD + 1.2, 1, 1);
-  farmRimGeo.rotateX(-Math.PI * 0.5);
-  const farmRimMat = new THREE.MeshStandardMaterial({
-    map: soilTex,
-    color: 0x69503b,
-    roughness: 0.99,
-    metalness: 0.0,
-    transparent: true,
-    opacity: 0.55,
-    depthWrite: false,
+  const brStoneMat = new THREE.MeshStandardMaterial({
+    map: stoneTex,
+    color: 0xd8d0c2,
+    roughness: 0.86,
+    metalness: 0.02,
   });
-  const farmRimMesh = new THREE.Mesh(farmRimGeo, farmRimMat);
-  farmRimMesh.position.set(FARM_PLOT.x, 0.022, FARM_PLOT.z);
-  farmRimMesh.receiveShadow = true;
-  farmGroup.add(farmRimMesh);
+  const brCapMat = new THREE.MeshStandardMaterial({
+    color: 0xe2dacb,
+    roughness: 0.82,
+    metalness: 0.02,
+  });
+  const brWoodTex = makeWoodPlankTex('#7a593a');
+  const brWoodMat = new THREE.MeshStandardMaterial({
+    map: brWoodTex,
+    roughness: 0.86,
+    metalness: 0.02,
+  });
+  const brIronMat = new THREE.MeshStandardMaterial({
+    color: 0x3b3835,
+    roughness: 0.58,
+    metalness: 0.62,
+  });
+  const bridgeLanternMats = [];
 
-  group.add(farmGroup);
-  return { group, uniforms: roadUniforms };
+  for (const br of BRIDGES) {
+    const bg = new THREE.Group();
+    bg.name = br.id;
+    bg.position.set(br.x, 0, br.z);
+    // Exact inverse of config.js getBridgeAt (cos(-angle), sin(-angle))
+    bg.rotation.y = -br.angle;
+
+    const halfL = br.len * 0.5;
+    const hw = br.halfW;
+    const deckSegs = 16;
+    const deckThick = 0.34;
+
+    const archTopY = (lx) => {
+      const u = clamp(lx / halfL, -1, 1);
+      return 0.06 + br.archH * Math.cos(u * Math.PI * 0.5);
+    };
+
+    // Walkable curved deck strip + arched underside vault (one solid continuous mesh)
+    const dPos = [];
+    const dUv = [];
+    const dIdx = [];
+    const vaultBottom = (lx) => {
+      const u = clamp(lx / halfL, -1, 1);
+      const abutmentDrop = Math.pow(Math.abs(u), 2.2) * 0.92;
+      return archTopY(lx) - deckThick - abutmentDrop;
+    };
+
+    // Build top surface (0..deckSegs) & bottom arch soffit
+    for (let i = 0; i <= deckSegs; i++) {
+      const u = i / deckSegs;
+      const lx = lerp(-halfL, halfL, u);
+      const ty = archTopY(lx);
+      const by = vaultBottom(lx);
+      // 0: top -hw, 1: top +hw, 2: bot -hw, 3: bot +hw
+      dPos.push(
+        lx, ty, -hw,
+        lx, ty,  hw,
+        lx, by, -hw,
+        lx, by,  hw
+      );
+      dUv.push(
+        u * 2.4, 0,
+        u * 2.4, 2.0,
+        u * 2.4, 0,
+        u * 2.4, 0.55
+      );
+    }
+    for (let i = 0; i < deckSegs; i++) {
+      const o = i * 4;
+      const n = o + 4;
+      // Top deck face (+Y)
+      dIdx.push(o + 0, o + 1, n + 0, o + 1, n + 1, n + 0);
+      // Bottom soffit face (-Y)
+      dIdx.push(o + 2, n + 2, o + 3, o + 3, n + 2, n + 3);
+      // Front side wall (-hw)
+      dIdx.push(o + 0, n + 0, o + 2, o + 2, n + 0, n + 2);
+      // Back side wall (+hw)
+      dIdx.push(o + 1, o + 3, n + 1, o + 3, n + 3, n + 1);
+    }
+    // End abutment caps
+    dIdx.push(0, 2, 1, 1, 2, 3);
+    const eOff = deckSegs * 4;
+    dIdx.push(eOff + 0, eOff + 1, eOff + 2, eOff + 1, eOff + 3, eOff + 2);
+
+    const bridgeBodyGeo = new THREE.BufferGeometry();
+    bridgeBodyGeo.setAttribute('position', new THREE.Float32BufferAttribute(dPos, 3));
+    bridgeBodyGeo.setAttribute('uv', new THREE.Float32BufferAttribute(dUv, 2));
+    bridgeBodyGeo.setIndex(dIdx);
+    bridgeBodyGeo.computeVertexNormals();
+
+    const deckMesh = new THREE.Mesh(bridgeBodyGeo, brCobbleMat);
+    deckMesh.castShadow = true;
+    deckMesh.receiveShadow = true;
+    bg.add(deckMesh);
+
+    // Subtle timber cross-slat runners flush atop the cobblestone arch for handcrafted warmth
+    for (let i = 1; i < 8; i++) {
+      const u = (i / 8) * 2 - 1;
+      const lx = u * (halfL - 0.5);
+      const y = archTopY(lx);
+      const slope = -br.archH * (Math.PI * 0.5 / halfL) * Math.sin(u * Math.PI * 0.5);
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.05, hw * 1.82), brWoodMat);
+      slat.position.set(lx, y + 0.015, 0);
+      slat.rotation.z = Math.atan(slope);
+      slat.receiveShadow = true;
+      bg.add(slat);
+    }
+
+    // Center stone keystone arch ornaments on both exterior sides + low stone parapets
+    const keystone = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.44, 0.24), brCapMat);
+    for (const side of [-1, 1]) {
+      const ks = keystone.clone();
+      ks.position.set(0, archTopY(0) - 0.14, side * (hw + 0.04));
+      ks.castShadow = true;
+      bg.add(ks);
+
+      // Curved low stone parapet wall hugging both edges
+      const railZ = side * (hw - 0.30);
+      const parSegs = 10;
+      for (let i = 0; i < parSegs; i++) {
+        const lx0 = lerp(-halfL + 0.35, halfL - 0.35, i / parSegs);
+        const lx1 = lerp(-halfL + 0.35, halfL - 0.35, (i + 1) / parSegs);
+        const midX = (lx0 + lx1) * 0.5;
+        const y0 = archTopY(lx0);
+        const y1 = archTopY(lx1);
+        const segLen = Math.hypot(lx1 - lx0, y1 - y0) + 0.08;
+        const tilt = Math.atan2(y1 - y0, lx1 - lx0);
+
+        const wallBlk = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.56, 0.54), brStoneMat);
+        wallBlk.position.set(midX, (y0 + y1) * 0.5 + 0.26, railZ);
+        wallBlk.rotation.z = tilt;
+        wallBlk.castShadow = true;
+        wallBlk.receiveShadow = true;
+        bg.add(wallBlk);
+
+        const capBlk = new THREE.Mesh(new THREE.BoxGeometry(segLen + 0.04, 0.13, 0.66), brCapMat);
+        capBlk.position.set(midX, (y0 + y1) * 0.5 + 0.59, railZ);
+        capBlk.rotation.z = tilt;
+        capBlk.castShadow = true;
+        capBlk.receiveShadow = true;
+        bg.add(capBlk);
+      }
+
+      // Warm timber handrail beam hovering slightly above the low stone parapet for Tiny Glade charm
+      const railPts = [];
+      for (let i = 0; i <= 10; i++) {
+        const lx = lerp(-halfL + 0.32, halfL - 0.32, i / 10);
+        railPts.push(new THREE.Vector3(lx, archTopY(lx) + 0.88, railZ));
+      }
+      const railTube = new THREE.Mesh(
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railPts), 16, 0.085, 6, false),
+        brWoodMat
+      );
+      railTube.castShadow = true;
+      bg.add(railTube);
+
+      // Corner stone-and-timber end posts (+ subtle glowing lantern finials!)
+      for (const endSide of [-1, 1]) {
+        const px = endSide * (halfL - 0.28);
+        const py = archTopY(px);
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.16, 0.76), brStoneMat);
+        post.position.set(px, py + 0.52, railZ);
+        post.castShadow = true;
+        post.receiveShadow = true;
+        bg.add(post);
+
+        const postCap = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.16, 0.92), brCapMat);
+        postCap.position.set(px, py + 1.16, railZ);
+        postCap.castShadow = true;
+        bg.add(postCap);
+
+        // Mini iron-capped lantern finial on the south-facing front posts for cozy night glow
+        if (side > 0) {
+          const base = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.19, 0.16, 6), brIronMat);
+          base.position.set(px, py + 1.32, railZ);
+          bg.add(base);
+          const bulbMat = new THREE.MeshStandardMaterial({
+            color: 0xffebb8,
+            emissive: new THREE.Color(0xffb44a),
+            emissiveIntensity: 0.48,
+            roughness: 0.32,
+          });
+          bridgeLanternMats.push(bulbMat);
+          const bulb = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.11, 0.22, 6), bulbMat);
+          bulb.position.set(px, py + 1.50, railZ);
+          bg.add(bulb);
+          const hat = new THREE.Mesh(new THREE.ConeGeometry(0.20, 0.16, 6), brIronMat);
+          hat.position.set(px, py + 1.67, railZ);
+          bg.add(hat);
+        }
+      }
+
+      // 2 short vertical timber rail pegs resting along parapet coping
+      for (const pegX of [-halfL * 0.36, halfL * 0.36]) {
+        const peg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.34, 0.14), brWoodMat);
+        peg.position.set(pegX, archTopY(pegX) + 0.72, railZ);
+        bg.add(peg);
+      }
+    }
+
+    bridgesGroup.add(bg);
+  }
+  group.add(bridgesGroup);
+
+  return { group, uniforms: roadUniforms, bridgeLanternMats };
 }
 
 // ============================================================================
@@ -1517,8 +1843,8 @@ function buildLayer04RoadsPlaza(THREE, cobbleTex, dirtTex, stoneTex) {
 // ============================================================================
 function sampleLagoonRimPoints(step = 0.85, minSpacing = 3.2) {
   const raw = [];
-  for (let x = 120; x <= 204; x += step) {
-    for (let z = 25; z <= 68; z += step) {
+  for (let x = 122; x <= 204; x += step) {
+    for (let z = 20; z <= 62; z += step) {
       const f = lagoonSignedField(x, z);
       const fx = lagoonSignedField(x + step, z);
       const fz = lagoonSignedField(x, z + step);
@@ -1556,12 +1882,12 @@ function buildLayer05aWaterfallDry(THREE) {
   const group = new THREE.Group();
   group.name = 'layer05a_waterfallDry';
 
-  const cx = WATERFALL.x;      // 162
-  const cz = WATERFALL.z;      // 18 (pushed tightly behind north cove shoreline z ~ 30)
-  const entryX = WATERFALL.swimEntryX; // 166
-  const entryZ = WATERFALL.swimEntryZ; // 65 (shoreline z ~ 61)
-  const benchX = 188.0;
-  const benchZ = 66.0;
+  const cx = WATERFALL.x;                // 166
+  const cz = WATERFALL.z;                // 11 (pushed tightly behind north cove shoreline z ~ 25)
+  const entryX = WATERFALL.swimEntryX;   // 166
+  const entryZ = WATERFALL.swimEntryZ;   // 58 (shoreline z ~ 53.7)
+  const benchX = 184.0;
+  const benchZ = 60.0;
 
   const rockMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -1570,10 +1896,10 @@ function buildLayer05aWaterfallDry(THREE) {
   });
 
   // --- 1. Dry Recessed Asymmetric 3-Lobed Basin sculpted by lagoonSignedField(x, z) ---
-  const bMinX = 118;
-  const bMaxX = 205;
-  const bMinZ = 22;
-  const bMaxZ = 71;
+  const bMinX = 120;
+  const bMaxX = 206;
+  const bMinZ = 18;
+  const bMaxZ = 64;
   const bStep = 1.05;
   const bCols = Math.ceil((bMaxX - bMinX) / bStep);
   const bRows = Math.ceil((bMaxZ - bMinZ) / bStep);
@@ -1707,11 +2033,14 @@ function buildLayer05aWaterfallDry(THREE) {
   let rPlaced = 0;
   for (const pt of rimPts) {
     // Keep waterfall plunge mouth open & dramatic
-    if (pt.z < 33.2 && Math.abs(pt.x - cx) < 10.5) continue;
+    if (pt.z < 27.5 && Math.abs(pt.x - cx) < 10.5) continue;
     // Keep flat stepping stone swim entry cove completely clear
     if (Math.hypot(pt.x - entryX, pt.z - (entryZ - 3.6)) < 6.0) continue;
     // Keep scenic overlook sightline from bench_lagoon open
     if (Math.hypot(pt.x - (benchX - 2.0), pt.z - (benchZ - 3.6)) < 4.2) continue;
+    // Keep both river headwaters open so turquoise streams flow smoothly out of the lagoon
+    if (Math.hypot(pt.x - 195, pt.z - 45) < 4.2) continue;
+    if (Math.hypot(pt.x - 136, pt.z - 45) < 3.6) continue;
 
     // Slight natural scatter along the bank normal
     const outPush = 0.55 + rng() * 1.15;
@@ -1776,8 +2105,8 @@ function buildLayer05aWaterfallDry(THREE) {
   const cobblePalette = [0xc9bba1, 0xb1a898, 0x8e9691, 0xd4c7ae, 0x7e8a88];
   while (cPlaced < 110 && cGuard < 900) {
     cGuard++;
-    const wx = 126 + rng() * 72;
-    const wz = 30 + rng() * 34;
+    const wx = 126 + rng() * 75;
+    const wz = 24 + rng() * 34;
     const f = lagoonSignedField(wx, wz);
     if (f > -0.05) continue;
 
@@ -1809,19 +2138,29 @@ function buildLayer05aWaterfallDry(THREE) {
   const tipGeo = new THREE.ConeGeometry(0.025, 0.28, 5);
   const bladeGeo = new THREE.BoxGeometry(0.11, 1.15, 0.02);
 
-  // Pick clustered cattail spots along the calm edges (west lobe, east lobe, notch bays)
+  // Pick clustered cattail spots along the calm lagoon edges & both meandering riverbanks
   const reedSeeds = [
-    { x: 127.8, z: 45.0 }, { x: 129.0, z: 54.5 }, { x: 135.5, z: 59.0 },
-    { x: 150.2, z: 58.2 }, { x: 152.5, z: 58.5 },
-    { x: 175.0, z: 62.5 }, { x: 194.2, z: 55.2 }, { x: 195.8, z: 48.0 },
-    { x: 191.5, z: 40.5 }, { x: 178.2, z: 33.8 }, { x: 144.8, z: 33.2 },
-    { x: 133.2, z: 38.8 },
+    // Healing Lagoon shoreline (avoiding river mouths)
+    { x: 129.0, z: 40.2 }, { x: 130.8, z: 49.0 }, { x: 137.0, z: 53.6 },
+    { x: 150.2, z: 53.0 }, { x: 153.2, z: 53.4 },
+    { x: 175.4, z: 56.0 }, { x: 193.0, z: 52.2 },
+    { x: 193.4, z: 36.2 }, { x: 179.0, z: 27.6 }, { x: 145.0, z: 27.2 },
+    { x: 134.0, z: 33.0 },
+    // East River banks (tucked clear of arched footbridges)
+    { x: 207.2, z: 54.0 }, { x: 218.2, z: 78.2 }, { x: 229.0, z: 100.2 },
+    { x: 256.0, z: 97.6 }, { x: 286.0, z: 110.2 }, { x: 312.6, z: 129.0 },
+    { x: 321.4, z: 168.0 }, { x: 310.6, z: 184.0 }, { x: 304.8, z: 228.0 },
+    // West River banks & ending pool (134, 206)
+    { x: 126.4, z: 59.0 }, { x: 119.8, z: 89.0 }, { x: 125.6, z: 104.0 },
+    { x: 118.8, z: 136.0 }, { x: 129.0, z: 178.0 },
+    { x: 128.8, z: 203.0 }, { x: 139.2, z: 203.5 }, { x: 136.2, z: 211.2 },
   ];
   for (let gi = 0; gi < reedSeeds.length; gi++) {
     const rs = reedSeeds[gi];
+    if (getBridgeAt(rs.x, rs.z, 2.2)) continue;
     // Cluster 4-6 reeds per pocket right on the bank edge
     const cluster = new THREE.Group();
-    cluster.position.set(rs.x, -0.04, rs.z);
+    cluster.position.set(rs.x, -0.06, rs.z);
     const nStalks = 4 + (gi % 3);
     for (let k = 0; k < nStalks; k++) {
       const ang = (k / nStalks) * Math.PI * 2 + rng() * 0.6;
@@ -1867,34 +2206,37 @@ function buildLayer05aWaterfallDry(THREE) {
     cattailGroups.push({ group: cluster, phase: gi * 0.9 });
   }
 
-  // --- 6. Pushed-Back Tight Mountain Waterfall Cliff at (162, 18) ---
-  // Tightly tucked directly behind northern shoreline (z = 30) so central meadow stays spacious!
+  // --- 6. Pushed-Back Tight Mountain Waterfall Cliff at (WATERFALL.x=166, WATERFALL.z=11, z: 2..22) ---
+  // Stepped wet sunlit limestone ledges across all 3 tiers (NO dark alcove shadow voids!)
   const cliffSpecs = [
-    // Main twin flank buttresses embracing the cascade (z ~ 14..21)
-    { x: cx - 12.6, y: 7.6,  z: cz - 1.5, sx: 9.8,  sy: 10.6, sz: 7.6, seed: 101, moss: true },
-    { x: cx + 12.6, y: 7.9,  z: cz - 1.2, sx: 10.0, sy: 10.9, sz: 7.8, seed: 102, moss: true },
-    // Tall central peak massif (pushed tight behind crest at z ~ 11..14)
-    { x: cx,        y: 11.4, z: cz - 4.2, sx: 11.8, sy: 8.6,  sz: 6.8, seed: 103, moss: true },
-    { x: cx - 7.8,  y: 13.0, z: cz - 2.6, sx: 7.0,  sy: 5.6,  sz: 5.6, seed: 104, moss: true },
-    { x: cx + 7.8,  y: 13.3, z: cz - 2.4, sx: 7.2,  sy: 5.9,  sz: 5.8, seed: 105, moss: true },
-    { x: cx,        y: 15.0, z: cz - 5.4, sx: 8.8,  sy: 4.9,  sz: 5.4, seed: 120, moss: true },
-    // Compact side wings curving gently onto the north cove shoulders (z ~ 24..28)
-    { x: cx - 18.8, y: 4.3,  z: cz + 5.6, sx: 7.2,  sy: 5.4,  sz: 5.8, seed: 106, moss: true },
-    { x: cx + 19.0, y: 4.5,  z: cz + 6.0, sx: 7.4,  sy: 5.6,  sz: 5.9, seed: 107, moss: true },
-    { x: cx - 10.4, y: 5.8,  z: cz + 5.2, sx: 5.6,  sy: 6.0,  sz: 5.0, seed: 108, moss: true },
-    { x: cx + 10.4, y: 6.0,  z: cz + 5.4, sx: 5.8,  sy: 6.2,  sz: 5.1, seed: 109, moss: true },
-    // Low mossy shoulder outcrops right at north-west & north-east shoreline
-    { x: cx - 22.0, y: 2.3,  z: cz + 11.4, sx: 5.0, sy: 3.0,  sz: 4.4, seed: 121, moss: true },
-    { x: cx + 22.2, y: 2.4,  z: cz + 11.8, sx: 5.2, sy: 3.2,  sz: 4.5, seed: 122, moss: true },
-    // Wet dark rock ledges directly under the 3 stepped waterfall tiers
-    { x: cx,        y: 12.6, z: cz - 0.6, sx: 5.6,  sy: 1.5,  sz: 3.4, seed: 110, moss: false },
-    { x: cx,        y: 7.1,  z: cz + 4.4, sx: 5.9,  sy: 1.5,  sz: 3.6, seed: 111, moss: false },
-    { x: cx,        y: 2.6,  z: cz + 9.2, sx: 6.3,  sy: 1.5,  sz: 3.5, seed: 112, moss: false },
-    // Plunge-flank wet framing rocks sitting right on northern shoreline (z ~ 28..29)
-    { x: cx - 6.6,  y: 2.8,  z: cz + 10.2, sx: 4.3, sy: 3.7,  sz: 3.9, seed: 113, moss: true },
-    { x: cx + 6.6,  y: 2.9,  z: cz + 10.2, sx: 4.4, sy: 3.9,  sz: 3.9, seed: 114, moss: true },
-    { x: cx - 13.6, y: 2.0,  z: cz + 11.2, sx: 4.8, sy: 2.7,  sz: 4.0, seed: 115, moss: true },
-    { x: cx + 13.8, y: 2.1,  z: cz + 11.4, sx: 4.9, sy: 2.8,  sz: 4.0, seed: 116, moss: true },
+    // Main twin flank buttresses embracing the cascade (z ~ 9..13)
+    { x: cx - 12.6, y: 7.6,  z: cz - 1.5, sx: 9.8,  sy: 10.6, sz: 7.2, seed: 101, moss: true },
+    { x: cx + 12.6, y: 7.9,  z: cz - 1.2, sx: 10.0, sy: 10.9, sz: 7.4, seed: 102, moss: true },
+    // Tall central peak massif (pushed tight behind crest at z ~ 5..9)
+    { x: cx,        y: 11.4, z: cz - 4.0, sx: 11.8, sy: 8.6,  sz: 6.4, seed: 103, moss: true },
+    { x: cx - 7.8,  y: 13.0, z: cz - 2.6, sx: 7.0,  sy: 5.6,  sz: 5.4, seed: 104, moss: true },
+    { x: cx + 7.8,  y: 13.3, z: cz - 2.4, sx: 7.2,  sy: 5.9,  sz: 5.6, seed: 105, moss: true },
+    { x: cx,        y: 15.0, z: cz - 5.2, sx: 8.8,  sy: 4.9,  sz: 5.2, seed: 120, moss: true },
+    // Compact side wings curving gently onto the north cove shoulders (z ~ 16..20)
+    { x: cx - 18.8, y: 4.3,  z: cz + 5.2, sx: 7.2,  sy: 5.4,  sz: 5.4, seed: 106, moss: true },
+    { x: cx + 19.0, y: 4.5,  z: cz + 5.6, sx: 7.4,  sy: 5.6,  sz: 5.5, seed: 107, moss: true },
+    { x: cx - 10.4, y: 5.8,  z: cz + 5.0, sx: 5.6,  sy: 6.0,  sz: 4.8, seed: 108, moss: true },
+    { x: cx + 10.4, y: 6.0,  z: cz + 5.2, sx: 5.8,  sy: 6.2,  sz: 4.9, seed: 109, moss: true },
+    // Low mossy shoulder outcrops tucked tightly at z ~ 21..22
+    { x: cx - 22.0, y: 2.3,  z: cz + 10.0, sx: 5.0, sy: 3.0,  sz: 4.2, seed: 121, moss: true },
+    { x: cx + 22.2, y: 2.4,  z: cz + 10.4, sx: 5.2, sy: 3.2,  sz: 4.3, seed: 122, moss: true },
+    // Natural wet sunlit limestone ledges & continuous backing faces under all 3 waterfall tiers
+    { x: cx,        y: 12.6, z: cz - 0.4, sx: 5.8,  sy: 1.8,  sz: 3.8, seed: 110, moss: false },
+    { x: cx,        y: 9.6,  z: cz + 1.8, sx: 7.2,  sy: 4.2,  sz: 3.4, seed: 117, moss: false },
+    { x: cx,        y: 7.1,  z: cz + 5.0, sx: 6.2,  sy: 1.7,  sz: 3.8, seed: 111, moss: false },
+    { x: cx,        y: 5.2,  z: cz + 6.2, sx: 7.6,  sy: 4.8,  sz: 3.4, seed: 118, moss: false },
+    { x: cx,        y: 2.7,  z: cz + 9.4, sx: 6.5,  sy: 1.7,  sz: 3.8, seed: 112, moss: false },
+    { x: cx,        y: 1.9,  z: cz + 9.8, sx: 7.8,  sy: 2.8,  sz: 3.4, seed: 119, moss: false },
+    // Plunge-flank wet framing rocks hugging the north cliff edge (z ~ 20..22)
+    { x: cx - 6.6,  y: 2.8,  z: cz + 9.8, sx: 4.3,  sy: 3.7,  sz: 3.8, seed: 113, moss: true },
+    { x: cx + 6.6,  y: 2.9,  z: cz + 9.8, sx: 4.4,  sy: 3.9,  sz: 3.8, seed: 114, moss: true },
+    { x: cx - 13.6, y: 2.0,  z: cz + 10.6, sx: 4.8, sy: 2.7,  sz: 3.9, seed: 115, moss: true },
+    { x: cx + 13.8, y: 2.1,  z: cz + 10.8, sx: 4.9, sy: 2.8,  sz: 3.9, seed: 116, moss: true },
   ];
 
   for (const sp of cliffSpecs) {
@@ -1907,42 +2249,195 @@ function buildLayer05aWaterfallDry(THREE) {
     group.add(m);
   }
 
-  // Dark cave alcove tucked behind the middle cascade veil
-  const alcoveGeo = new THREE.CylinderGeometry(3.8, 4.4, 5.8, 16, 1, false, 0, Math.PI);
-  const alcoveMat = new THREE.MeshBasicMaterial({
-    color: 0x162022,
-    side: THREE.DoubleSide,
-  });
-  const alcove = new THREE.Mesh(alcoveGeo, alcoveMat);
-  alcove.name = 'caveAlcoveShadow';
-  alcove.position.set(cx, 4.3, cz + 6.0);
-  alcove.rotation.y = -Math.PI * 0.5;
-  alcove.scale.set(1.0, 1.0, 1.15);
-  group.add(alcove);
-
+  // Sunlit limestone brow ledge rock above middle cascade (replaces removed dark caveAlcoveShadow)
   const archGeo = createSculptedRockGeo(THREE, 1.0, 2, 1199, 0.58, false);
   const archMesh = new THREE.Mesh(archGeo, rockMat);
-  archMesh.position.set(cx, 7.6, cz + 6.4);
-  archMesh.scale.set(6.2, 1.25, 2.5);
+  archMesh.position.set(cx, 7.8, cz + 4.8);
+  archMesh.scale.set(6.4, 1.35, 2.8);
   archMesh.castShadow = true;
   archMesh.receiveShadow = true;
   group.add(archMesh);
 
-  return { group, cattailGroups };
+  // --- 7. Dry Sculpted Riverbeds, Natural Pebble Banks & West River Mossy Stone Pool (134, 206) ---
+  const riverCurves = RIVERS.map((r) => ({
+    def: r,
+    samples: sampleRoundedRiverPath(r.points, 8.0, 10),
+  }));
+
+  for (const rc of riverCurves) {
+    const pts = rc.samples;
+    const hw = rc.def.halfW;
+    const outerW = hw + 1.85;
+    const crossProf = [
+      { o: -outerW, y: 0.14, c: [0.43, 0.61, 0.33] }, // outer mossy bank rim
+      { o: -(hw + 0.55), y: -0.05, c: [0.70, 0.64, 0.52] }, // warm sunlit pebble lip
+      { o: -(hw * 0.58), y: -0.48, c: [0.56, 0.56, 0.49] }, // shallow stone slope
+      { o: 0, y: -0.78, c: [0.36, 0.48, 0.47] },            // cool slate center bed
+      { o: hw * 0.58, y: -0.48, c: [0.56, 0.56, 0.49] },
+      { o: hw + 0.55, y: -0.05, c: [0.70, 0.64, 0.52] },
+      { o: outerW, y: 0.14, c: [0.43, 0.61, 0.33] },
+    ];
+    const rPos = [];
+    const rCol = [];
+    const rIdx = [];
+    const cLen = crossProf.length;
+
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      // Gentle natural downstream bed slope matching river surface
+      const slopeY = rc.def.id === 'river_east' ? lerp(0.0, -0.36, p.t) : lerp(0.0, -0.08, p.t);
+      const jitter = Math.sin(p.s * 0.31) * 0.04;
+      for (let j = 0; j < cLen; j++) {
+        const cp = crossProf[j];
+        rPos.push(p.x + p.nx * cp.o, cp.y + slopeY + (j === 3 ? jitter : 0), p.z + p.nz * cp.o);
+        const spk = (Math.sin(p.x * 1.4 + j * 1.9) * 0.5 + 0.5) * 0.05;
+        rCol.push(clamp(cp.c[0] + spk, 0, 1), clamp(cp.c[1] + spk, 0, 1), clamp(cp.c[2] + spk * 0.8, 0, 1));
+      }
+    }
+    for (let i = 0; i < pts.length - 1; i++) {
+      for (let j = 0; j < cLen - 1; j++) {
+        const a = i * cLen + j;
+        const b = a + 1;
+        const c = a + cLen;
+        const d = c + 1;
+        rIdx.push(a, b, c, b, d, c);
+      }
+    }
+    const rbGeo = new THREE.BufferGeometry();
+    rbGeo.setAttribute('position', new THREE.Float32BufferAttribute(rPos, 3));
+    rbGeo.setAttribute('color', new THREE.Float32BufferAttribute(rCol, 3));
+    rbGeo.setIndex(rIdx);
+    rbGeo.computeVertexNormals();
+    const rbMesh = new THREE.Mesh(rbGeo, rockMat);
+    rbMesh.name = `dryBed_${rc.def.id}`;
+    rbMesh.receiveShadow = true;
+    group.add(rbMesh);
+  }
+
+  // Mossy stone ending pool basin at West river terminus (134, 206)
+  const epRings = 5;
+  const epSegs = 28;
+  const epPos = [];
+  const epCol = [];
+  const epIdx = [];
+  for (let ir = 0; ir <= epRings; ir++) {
+    const t = ir / epRings;
+    const rad = lerp(0.1, WEST_RIVER_POOL.r + 2.2, t);
+    const y = t < 0.55 ? lerp(-0.82, -0.45, t / 0.55) : lerp(-0.45, 0.16, (t - 0.55) / 0.45);
+    const colBase = t < 0.55
+      ? [lerp(0.36, 0.58, t / 0.55), lerp(0.49, 0.58, t / 0.55), lerp(0.48, 0.49, t / 0.55)]
+      : [lerp(0.68, 0.42, (t - 0.55) / 0.45), lerp(0.64, 0.61, (t - 0.55) / 0.45), lerp(0.52, 0.32, (t - 0.55) / 0.45)];
+    for (let is = 0; is <= epSegs; is++) {
+      const ang = (is / epSegs) * Math.PI * 2;
+      const wob = 1.0 + Math.sin(ang * 3 + 0.5) * 0.08 + Math.cos(ang * 5 - 0.3) * 0.05;
+      epPos.push(
+        WEST_RIVER_POOL.x + Math.cos(ang) * rad * wob,
+        y,
+        WEST_RIVER_POOL.z + Math.sin(ang) * rad * wob
+      );
+      epCol.push(colBase[0], colBase[1], colBase[2]);
+    }
+  }
+  const epStride = epSegs + 1;
+  for (let ir = 0; ir < epRings; ir++) {
+    for (let is = 0; is < epSegs; is++) {
+      const a = ir * epStride + is;
+      const b = a + 1;
+      const c = a + epStride;
+      const d = c + 1;
+      epIdx.push(a, b, c, b, d, c);
+    }
+  }
+  const epGeo = new THREE.BufferGeometry();
+  epGeo.setAttribute('position', new THREE.Float32BufferAttribute(epPos, 3));
+  epGeo.setAttribute('color', new THREE.Float32BufferAttribute(epCol, 3));
+  epGeo.setIndex(epIdx);
+  epGeo.computeVertexNormals();
+  const epMesh = new THREE.Mesh(epGeo, rockMat);
+  epMesh.name = 'westRiverEndingPoolBasin';
+  epMesh.receiveShadow = true;
+  group.add(epMesh);
+
+  // Scattered riverbank pebbles & mossy edge boulders + west ending pool stone ring
+  const bankPebbleRng = mulberry32(819273);
+  const bankRocks = [];
+  for (const rc of riverCurves) {
+    const hw = rc.def.halfW;
+    for (let i = 2; i < rc.samples.length - 1; i++) {
+      const p = rc.samples[i];
+      for (const side of [-1, 1]) {
+        const push = hw + 0.15 + bankPebbleRng() * 1.45;
+        const bx = p.x + p.nx * side * push + (bankPebbleRng() - 0.5) * 0.9;
+        const bz = p.z + p.nz * side * push + (bankPebbleRng() - 0.5) * 0.9;
+        if (lagoonSignedField(bx, bz) < 0.08) continue;
+        if (bz > visualCoastZ(bx) - 1.5) continue;
+        if (getBridgeAt(bx, bz, 1.35)) continue;
+        const slopeY = rc.def.id === 'river_east' ? lerp(0.0, -0.35, p.t) : lerp(0.0, -0.06, p.t);
+        const sc = 0.28 + Math.pow(bankPebbleRng(), 1.8) * 0.78;
+        bankRocks.push({
+          x: bx,
+          y: slopeY + sc * 0.18 + (push > hw + 0.5 ? 0.04 : -0.14),
+          z: bz,
+          sx: sc * (0.9 + bankPebbleRng() * 0.5),
+          sy: sc * (0.45 + bankPebbleRng() * 0.35),
+          sz: sc * (0.85 + bankPebbleRng() * 0.45),
+          ry: bankPebbleRng() * Math.PI * 2,
+          colHex: cobblePalette[bankRocks.length % cobblePalette.length],
+        });
+      }
+    }
+  }
+  // Ring of mossy limestone boulders framing the West river stone pool (leave north inflow open!)
+  for (let i = 0; i < 16; i++) {
+    const ang = (i / 16) * Math.PI * 2;
+    if (Math.sin(ang) < -0.68 && Math.abs(Math.cos(ang)) < 0.55) continue; // north river inflow opening
+    const wob = 1.0 + Math.sin(ang * 3 + 0.5) * 0.08;
+    const rad = (WEST_RIVER_POOL.r + 0.55 + bankPebbleRng() * 0.65) * wob;
+    const sc = 0.78 + bankPebbleRng() * 0.65;
+    bankRocks.push({
+      x: WEST_RIVER_POOL.x + Math.cos(ang) * rad,
+      y: 0.04 + sc * 0.18,
+      z: WEST_RIVER_POOL.z + Math.sin(ang) * rad,
+      sx: sc * 1.15,
+      sy: sc * 0.62,
+      sz: sc * 1.0,
+      ry: bankPebbleRng() * Math.PI * 2,
+      colHex: i % 2 === 0 ? 0x9ba68a : 0xc0b9a8,
+    });
+  }
+  const bankRockInst = new THREE.InstancedMesh(dryCobbleGeo, rockMat, bankRocks.length);
+  bankRockInst.name = 'riverBankPebbles';
+  bankRockInst.receiveShadow = true;
+  bankRockInst.castShadow = true;
+  for (let i = 0; i < bankRocks.length; i++) {
+    const br = bankRocks[i];
+    dummy.position.set(br.x, br.y, br.z);
+    dummy.rotation.set(0, br.ry, 0);
+    dummy.scale.set(br.sx, br.sy, br.sz);
+    dummy.updateMatrix();
+    bankRockInst.setMatrixAt(i, dummy.matrix);
+    cColor.setHex(br.colHex);
+    bankRockInst.setColorAt(i, cColor);
+  }
+  bankRockInst.instanceMatrix.needsUpdate = true;
+  if (bankRockInst.instanceColor) bankRockInst.instanceColor.needsUpdate = true;
+  group.add(bankRockInst);
+
+  return { group, cattailGroups, riverCurves };
 }
 
 // ============================================================================
 // LAYER 05B · WATERFALL ANIMATED WATER (Curtain, 3-Lobed Lagoon, Lilies & Mist)
 // ============================================================================
-function buildLayer05bWaterfallWater(THREE, puffTex, glowTex) {
+function buildLayer05bWaterfallWater(THREE, puffTex, glowTex, riverCurves = []) {
   const group = new THREE.Group();
   group.name = 'layer05b_waterfallWater';
 
-  const cx = WATERFALL.x;      // 162
-  const cz = WATERFALL.z;      // 18
-  const px = WATERFALL.poolX;  // 164
-  const pz = WATERFALL.poolZ;  // 47
-  const plungeZ = cz + 14.5;   // 32.5 (lagoonSignedField(162, 32.5) ~ -0.18, inside north cove!)
+  const cx = WATERFALL.x;      // 166
+  const cz = WATERFALL.z;      // 11
+  const px = WATERFALL.poolX;  // 166
+  const pz = WATERFALL.poolZ;  // 41
+  const plungeZ = 29.0;        // lagoonSignedField(166, 29.0) = -0.278 (inside north cove!)
 
   const wfUniforms = {
     uTime: { value: 0 },
@@ -1950,18 +2445,18 @@ function buildLayer05bWaterfallWater(THREE, puffTex, glowTex) {
     uSunColor: { value: new THREE.Color(0xfff2cc) },
   };
 
-  // --- 1. Multi-Stage Stepped Cascading Waterfall Curtain ---
+  // --- 1. Multi-Stage Stepped Cascading Waterfall Curtain (continuous across all 3 tiers!) ---
   const spine = [
-    { y: 13.85, z: cz - 1.2,  w: 6.8, foam: 0.36 },
-    { y: 13.30, z: cz + 1.0,  w: 7.4, foam: 0.78 },
-    { y: 10.50, z: cz + 2.6,  w: 7.7, foam: 0.28 },
-    { y: 8.00,  z: cz + 4.1,  w: 8.1, foam: 0.82 },
-    { y: 7.40,  z: cz + 6.2,  w: 8.5, foam: 0.66 },
-    { y: 5.30,  z: cz + 7.9,  w: 8.7, foam: 0.28 },
-    { y: 3.30,  z: cz + 9.4,  w: 9.0, foam: 0.84 },
-    { y: 2.75,  z: cz + 11.4, w: 9.2, foam: 0.62 },
-    { y: 1.30,  z: cz + 13.0, w: 9.5, foam: 0.45 },
-    { y: 0.08,  z: plungeZ,   w: 9.8, foam: 0.98 },
+    { y: 13.85, z: cz - 1.2,  w: 6.8, foam: 0.38 },
+    { y: 13.30, z: cz + 1.4,  w: 7.4, foam: 0.80 },
+    { y: 10.50, z: cz + 3.8,  w: 7.8, foam: 0.32 },
+    { y: 8.00,  z: cz + 6.4,  w: 8.2, foam: 0.84 },
+    { y: 7.40,  z: cz + 8.6,  w: 8.6, foam: 0.68 },
+    { y: 5.30,  z: cz + 10.8, w: 8.9, foam: 0.32 },
+    { y: 3.30,  z: cz + 12.6, w: 9.2, foam: 0.86 },
+    { y: 2.75,  z: cz + 14.5, w: 9.4, foam: 0.64 },
+    { y: 1.30,  z: cz + 16.3, w: 9.7, foam: 0.48 },
+    { y: 0.06,  z: plungeZ,   w: 10.2, foam: 0.98 },
   ];
 
   // Subdivide spine smoothly so curtain flows gracefully
@@ -2092,10 +2587,10 @@ function buildLayer05bWaterfallWater(THREE, puffTex, glowTex) {
   group.add(curtainMesh);
 
   // --- 2. Asymmetric Multi-Lobed Healing Lagoon Water Surface (exact lagoonSignedField in GLSL!) ---
-  const wMinX = 122;
-  const wMaxX = 200;
-  const wMinZ = 27;
-  const wMaxZ = 66;
+  const wMinX = 124;
+  const wMaxX = 204;
+  const wMinZ = 22;
+  const wMaxZ = 60;
   const wStep = 0.9;
   const wCols = Math.ceil((wMaxX - wMinX) / wStep);
   const wRows = Math.ceil((wMaxZ - wMinZ) / wStep);
@@ -2320,28 +2815,33 @@ function buildLayer05bWaterfallWater(THREE, puffTex, glowTex) {
 
   const lilySpecs = [
     // West calm cove
-    { x: 132.5, z: 48.0, s: 1.05, flower: 'pink' },
-    { x: 135.2, z: 51.6, s: 0.82, flower: null },
-    { x: 134.0, z: 44.8, s: 0.78, flower: null },
-    { x: 138.8, z: 55.2, s: 0.96, flower: 'ivory' },
-    { x: 141.4, z: 56.4, s: 0.72, flower: null },
-    { x: 139.2, z: 43.2, s: 0.90, flower: 'pink' },
-    { x: 146.2, z: 54.8, s: 0.84, flower: null },
+    { x: 132.5, z: 42.5, s: 1.02, flower: 'pink' },
+    { x: 135.4, z: 46.2, s: 0.82, flower: null },
+    { x: 134.2, z: 39.2, s: 0.78, flower: null },
+    { x: 139.0, z: 49.4, s: 0.94, flower: 'ivory' },
+    { x: 141.6, z: 50.6, s: 0.72, flower: null },
+    { x: 140.0, z: 38.0, s: 0.88, flower: 'pink' },
+    { x: 146.5, z: 48.6, s: 0.82, flower: null },
     // East calm cove
-    { x: 185.0, z: 43.5, s: 1.02, flower: 'ivory' },
-    { x: 188.2, z: 46.2, s: 0.84, flower: null },
-    { x: 190.4, z: 51.2, s: 0.98, flower: 'pink' },
-    { x: 187.4, z: 54.2, s: 0.78, flower: null },
-    { x: 182.0, z: 57.6, s: 0.92, flower: 'pink' },
-    { x: 179.4, z: 58.8, s: 0.74, flower: null },
-    { x: 178.5, z: 39.2, s: 0.88, flower: 'ivory' },
-    { x: 183.2, z: 40.5, s: 0.72, flower: null },
+    { x: 185.0, z: 38.0, s: 1.00, flower: 'ivory' },
+    { x: 188.0, z: 41.0, s: 0.82, flower: null },
+    { x: 190.2, z: 46.2, s: 0.96, flower: 'pink' },
+    { x: 187.2, z: 48.8, s: 0.78, flower: null },
+    { x: 182.0, z: 51.8, s: 0.92, flower: 'pink' },
+    { x: 179.4, z: 52.8, s: 0.74, flower: null },
+    { x: 178.5, z: 34.0, s: 0.86, flower: 'ivory' },
+    { x: 183.0, z: 35.4, s: 0.72, flower: null },
+    // West river mossy stone ending pool (134, 206)
+    { x: 132.6, z: 207.2, s: 0.76, flower: 'pink' },
+    { x: 135.8, z: 205.2, s: 0.62, flower: null },
+    { x: 134.8, z: 208.4, s: 0.58, flower: 'ivory' },
   ];
 
   const lRng = mulberry32(99331);
   for (let i = 0; i < lilySpecs.length; i++) {
     const sp = lilySpecs[i];
-    if (!isInsideLagoon(sp.x, sp.z, -1.2)) continue;
+    const inEndPool = Math.hypot(sp.x - WEST_RIVER_POOL.x, sp.z - WEST_RIVER_POOL.z) < WEST_RIVER_POOL.r - 1.0;
+    if (!inEndPool && !isInsideLagoon(sp.x, sp.z, -1.2)) continue;
     const item = new THREE.Group();
     const pad = new THREE.Mesh(padGeo, i % 2 === 0 ? padMatA : padMatB);
     pad.scale.set(sp.s, 1.0, sp.s * (0.92 + lRng() * 0.14));
@@ -2367,11 +2867,162 @@ function buildLayer05bWaterfallWater(THREE, puffTex, glowTex) {
       item.add(flower);
     }
 
-    item.position.set(sp.x, 0.10, sp.z);
+    const lilyY = inEndPool ? 0.02 : 0.10;
+    item.position.set(sp.x, lilyY, sp.z);
     lilyGroup.add(item);
-    lilyItems.push({ obj: item, baseX: sp.x, baseZ: sp.z, baseRot: item.rotation.y, phase: lRng() * Math.PI * 2 });
+    lilyItems.push({ obj: item, baseX: sp.x, baseZ: sp.z, baseY: lilyY, baseRot: item.rotation.y, phase: lRng() * Math.PI * 2 });
   }
   group.add(lilyGroup);
+
+  // --- 4B. Animated Flowing Clear Turquoise River Streams (RIVERS) & West Ending Pool ---
+  const riverWaterMat = new THREE.ShaderMaterial({
+    uniforms: wfUniforms,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      void main() {
+        vUv = uv;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uNight;
+      uniform vec3 uSunColor;
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+
+      float hash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+      }
+      float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+          mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+          f.y
+        );
+      }
+
+      void main() {
+        // vUv.x: 0 (left bank) .. 0.5 (center) .. 1 (right bank)
+        // vUv.y: arc distance along stream (increasing downstream)
+        float bankDist = abs(vUv.x - 0.5) * 2.0;
+        if (bankDist > 1.0) discard;
+
+        float f1 = noise(vec2(vUv.x * 6.5, vUv.y * 1.4 - uTime * 2.2));
+        float f2 = noise(vec2(vUv.x * 11.0 + 3.1, vUv.y * 2.4 - uTime * 3.1));
+        float streak = smoothstep(0.42, 0.84, f1 * 0.58 + f2 * 0.42);
+
+        vec3 shallowEdge = vec3(0.48, 0.94, 0.90);
+        vec3 clearTurq   = vec3(0.20, 0.83, 0.82);
+        vec3 deeperTeal  = vec3(0.10, 0.65, 0.70);
+
+        vec3 col = mix(deeperTeal, clearTurq, smoothstep(0.0, 0.68, bankDist));
+        col = mix(col, shallowEdge, smoothstep(0.60, 0.96, bankDist));
+
+        // Sunlit dancing caustics & current whitewater glints
+        float caust = pow(max(0.0, f1 * f2 * 2.1), 2.2) * (1.0 - bankDist * 0.5);
+        col += vec3(0.45, 0.98, 0.95) * caust * 0.25;
+
+        // Soft shoreline bank foam hugging both edges
+        float edgeRipple = (noise(vec2(vUv.y * 2.0 - uTime * 1.6, vUv.x * 4.0)) - 0.5) * 0.14;
+        float bankFoam = smoothstep(0.70, 0.92, bankDist + edgeRipple) * (1.0 - smoothstep(0.95, 1.0, bankDist)) * 0.68;
+        float foam = clamp(bankFoam + streak * 0.30 * (1.0 - bankDist * 0.4), 0.0, 1.0);
+
+        float sparkle = pow(max(0.0, sin(vWorldPos.x * 2.4 + uTime * 2.8) * cos(vWorldPos.z * 2.6 - uTime * 2.3)), 14.0);
+        vec3 nightCol = col * vec3(0.36, 0.58, 0.74) + vec3(0.02, 0.10, 0.14);
+        col = mix(col, nightCol, clamp(uNight, 0.0, 1.0));
+        vec3 foamCol = mix(vec3(0.95, 1.0, 0.99), vec3(0.55, 0.76, 0.86), uNight * 0.72);
+        col = mix(col + uSunColor * sparkle * 0.42 * (1.0 - foam), foamCol, foam);
+
+        float edgeFade = 1.0 - smoothstep(0.84, 1.0, bankDist);
+        float alpha = clamp(max(mix(0.74, 0.48, bankDist), foam * 0.86) * edgeFade, 0.0, 0.88);
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  });
+
+  for (const rc of riverCurves) {
+    const pts = rc.samples;
+    const wHalf = rc.def.halfW + 0.42;
+    const swPos = [];
+    const swUv = [];
+    const swIdx = [];
+
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      const ySurf = rc.def.id === 'river_east' ? lerp(0.055, -0.34, p.t) : lerp(0.055, -0.02, p.t);
+      const uvV = p.s * 0.14;
+      swPos.push(
+        p.x - p.nx * wHalf, ySurf, p.z - p.nz * wHalf,
+        p.x,                ySurf + 0.012, p.z,
+        p.x + p.nx * wHalf, ySurf, p.z + p.nz * wHalf
+      );
+      swUv.push(0, uvV, 0.5, uvV, 1, uvV);
+    }
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = i * 3;
+      const b = a + 3;
+      swIdx.push(a, b, a + 1, a + 1, b, b + 1, a + 1, b + 1, a + 2, a + 2, b + 1, b + 2);
+    }
+    const streamGeo = new THREE.BufferGeometry();
+    streamGeo.setAttribute('position', new THREE.Float32BufferAttribute(swPos, 3));
+    streamGeo.setAttribute('uv', new THREE.Float32BufferAttribute(swUv, 2));
+    streamGeo.setIndex(swIdx);
+    streamGeo.computeVertexNormals();
+
+    const streamMesh = new THREE.Mesh(streamGeo, riverWaterMat);
+    streamMesh.name = `waterStream_${rc.def.id}`;
+    streamMesh.renderOrder = 3;
+    group.add(streamMesh);
+  }
+
+  // Animated ending pool surface at West river terminus (134, 206)
+  const epWaterGeo = new THREE.CircleGeometry(WEST_RIVER_POOL.r + 0.35, 32);
+  epWaterGeo.rotateX(-Math.PI * 0.5);
+  const epWaterMat = new THREE.ShaderMaterial({
+    uniforms: wfUniforms,
+    transparent: true,
+    depthWrite: false,
+    vertexShader: /* glsl */ `
+      varying vec2 vLocal;
+      void main() {
+        vLocal = position.xz;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uNight;
+      varying vec2 vLocal;
+      void main() {
+        float r = length(vLocal) / ${(WEST_RIVER_POOL.r + 0.35).toFixed(2)};
+        if (r > 1.0) discard;
+        float rip = smoothstep(0.68, 0.96, sin(length(vLocal - vec2(0.0, -3.2)) * 2.1 - uTime * 2.8)) * (1.0 - r * 0.7);
+        vec3 col = mix(vec3(0.11, 0.68, 0.70), vec3(0.45, 0.94, 0.89), smoothstep(0.15, 0.88, r));
+        float rimFoam = smoothstep(0.76, 0.92, r) * (1.0 - smoothstep(0.95, 1.0, r)) * 0.68;
+        float foam = clamp(rimFoam + rip * 0.36, 0.0, 1.0);
+        vec3 nightCol = col * vec3(0.36, 0.58, 0.74) + vec3(0.02, 0.10, 0.14);
+        col = mix(col, nightCol, clamp(uNight, 0.0, 1.0));
+        col = mix(col, mix(vec3(0.95, 1.0, 0.99), vec3(0.55, 0.76, 0.86), uNight * 0.7), foam);
+        float alpha = clamp(max(mix(0.78, 0.48, r), foam * 0.88) * (1.0 - smoothstep(0.88, 1.0, r)), 0.0, 0.88);
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  });
+  const epWaterMesh = new THREE.Mesh(epWaterGeo, epWaterMat);
+  epWaterMesh.name = 'westRiverEndingPoolWater';
+  epWaterMesh.position.set(WEST_RIVER_POOL.x, -0.02, WEST_RIVER_POOL.z);
+  epWaterMesh.renderOrder = 3;
+  group.add(epWaterMesh);
 
   // --- 5. Subtle Drifting Aqua Healing Sparkle Motes (strictly inside the 3-lobed lagoon!) ---
   const MOTE_COUNT = 52;
@@ -2382,8 +3033,8 @@ function buildLayer05bWaterfallWater(THREE, puffTex, glowTex) {
   let mGuard = 0;
   while (mPlaced < MOTE_COUNT && mGuard < 800) {
     mGuard++;
-    const bx = 128 + aRng() * 68;
-    const bz = 32 + aRng() * 30;
+    const bx = 128 + aRng() * 72;
+    const bz = 26 + aRng() * 30;
     if (!isInsideLagoon(bx, bz, -2.0)) continue;
     const by = 0.25 + aRng() * 2.6;
     mPos[mPlaced * 3] = bx;
@@ -2574,21 +3225,76 @@ function createCurvedRowboat(THREE, woodTex, darkWoodTex, glowTex) {
     boat.add(rib);
   }
 
-  // Duckboard floor slats inside keel
-  for (const sz of [-0.36, 0.0, 0.36]) {
-    const slat = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.06, 0.26), hullMat);
-    slat.position.set(0.05, -0.02, sz);
+  // Raised solid inner bilge floor (y_local = 0.29) + slatted wooden floorboards (y_local = 0.33)
+  // + inner hull hardware water-occluder (y_local = 0.27, colorWrite: false, depthWrite: true, renderOrder: -1)
+  function sandalInnerHB(u, yTarget) {
+    const keelLift = smoothstep(0.76, 1.0, u) * 0.36 + smoothstep(0.20, 0.0, u) * 0.14;
+    const keelY = -0.24 + keelLift;
+    const sheerY = sandalSheerY(u);
+    const t = clamp((yTarget - keelY) / Math.max(0.05, sheerY - keelY), 0, 1);
+    const absS = Math.pow(t, 1.0 / 1.42);
+    return Math.pow(absS, 0.80) * sandalHalfBeam(u);
+  }
+
+  const occPos = [];
+  const occIdx = [];
+  const bilgePos = [];
+  const occStations = 20;
+  for (let i = 0; i <= occStations; i++) {
+    const u = lerp(0.02, 0.96, i / occStations);
+    const x = lerp(-3.2, 3.55, u);
+    const hbOcc = Math.max(0.04, sandalInnerHB(u, 0.27) * 0.985);
+    const hbBilge = Math.max(0.03, sandalInnerHB(u, 0.29) * 0.975);
+    occPos.push(x, 0.27, -hbOcc, x, 0.27, hbOcc);
+    bilgePos.push(x, 0.29, -hbBilge, x, 0.29, hbBilge);
+  }
+  for (let i = 0; i < occStations; i++) {
+    const a = i * 2;
+    const b = a + 1;
+    const c = a + 2;
+    const d = a + 3;
+    occIdx.push(a, b, c, b, d, c);
+  }
+
+  const occluderGeo = new THREE.BufferGeometry();
+  occluderGeo.setAttribute('position', new THREE.Float32BufferAttribute(occPos, 3));
+  occluderGeo.setIndex(occIdx);
+  const occluderMat = new THREE.MeshBasicMaterial({
+    colorWrite: false,
+    depthWrite: true,
+    side: THREE.DoubleSide,
+  });
+  const waterOccluder = new THREE.Mesh(occluderGeo, occluderMat);
+  waterOccluder.name = 'sandalWaterOccluder';
+  waterOccluder.renderOrder = -1;
+  boat.add(waterOccluder);
+
+  const bilgeGeo = new THREE.BufferGeometry();
+  bilgeGeo.setAttribute('position', new THREE.Float32BufferAttribute(bilgePos, 3));
+  bilgeGeo.setIndex(occIdx);
+  bilgeGeo.computeVertexNormals();
+  const bilgeFloor = new THREE.Mesh(bilgeGeo, trimMat);
+  bilgeFloor.receiveShadow = true;
+  boat.add(bilgeFloor);
+
+  // Raised slatted wooden floorboards cleanly above water level (y_local >= 0.30)
+  for (const sz of [-0.46, -0.23, 0.0, 0.23, 0.46]) {
+    const lenScale = Math.abs(sz) > 0.38 ? 3.1 : Math.abs(sz) > 0.18 ? 3.9 : 4.5;
+    const slat = new THREE.Mesh(new THREE.BoxGeometry(lenScale, 0.06, 0.18), hullMat);
+    slat.position.set(0.06, 0.33, sz);
     slat.receiveShadow = true;
     boat.add(slat);
   }
 
-  // 2 cross-seat benches (thwarts)
+  // 2 raised cross-seat benches (thwarts) sitting cleanly above water level & fitted to hull curve
   const seatSpecs = [
-    { x: -1.15, y: 0.48, w: 0.60, d: 2.02 },
-    { x: 1.05,  y: 0.48, w: 0.60, d: 2.18 },
+    { x: -1.15, y: 0.55, w: 0.62 },
+    { x: 1.05,  y: 0.55, w: 0.62 },
   ];
   for (const st of seatSpecs) {
-    const bench = new THREE.Mesh(new THREE.BoxGeometry(st.w, 0.10, st.d), trimMat);
+    const u = clamp((st.x + 3.2) / 6.75, 0.05, 0.95);
+    const benchD = sandalInnerHB(u, st.y) * 1.94;
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(st.w, 0.11, benchD), trimMat);
     bench.position.set(st.x, st.y, 0);
     bench.castShadow = true;
     bench.receiveShadow = true;
@@ -2681,6 +3387,7 @@ function createCurvedRowboat(THREE, woodTex, darkWoodTex, glowTex) {
   boatGlow.scale.set(2.2, 2.2, 2.2);
   boat.add(boatGlow);
 
+  boat.scale.setScalar(1.36);
   boat.position.set(BOAT_DOCK.x, -0.31, BOAT_DOCK.z);
   boat.userData.lanternMat = boatLanternMat;
   boat.userData.glowMat = boatGlowMat;
@@ -2989,7 +3696,7 @@ export function buildTerrainAndWater(THREE = THREE_MOD, textures = null) {
   const layer04_roadsPlaza      = roadsBuilt.group;
   const wfDryBuilt              = buildLayer05aWaterfallDry(T);
   const layer05a_waterfallDry   = wfDryBuilt.group;
-  const wfBuilt                 = buildLayer05bWaterfallWater(T, puffTex, glowTex);
+  const wfBuilt                 = buildLayer05bWaterfallWater(T, puffTex, glowTex, wfDryBuilt.riverCurves);
   const layer05b_waterfallWater = wfBuilt.group;
   const pierBuilt             = buildLayer06Pier(T, woodTex, glowTex);
   const layer06_pier          = pierBuilt.group;
@@ -3095,11 +3802,11 @@ export function buildTerrainAndWater(THREE = THREE_MOD, textures = null) {
       wfBuilt.moteMat.opacity = lerp(0.68, 0.92, night) * (0.85 + 0.15 * Math.sin(time * 2.4));
     }
 
-    // Gentle living bob on floating water lilies & sway on shoreline cattail reeds
+    // Gentle living bob on floating water lilies & sway on shoreline/riverside cattail reeds
     if (wfBuilt.lilyItems) {
       for (let i = 0; i < wfBuilt.lilyItems.length; i++) {
         const li = wfBuilt.lilyItems[i];
-        li.obj.position.y = 0.095 + Math.sin(time * 1.55 + li.phase) * 0.018;
+        li.obj.position.y = (li.baseY ?? 0.095) + Math.sin(time * 1.55 + li.phase) * 0.018;
         li.obj.position.x = li.baseX + Math.sin(time * 0.55 + li.phase) * 0.10;
         li.obj.position.z = li.baseZ + Math.cos(time * 0.48 + li.phase) * 0.08;
         li.obj.rotation.y = li.baseRot + Math.sin(time * 0.35 + li.phase) * 0.05;
@@ -3141,11 +3848,15 @@ export function buildTerrainAndWater(THREE = THREE_MOD, textures = null) {
       }
     }
 
-    // 5. Warm Pier & Boat Lantern Glow Intensifies Smoothly at Dusk/Night
+    // 5. Warm Pier, Boat & Bridge Lantern Glow Intensifies Smoothly at Dusk/Night
     const flicker = 1.0 + Math.sin(time * 5.7) * 0.035 + Math.cos(time * 9.3) * 0.02;
     const lampGlow = lerp(0.28, 1.0, night) * flicker;
     pierBuilt.pierLanternMat.emissiveIntensity = lerp(0.45, 1.65, night) * flicker;
     pierBuilt.pierGlowMat.opacity = 0.72 * lampGlow;
+    if (roadsBuilt.bridgeLanternMats) {
+      const bEm = lerp(0.42, 1.55, night) * flicker;
+      for (const bm of roadsBuilt.bridgeLanternMats) bm.emissiveIntensity = bEm;
+    }
 
     if (boatMesh.userData.lanternMat) {
       boatMesh.userData.lanternMat.emissiveIntensity = lerp(0.38, 1.45, night) * flicker;

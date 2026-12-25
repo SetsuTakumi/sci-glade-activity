@@ -2565,7 +2565,7 @@ export function createInteriorsAndMinigames({
   // ============================================================================
   // 6. OYUN SALONU (LAYERED 2.5D ARCADE + 5 PLAYABLE QUICK GAMES)
   // ============================================================================
-  function renderArcade() {
+  function renderArcade(initialGame = null) {
     mountInteriorLayerToggles();
     mountLayeredInteriorCanvas(bodyEl, 'arcade');
 
@@ -2576,7 +2576,8 @@ export function createInteriorsAndMinigames({
       { id: 'coin', label: '🪙 Yazı-Tura' },
       { id: 'rps',  label: '✊ Taş-Kağıt-Makas' },
     ];
-    let activeTab = 'bj';
+    const gameAlias = { blackjack: 'bj', bj: 'bj', roulette: 'roul', roul: 'roul', slots: 'slot', slot: 'slot', coinflip: 'coin', coin: 'coin', rps: 'rps' };
+    let activeTab = gameAlias[String(initialGame || '').toLowerCase()] || 'bj';
     let bet = 100;
 
     const hubCard = document.createElement('div');
@@ -3638,13 +3639,13 @@ export function createInteriorsAndMinigames({
   // ============================================================================
   // PUBLIC API: openBuilding(buildingId), openCharacterCreator(), closeAll(), isOpen()
   // ============================================================================
-  function openBuilding(buildingId) {
+  function openBuilding(buildingId, opts = {}) {
     runActiveCleanups();
     csLayer.classList.remove('is-open');
     const metaFallback = buildingId === 'homestead'
       ? { id: 'homestead', name: 'Ev & Çiftlik', icon: '🏡', hasInterior: true, actionLabel: 'Konut & Tarla' }
       : buildingId === 'cabin'
-        ? { id: 'cabin', name: 'Alet Kulübesi', icon: '🧰', hasInterior: false, actionLabel: 'Aletler & Depo' }
+        ? { id: 'cabin', name: 'Hayvan Kulübesi', icon: '🐾', hasInterior: false, actionLabel: 'Yoldaşlar & Barınak' }
         : { id: buildingId, name: 'Kasaba Noktası', icon: '🏛️', actionLabel: 'Etkileşim' };
     const meta = BUILDINGS.find((b) => b.id === buildingId) || metaFallback;
 
@@ -3656,11 +3657,11 @@ export function createInteriorsAndMinigames({
     modalEl.classList.toggle('theme-parchment', parchmentIds.has(buildingId));
 
     iconEl.textContent = meta.icon;
-    titleEl.textContent = buildingId === 'homestead' ? 'Ev & Çiftlik' : buildingId === 'cabin' ? 'Alet Kulübesi & Depo' : meta.name;
+    titleEl.textContent = buildingId === 'homestead' ? 'Ev & Çiftlik' : buildingId === 'cabin' ? 'Hayvan Kulübesi & Yoldaşlar' : meta.name;
     subEl.textContent = buildingId === 'homestead'
       ? 'Konut içi ve tarla yönetimi'
       : buildingId === 'cabin'
-        ? 'Alet askısı ve depo sandığı'
+        ? 'Evcil hayvanlar ve barınak'
         : meta.hasInterior
           ? 'Etkileşimli iç mekan'
           : meta.actionLabel || 'SCI Glade';
@@ -3679,7 +3680,7 @@ export function createInteriorsAndMinigames({
         renderQuestboard();
         break;
       case 'arcade':
-        renderArcade();
+        renderArcade(opts.initialGame);
         break;
       case 'camp':
       case 'amphitheater':

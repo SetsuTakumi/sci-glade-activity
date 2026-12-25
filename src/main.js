@@ -11,6 +11,7 @@ import {
   BUILDINGS,
   CAMP_SEATS,
   LAYER_DEFS,
+  getTownWalkHeight,
   isBlockedForPlayer,
   isTownBoatBlocked,
   isOnPier,
@@ -39,6 +40,7 @@ import { buildInteractiveFarm } from './farm_system.js';
 import { buildCustomizableCharacter, CHARACTER_CATALOG } from './character.js';
 import { buildExpeditionScene } from './expedition_scene.js';
 import { buildMineScene } from './mine_scene.js';
+import { buildInteriorScene } from './interior_scene.js';
 import { createLoLCombat } from './lol_combat.js';
 import { createInteriorsAndMinigames } from './interiors_minigames.js';
 import { createLiveBridge } from './live_bridge.js';
@@ -52,6 +54,7 @@ const coinEl = document.getElementById('coin-val');
 const townHpValEl = document.getElementById('town-hp-val');
 const mpStatusPillEl = document.getElementById('mp-status-pill');
 const btnAdminPanelEl = document.getElementById('btn-admin-panel');
+const btnExitInteriorEl = document.getElementById('btn-exit-interior');
 const promptEl = document.getElementById('interact-prompt');
 const promptTextEl = document.getElementById('prompt-text');
 const layerListEl = document.getElementById('layer-list');
@@ -164,8 +167,12 @@ let actionAnimTimer = 0;
 let activeSeedId = 'havuc';
 let healTickAccum = 0;
 
-// Car-only eastern race road driving sequence state
-let garageDrive = { active: false, t: 0, dur: 2.1, onDone: null };
+// Car-only south-then-east garage exit driving sequence state
+let garageDrive = { active: false, t: 0, dur: 2.35, onDone: null };
+// Walkable 3D building interior return state
+let activeInteriorId = null;
+let interiorReturnPos = { x: 260, z: 164 };
+let targetFov = 27;
 
 function extractYouTubeId(input) {
   const s = String(input || '').trim();
@@ -351,6 +358,11 @@ scene.add(expedition.root);
 const mine = buildMineScene(THREE, textures);
 mine.root.visible = false;
 scene.add(mine.root);
+
+// ---------- SCENE 4: WALKABLE 3D BUILDING INTERIORS ----------
+const interior = buildInteriorScene(THREE, textures);
+interior.root.visible = false;
+scene.add(interior.root);
 
 // ---------- SHARED LoL COMBAT ENGINE ----------
 const combatRoot = new THREE.Group();
@@ -649,15 +661,16 @@ function rebuildJumpBar() {
   jumpBarEl.innerHTML = '';
   if (currentSceneName === 'town') {
     const jumps = [
+      { label: '🏡 Köşk & Tarla', x: 56, z: 50 },
+      { label: '🐾 Kulübe', x: 96, z: 46 },
+      { label: '💧 Şifa Gölü', x: 166, z: 62 },
       { label: '⛲ Meydan', x: 260, z: 164 },
-      { label: '🏡 Köşk & Tarla', x: 58, z: 58 },
-      { label: '🐾 Kulübe', x: 88, z: 50 },
-      { label: '💧 Şifa Gölü', x: 166, z: 68 },
-      { label: '🎡 Çarkıfelek', x: 289, z: 132 },
+      { label: '🎡 Çarkıfelek', x: 282, z: 124 },
       { label: '⚽ Halısaha', x: 96, z: 152 },
       { label: '🎬 Sinema', x: 68, z: 298 },
-      { label: '🎵 Amfi DJ', x: 192, z: 252 },
-      { label: '🔧 Garaj', x: 428, z: 126 },
+      { label: '🎵 Amfi DJ', x: 192, z: 248 },
+      { label: '☕ Kafe', x: 392, z: 218 },
+      { label: '🔧 Garaj', x: 444, z: 126 },
       { label: '🌉 İskele', x: 344, z: 262 },
     ];
     for (const j of jumps) {
@@ -736,10 +749,14 @@ function switchScene(targetName, opts = {}) {
   townRoot.visible = targetName === 'town';
   expedition.root.visible = targetName === 'expedition';
   mine.root.visible = targetName === 'mine';
-  lolHudEl.classList.toggle('show', targetName !== 'town');
+  interior.root.visible = targetName === 'interior';
+  lolHudEl.classList.toggle('show', targetName === 'expedition' || targetName === 'mine');
   jumpBarEl.style.display = targetName === 'town' ? 'flex' : 'none';
-  if (targetName === 'town') sensPanelEl.classList.remove('show');
-  document.querySelectorAll('.scene-tab').forEach((t) => t.classList.toggle('active', t.dataset.scene === targetName));
+  btnExitInteriorEl.style.display = targetName === 'interior' ? 'inline-flex' : 'none';
+  layerPanelEl.style.display = targetName === 'interior' ? 'none' : 'flex';
+  if (targetName === 'town' || targetName === 'interior') sensPanelEl.classList.remove('show');
+  if (targetName !== 'interior') activeInteriorId = null;
+  document.querySelectorAll('.scene-tab').forEach((t) => t.classList.toggle('active', t.dataset.scene === targetName || (targetName === 'interior' && t.dataset.scene === 'town')));
 
   const zone = getZoneById(currentZoneId);
   if (targetName === 'town') {
@@ -757,6 +774,26 @@ function switchScene(targetName, opts = {}) {
     zoom = 1.0; camTarget.set(player.x, 0, player.z);
     controlsHintEl.innerHTML = '<strong>Sağ Tık:</strong> Hareket · <strong>Q:</strong> Hızlı Ezreal-Q · <strong>S:</strong> Dur<br><strong>Sol Tık [1]:</strong> Kılıç · <strong>[2]:</strong> Kazma (Sadece Maden)';
     showToast(`${zone.ico} ${zone.planet} · ${zone.name} (${zone.mult.toFixed(1)}x)`);
+  } else if (targetName === 'interior') {
+    const bId = opts.buildingId || 'homestead';
+    activeInteriorId = bId;
+    interior.configureInterior(bId, { garageStyle: ui.getState().garage });
+    player.x = interior.EXIT_POS.x;
+    player.z = interior.EXIT_POS.z - 2.2;
+    player.facing = Math.PI;
+    camTarget.set(interior.INT_W * 0.5, 1.5, interior.INT_H * 0.48);
+    scene.background.setHex(0x161920);
+    scene.fog.color.setHex(0x161920);
+    scene.fog.density = 0.002;
+    hemiLight.color.setHex(0xfff1dc);
+    hemiLight.groundColor.setHex(0x3a2e24);
+    hemiLight.intensity = 1.05;
+    sunLight.color.setHex(0xffe9c8);
+    sunLight.intensity = 1.15;
+    const bMeta = BUILDINGS.find((b) => b.id === bId);
+    controlsHintEl.innerHTML = '<strong>Sağ Tık / WASD:</strong> İçeride Gez · <strong>E:</strong> Masa / Eşya / Çıkış';
+    showToast(`${bMeta?.icon || '🏠'} ${bMeta?.name || bId} içine girdin!`);
+    return;
   } else {
     mineFloor = opts.floor || 1;
     mine.configureMineFloor(zone, mineFloor);
@@ -794,7 +831,21 @@ planetSelectEl.addEventListener('change', () => {
   }
 });
 
-// Start 3D car driving animation along the eastern Car-Only Race Road!
+function enterInterior(buildingId) {
+  const b = BUILDINGS.find((item) => item.id === buildingId);
+  interiorReturnPos = b ? { x: b.doorX, z: b.doorZ } : { x: player.x, z: player.z };
+  switchScene('interior', { buildingId });
+}
+function exitInterior() {
+  const ret = { ...interiorReturnPos };
+  switchScene('town');
+  player.x = ret.x;
+  player.z = ret.z;
+  camTarget.set(player.x, 0, player.z);
+}
+btnExitInteriorEl.addEventListener('click', exitInterior);
+
+// Start 3D car driving animation: pulls SOUTH out of Garage bay (462,120 -> 462,144), curves EAST through Exit Arch (498,144)!
 function startGarageDriveSequence(style, onDone) {
   if (currentSceneName !== 'town') switchScene('town');
   if (activeSeat) standFromSeat();
@@ -802,14 +853,19 @@ function startGarageDriveSequence(style, onDone) {
   isDjing = false;
   structures.setGarageCarStyle?.(style);
   playerMesh.visible = false;
-  garageDrive = { active: true, t: 0, dur: 2.1, onDone };
-  showToast('🏎️ Araca bindin! Doğu Yarış Pistine sürülüyor...');
+  garageDrive = { active: true, t: 0, dur: 2.35, onDone };
+  showToast('🏎️ Araca bindin! Atölyeden çıkıp doğu yoluna sürülüyor...');
 }
 
 // Interiors, Mini-Games & Right-Docked Live 3D Character Studio
 const ui = createInteriorsAndMinigames({
   onToast: showToast,
-  onGarageStyleChange: (style) => { structures.setGarageCarStyle?.(style); showToast('🚗 Garajdaki 3B araba güncellendi!'); persistLocalState(); },
+  onGarageStyleChange: (style) => {
+    structures.setGarageCarStyle?.(style);
+    interior.setGarageCarStyle?.(style);
+    showToast('🚗 Garajdaki 3B araba güncellendi!');
+    persistLocalState();
+  },
   onCoinsChange: addCoins,
   onMusicStateChange: (playing) => { musicPlaying = Boolean(playing); },
   onStartGarageDrive: startGarageDriveSequence,
@@ -1250,8 +1306,66 @@ function updateInteractionPrompt() {
             const d = Math.hypot(player.x - b.doorX, player.z - b.doorZ);
             if (d < bestDist) { bestDist = d; best = b; }
           }
-          activeInteract = best ? { text: `${best.icon} ${best.name} — ${best.actionLabel}`, action: () => ui.openBuilding(best.id) } : null;
+          activeInteract = best ? {
+            text: `${best.icon} ${best.name} — ${best.actionLabel}`,
+            action: () => {
+              if (best.hasInterior) enterInterior(best.id);
+              else ui.openBuilding(best.id);
+            },
+          } : null;
         }
+      }
+    }
+  } else if (currentSceneName === 'interior') {
+    if (activeSeat) {
+      activeInteract = { text: 'Koltuktan Kalk', action: standFromSeat };
+    } else {
+      const it = interior.getInteractable(player.x, player.z);
+      if (!it) activeInteract = null;
+      else if (it.type === 'exit') activeInteract = { text: it.label || '🚪 Kasabaya Çık', action: exitInterior };
+      else if (it.type === 'seat') {
+        activeInteract = {
+          text: '🪑 Otur',
+          action: () => {
+            activeSeat = { ...it.seat, kind: 'interior_seat' };
+            player.x = it.seat.x; player.z = it.seat.z; player.target = null;
+            player.facing = Math.atan2(it.seat.lookX - it.seat.x, it.seat.lookZ - it.seat.z);
+          },
+        };
+      } else if (it.type === 'wardrobe') {
+        activeInteract = {
+          text: it.label || '👤 Karakter Stüdyosu',
+          action: () => {
+            characterStudioOpen = true;
+            player.target = null;
+            player.facing = 0.25;
+            ui.openCharacterCreator(character.getAppearance(), (nextCfg) => {
+              character.setAppearance(nextCfg);
+              persistLocalState();
+            });
+          },
+        };
+      } else if (it.type === 'arcade_game') {
+        activeInteract = {
+          text: it.label || '🕹️ Oyna',
+          action: () => ui.openBuilding('arcade', { initialGame: it.game }),
+        };
+      } else if (it.type === 'drive_race') {
+        activeInteract = {
+          text: it.label || '🏎️ Araca Bin & Dışarı Sür',
+          action: () => startGarageDriveSequence(ui.getState().garage, () => {
+            ui.openBuilding('garage');
+            setTimeout(() => {
+              const b = document.querySelector('[data-instant-race]');
+              if (b) b.click();
+            }, 80);
+          }),
+        };
+      } else {
+        activeInteract = {
+          text: it.label || 'Kullan',
+          action: () => ui.openBuilding(activeInteriorId || 'homestead'),
+        };
       }
     }
   } else if (currentSceneName === 'expedition') {
@@ -1313,29 +1427,46 @@ function animate() {
   // Keep Character Studio camera state synced when closed via drawer buttons
   if (characterStudioOpen && !ui.isOpen()) characterStudioOpen = false;
 
-  // Garage 3D Car Drive Animation along Car-Only Eastern Race Road
+  // Garage 3D Car Drive Animation: SOUTH out of Garage bay (462,120 -> 462,144), curve EAST through Exit Arch (498,144)!
   if (garageDrive.active) {
     garageDrive.t += dt;
     const u = Math.min(1, garageDrive.t / garageDrive.dur);
-    const eased = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
-    const carX = 454 + eased * 50; // Exits East bay through Race Gate (496)
-    const carZ = GARAGE_RACE_ROAD.az;
+    let carX = 462;
+    let carZ = 120;
+    let rotY = 0;
+    if (u < 0.36) {
+      const k = u / 0.36;
+      carZ = 120 + k * 16; // 120 -> 136 straight South
+      rotY = 0;
+    } else if (u < 0.62) {
+      const k = (u - 0.36) / 0.26;
+      const ang = k * Math.PI * 0.5;
+      carX = 470 - Math.cos(ang) * 8;
+      carZ = 136 + Math.sin(ang) * 8;
+      rotY = ang;
+    } else {
+      const k = (u - 0.62) / 0.38;
+      const ease = k * k * (3 - 2 * k);
+      carX = 470 + ease * 38; // 470 -> 508 East through exit arch (498)
+      carZ = 144;
+      rotY = Math.PI * 0.5;
+    }
     structures.setGarageCarDrivePose?.({
       active: true,
       x: carX,
       z: carZ,
-      rotY: Math.PI / 2,
+      rotY,
       wheelSpin: garageDrive.t * 16,
     });
-    camTarget.lerp(new THREE.Vector3(carX + 8, 2.0, carZ), Math.min(1, dt * 8));
-    camera.position.lerp(new THREE.Vector3(carX - 24, 17, carZ + 38), Math.min(1, dt * 7));
+    camTarget.lerp(new THREE.Vector3(carX + 6, 2.0, carZ), Math.min(1, dt * 8));
+    camera.position.lerp(new THREE.Vector3(carX - 20, 20, carZ + 44), Math.min(1, dt * 7));
     camera.lookAt(camTarget);
     if (u >= 1) {
       const done = garageDrive.onDone;
       garageDrive.active = false;
       garageDrive.onDone = null;
       playerMesh.visible = true;
-      player.x = 432; player.z = 126;
+      player.x = 444; player.z = 126;
       structures.setGarageCarDrivePose?.({ active: false });
       if (typeof done === 'function') done();
     }
@@ -1405,9 +1536,11 @@ function animate() {
 
     const activeIsBlocked = currentSceneName === 'town'
       ? isBlockedForPlayer
-      : currentSceneName === 'expedition'
-        ? (x, z) => expedition.isBlocked(x, z, 1.5)
-        : (x, z) => mine.isBlocked(x, z, 1.5);
+      : currentSceneName === 'interior'
+        ? (x, z) => interior.isBlocked(x, z, 1.2)
+        : currentSceneName === 'expedition'
+          ? (x, z) => expedition.isBlocked(x, z, 1.5)
+          : (x, z) => mine.isBlocked(x, z, 1.5);
 
     if (currentSceneName === 'town' && player.inBoat) {
       const speed = 38 * speedMult;
@@ -1443,13 +1576,13 @@ function animate() {
       const amfi = BUILDINGS.find((b) => b.id === 'amphitheater');
       playerMesh.position.set(amfi.djSpotX, amfi.djSpotY, amfi.djSpotZ);
     } else {
-      const speed = (currentSceneName === 'town' ? 34 : 27.5) * speedMult;
+      const speed = (currentSceneName === 'town' ? 34 : currentSceneName === 'interior' ? 16 : 27.5) * speedMult;
       const nx = player.x + ix * speed * dt;
       const nz = player.z + iz * speed * dt;
       player.moving = ix !== 0 || iz !== 0;
       if (!activeIsBlocked(nx, player.z)) player.x = nx;
       if (!activeIsBlocked(player.x, nz)) player.z = nz;
-      const py = currentSceneName === 'town' && isOnPier(player.x, player.z) ? 1.12 : 0.06;
+      const py = currentSceneName === 'town' ? getTownWalkHeight(player.x, player.z) : 0.06;
       playerMesh.position.set(player.x, activeSeat ? activeSeat.y : py, player.z);
     }
 
@@ -1494,17 +1627,29 @@ function animate() {
   const maxW = currentSceneName === 'town' ? WORLD_W : currentSceneName === 'expedition' ? EXP_W : MINE_W;
   const maxH = currentSceneName === 'town' ? WORLD_H : currentSceneName === 'expedition' ? EXP_H : MINE_H;
 
-  // Camera framing (Character Studio close-up, Cinema Focus framing BOTH screen & audience, or normal 2.5D follow)
+  // Smooth FOV widening for 32-seat Cinema Focus Mode (restores 27 when standing!)
+  targetFov = activeSeat?.kind === 'cinema' ? 34 : 27;
+  if (Math.abs(camera.fov - targetFov) > 0.05) {
+    camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6);
+    camera.updateProjectionMatrix();
+  }
+
+  // Camera framing (Character Studio close-up, Cinema Focus framing ALL 32 seats + giant 32×18 screen, Interior cutaway, or 2.5D follow)
   if (characterStudioOpen) {
     const tPos = new THREE.Vector3(player.x + 2.8, playerMesh.position.y + 3.0, player.z);
     camTarget.lerp(tPos, Math.min(1, dt * 8));
     camera.position.lerp(new THREE.Vector3(player.x + STUDIO_CAM_OFFSET.x, playerMesh.position.y + STUDIO_CAM_OFFSET.y, player.z + STUDIO_CAM_OFFSET.z), Math.min(1, dt * 8));
     camera.lookAt(camTarget);
   } else if (activeSeat?.kind === 'cinema') {
-    // Frame giant 28×15.75 screen at (68, 266) AND all 3 rows of seated spectators (x: 42..94, z: 295..311)!
-    const target = new THREE.Vector3(68, 6.2, 286);
+    const target = new THREE.Vector3(68, 7.0, 286);
     camTarget.lerp(target, Math.min(1, dt * 6));
-    camera.position.lerp(new THREE.Vector3(68, 22.5, 366), Math.min(1, dt * 6));
+    camera.position.lerp(new THREE.Vector3(68, 25.0, 382), Math.min(1, dt * 6));
+    camera.lookAt(camTarget);
+  } else if (currentSceneName === 'interior') {
+    const ix = interior.INT_W * 0.5 + (player.x - interior.INT_W * 0.5) * 0.25;
+    const iz = interior.INT_H * 0.48 + (player.z - interior.INT_H * 0.5) * 0.22;
+    camTarget.lerp(new THREE.Vector3(ix, 1.8, iz), Math.min(1, dt * 7));
+    camera.position.lerp(new THREE.Vector3(ix, 26.5, iz + 36.0), Math.min(1, dt * 7));
     camera.lookAt(camTarget);
   } else {
     const off = currentSceneName === 'town' ? BASE_CAM_OFFSET : currentSceneName === 'expedition' ? EXP_CAM_OFFSET : MINE_CAM_OFFSET;
@@ -1543,6 +1688,9 @@ function animate() {
     structures.update(simTime, dt, opts);
     foliage.update(simTime, dt, opts);
     farm.update(simTime, dt);
+    lolCombat.setAimPreview(false, 0, 0, 0);
+  } else if (currentSceneName === 'interior') {
+    interior.update(simTime, dt);
     lolCombat.setAimPreview(false, 0, 0, 0);
   } else {
     const zone = getZoneById(currentZoneId);

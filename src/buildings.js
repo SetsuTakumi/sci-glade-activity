@@ -261,6 +261,11 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
   const smokeEmitters = [];     // { x, y, z, rate, color, scaleMax, timer, heavy }
   const smokePuffs = [];
   const fountainJets = [];
+  const fountainRipples = [];
+  const fountainStreams = [];
+  let fountainFlowTex = null;
+  let fountainBellTex = null;
+  let fountainBellMesh = null;
   const smallBulbAnchors = [];  // { x, y, z, color, size, haloScale, followObj, haloOp }
   const djEqAnchors = [];       // { mesh, col, row, rows, color }
 
@@ -1253,14 +1258,14 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       const wfGapHalf = 26;
 
       const spans = [
-        // North edge leaving spacious waterfall cliff gap around WATERFALL.x (148)
+        // North edge leaving spacious waterfall cliff gap around WATERFALL.x (166)
         [minX, minZ, WATERFALL.x - wfGapHalf, minZ],
         [WATERFALL.x + wfGapHalf, minZ, maxX, minZ],
         // West edge all the way along SW camp forest
         [minX, minZ, minX, swZ],
-        // East edge split cleanly around race road exit gap (z: 118..138)
-        [maxX, minZ, maxX, 118],
-        [maxX, 138, maxX, eastSeaLimit],
+        // East edge split cleanly around Workshop Exit road gap (z: 135..153)
+        [maxX, minZ, maxX, 135],
+        [maxX, 153, maxX, eastSeaLimit],
         // South edge along Giant Camp before curving beach
         [44, swZ, 182, swZ],
       ];
@@ -1409,8 +1414,8 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       [168.0, 232.0, -Math.PI / 2], // Amphitheater / Camp road fork
       [338.0, 102.0, Math.PI / 2],  // Market approach
       [395.0, 134.0, -Math.PI / 2], // Arcade / Garage road edge
-      [360.0, 214.0, Math.PI],      // Cafe / Pier fork
-      [322.0, 240.0, 0],            // Pier entrance head
+      [360.0, 214.0, Math.PI],            // Cafe / Pier fork
+      [333.5, 237.5, -Math.PI * 0.75],    // Pier entrance corner
     ];
     for (const [lx, lz, rot] of lampSpots) {
       addStreetLamp(lx, lz, rot);
@@ -1424,8 +1429,8 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       bench.position.set(seat.x, 0, seat.z);
       layer07_wallsDecor.add(enableShadows(bench));
 
-      // For the 4 plaza ring benches, add a cozy accent flower barrel safely along the wall beside the bench
-      if (seat.id.startsWith('bench_n') || seat.id.startsWith('bench_s')) {
+      // For the 4 centered plaza ring benches, add a cozy accent flower barrel safely along the wall beside the bench
+      if (seat.id.startsWith('bench_plaza_')) {
         const ang = Math.atan2(seat.z - PLAZA.z, seat.x - PLAZA.x);
         const barrelAngle = ang + 0.17;
         if (!isPlazaWallGap(barrelAngle)) {
@@ -1654,17 +1659,73 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     registerBuildingGroup(b, g);
   }
 
-  // 2. FOUNTAIN — Round stone basin, tiered carved pedestal, shimmering water disc & rising animated arcs
+  // 2. FOUNTAIN — Realistic tiered carved fountain with smooth parabolic TubeGeometry streams, shimmering bell overflow sheet, 64 mist droplets & concentric basin ripples
   function buildFountain(b) {
     const g = new THREE.Group();
     g.position.set(b.x, 0, b.z);
 
+    // Procedural flowing water & overflow bell textures
+    function makeWaterStreamTex() {
+      if (typeof document === 'undefined') return null;
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 64;
+      const ctx = c.getContext('2d');
+      const grad = ctx.createLinearGradient(0, 0, 0, 64);
+      grad.addColorStop(0, 'rgba(130, 226, 250, 0.72)');
+      grad.addColorStop(0.5, 'rgba(235, 252, 255, 0.96)');
+      grad.addColorStop(1, 'rgba(120, 218, 246, 0.72)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 128, 64);
+      for (let i = 0; i < 28; i++) {
+        const sx = (i * 19) % 128;
+        const sy = (i * 23) % 58;
+        const sw = 10 + (i % 4) * 7;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.68)' : 'rgba(92,198,232,0.38)';
+        ctx.fillRect(sx, sy, sw, 4);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(3, 1);
+      return tex;
+    }
+
+    function makeOverflowBellTex() {
+      if (typeof document === 'undefined') return null;
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+      const bg = ctx.createLinearGradient(0, 0, 0, 128);
+      bg.addColorStop(0.0, 'rgba(232,252,255,0.92)');
+      bg.addColorStop(0.22, 'rgba(120,218,244,0.68)');
+      bg.addColorStop(0.75, 'rgba(96,204,236,0.52)');
+      bg.addColorStop(1.0, 'rgba(242,253,255,0.95)');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 256, 128);
+      for (let i = 0; i < 40; i++) {
+        const vx = (i * 17) % 256;
+        const vy = (i * 31) % 128;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.48)' : 'rgba(175,242,255,0.30)';
+        ctx.fillRect(vx, vy, 3, 28 + (i % 3) * 14);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 1);
+      return tex;
+    }
+
+    fountainFlowTex = makeWaterStreamTex();
+    fountainBellTex = makeOverflowBellTex();
+
     // Outer stepped cobble rim & coping ring
-    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(6.1, 6.4, 0.45, 20), sharedStoneMat);
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(6.1, 6.45, 0.45, 24), sharedStoneMat);
     plinth.position.y = 0.15;
     g.add(plinth);
 
-    const basinFloor = new THREE.Mesh(new THREE.CylinderGeometry(5.3, 5.4, 0.55, 20), darkStoneMat);
+    const basinFloor = new THREE.Mesh(new THREE.CylinderGeometry(5.32, 5.42, 0.55, 24), darkStoneMat);
     basinFloor.position.y = 0.35;
     g.add(basinFloor);
 
@@ -1682,86 +1743,219 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       g.add(cap);
     }
 
-    // Lower shimmering water disc
-    const lowerWater = new THREE.Mesh(new THREE.CylinderGeometry(5.12, 5.12, 0.12, 24), clearWaterMat);
+    // Lower shimmering crystal turquoise water disc
+    const lowerWaterMat = new THREE.MeshStandardMaterial({
+      color: 0x52bee0,
+      roughness: 0.12,
+      metalness: 0.18,
+      transparent: true,
+      opacity: 0.86,
+    });
+    const lowerWater = new THREE.Mesh(new THREE.CylinderGeometry(5.12, 5.12, 0.14, 28), lowerWaterMat);
     lowerWater.position.y = 1.02;
     g.add(lowerWater);
 
     // Tiered central carved stone pedestal
-    const col1 = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.45, 2.2, 12), capStoneMat);
+    const col1 = new THREE.Mesh(new THREE.CylinderGeometry(1.02, 1.48, 2.2, 16), capStoneMat);
     col1.position.y = 1.6;
     g.add(col1);
 
-    const midBowl = new THREE.Mesh(new THREE.CylinderGeometry(2.45, 1.2, 0.72, 16), sharedStoneMat);
+    const midBowl = new THREE.Mesh(new THREE.CylinderGeometry(2.48, 1.18, 0.74, 20), sharedStoneMat);
     midBowl.position.y = 2.75;
     g.add(midBowl);
+    const midLip = new THREE.Mesh(new THREE.TorusGeometry(2.42, 0.14, 8, 28), capStoneMat);
+    midLip.rotation.x = Math.PI * 0.5;
+    midLip.position.y = 3.06;
+    g.add(midLip);
 
-    const midWater = new THREE.Mesh(new THREE.CylinderGeometry(2.22, 2.22, 0.1, 16), clearWaterMat);
+    const midWater = new THREE.Mesh(new THREE.CylinderGeometry(2.26, 2.26, 0.1, 20), lowerWaterMat);
     midWater.position.y = 3.08;
     g.add(midWater);
 
-    const col2 = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.78, 1.5, 10), capStoneMat);
+    const col2 = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.78, 1.5, 12), capStoneMat);
     col2.position.y = 3.75;
     g.add(col2);
 
-    const topSpout = new THREE.Mesh(new THREE.SphereGeometry(0.52, 10, 8), sharedStoneMat);
+    const topSpout = new THREE.Mesh(new THREE.SphereGeometry(0.52, 12, 10), sharedStoneMat);
     topSpout.position.y = 4.62;
     g.add(topSpout);
+    const brassFinial = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.55, 8), brassMat);
+    brassFinial.position.y = 5.18;
+    g.add(brassFinial);
 
-    // Animated parabolic water jet droplet arcs + ripple rings
-    const dropMat = new THREE.MeshStandardMaterial({
-      color: 0xcdf6ff,
-      roughness: 0.15,
+    // 1. Shimmering Bell-Shaped Overflow Water Sheet spilling gracefully from mid-bowl rim to lower basin
+    const bellPts = [];
+    for (let i = 0; i <= 12; i++) {
+      const t = i / 12;
+      const r = 2.34 + 0.78 * Math.pow(t, 0.72);
+      const y = 3.06 - 2.02 * (t * t * 0.65 + t * 0.35);
+      bellPts.push(new THREE.Vector2(r, y));
+    }
+    const bellGeo = new THREE.LatheGeometry(bellPts, 32);
+    const bellMat = new THREE.MeshStandardMaterial({
+      color: 0xc2f2ff,
+      map: fountainBellTex || null,
+      roughness: 0.08,
+      metalness: 0.12,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.56,
+      side: THREE.DoubleSide,
+      depthWrite: false,
     });
-    const dropGeo = new THREE.SphereGeometry(0.14, 6, 5);
+    fountainBellMesh = new THREE.Mesh(bellGeo, bellMat);
+    fountainBellMesh.userData.noRaycast = true;
+    g.add(fountainBellMesh);
+
+    // 2. Smooth Curved Parabolic Water-Jet Streams (TubeGeometry with animated flowing foam/opacity!)
+    const streamMat = new THREE.MeshStandardMaterial({
+      color: 0xe2fbff,
+      map: fountainFlowTex || null,
+      roughness: 0.08,
+      metalness: 0.08,
+      transparent: true,
+      opacity: 0.76,
+      depthWrite: false,
+    });
+    const streamCoreMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+    });
 
     const numArcs = 8;
     for (let i = 0; i < numArcs; i++) {
-      const angle = (i / numArcs) * Math.PI * 2;
-      // Upper spout -> mid bowl droplets (3 per arc) + mid bowl -> lower basin droplets (4 per arc)
-      for (let k = 0; k < 3; k++) {
-        const dMesh = new THREE.Mesh(dropGeo, dropMat);
-        dMesh.userData.noRaycast = true;
-        g.add(dMesh);
+      const aTop = (i / numArcs) * Math.PI * 2;
+      const aMid = aTop + Math.PI / numArcs;
+
+      // Upper spout -> mid bowl smooth parabola
+      const p0t = new THREE.Vector3(Math.cos(aTop) * 0.24, 4.78, Math.sin(aTop) * 0.24);
+      const pMt = new THREE.Vector3(Math.cos(aTop) * 1.12, 6.28, Math.sin(aTop) * 1.12);
+      const p1t = new THREE.Vector3(Math.cos(aTop) * 1.92, 3.06, Math.sin(aTop) * 1.92);
+      const topCurve = new THREE.QuadraticBezierCurve3(p0t, pMt, p1t);
+      const topTube = new THREE.Mesh(new THREE.TubeGeometry(topCurve, 18, 0.085, 7, false), streamMat);
+      topTube.userData.noRaycast = true;
+      g.add(topTube);
+      const topCore = new THREE.Mesh(new THREE.TubeGeometry(topCurve, 16, 0.036, 5, false), streamCoreMat);
+      topCore.userData.noRaycast = true;
+      g.add(topCore);
+      fountainStreams.push({ mesh: topTube, core: topCore, phase: i * 0.78 });
+
+      // Mid bowl rim -> lower basin smooth parabolic jet
+      const p0m = new THREE.Vector3(Math.cos(aMid) * 2.24, 3.06, Math.sin(aMid) * 2.24);
+      const pMm = new THREE.Vector3(Math.cos(aMid) * 3.45, 4.22, Math.sin(aMid) * 3.45);
+      const p1m = new THREE.Vector3(Math.cos(aMid) * 4.46, 1.06, Math.sin(aMid) * 4.46);
+      const midCurve = new THREE.QuadraticBezierCurve3(p0m, pMm, p1m);
+      const midTube = new THREE.Mesh(new THREE.TubeGeometry(midCurve, 18, 0.095, 7, false), streamMat);
+      midTube.userData.noRaycast = true;
+      g.add(midTube);
+      const midCore = new THREE.Mesh(new THREE.TubeGeometry(midCurve, 16, 0.04, 5, false), streamCoreMat);
+      midCore.userData.noRaycast = true;
+      g.add(midCore);
+      fountainStreams.push({ mesh: midTube, core: midCore, phase: i * 0.78 + 0.35 });
+    }
+
+    // 3. 64 Fine Mist / Droplet Particles sparkling along arcs & splashing at impact rims!
+    const dropMat = new THREE.MeshBasicMaterial({
+      color: 0xeefcff,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+    });
+    const dropGeo = new THREE.SphereGeometry(0.082, 5, 4);
+
+    // 32 arc-following fine mist droplets (2 per jet × 16 jets)
+    for (let i = 0; i < numArcs; i++) {
+      const aTop = (i / numArcs) * Math.PI * 2;
+      const aMid = aTop + Math.PI / numArcs;
+      for (let k = 0; k < 2; k++) {
+        const dm = new THREE.Mesh(dropGeo, dropMat);
+        dm.userData.noRaycast = true;
+        g.add(dm);
         fountainJets.push({
-          mesh: dMesh,
-          angle,
-          r0: 0.25,
-          r1: 1.85,
-          y0: 4.75,
-          yPeak: 5.75,
-          y1: 3.1,
-          phase: k / 3 + i * 0.07,
-          speed: 1.35,
+          kind: 'arc',
+          mesh: dm,
+          angle: aTop,
+          r0: 0.24, r1: 1.92,
+          y0: 4.78, yPeak: 5.75, y1: 3.08,
+          phase: k * 0.5 + i * 0.11,
+          speed: 1.45,
+          jitter: (k === 0 ? 0.08 : -0.08),
         });
       }
-      for (let k = 0; k < 4; k++) {
-        const dMesh = new THREE.Mesh(dropGeo, dropMat);
-        dMesh.userData.noRaycast = true;
-        g.add(dMesh);
+      for (let k = 0; k < 2; k++) {
+        const dm = new THREE.Mesh(dropGeo, dropMat);
+        dm.userData.noRaycast = true;
+        g.add(dm);
         fountainJets.push({
-          mesh: dMesh,
-          angle: angle + Math.PI / numArcs,
-          r0: 2.25,
-          r1: 4.35,
-          y0: 3.05,
-          yPeak: 3.7,
-          y1: 1.08,
-          phase: k / 4 + i * 0.09,
-          speed: 1.15,
+          kind: 'arc',
+          mesh: dm,
+          angle: aMid,
+          r0: 2.24, r1: 4.46,
+          y0: 3.06, yPeak: 3.75, y1: 1.08,
+          phase: k * 0.5 + i * 0.13,
+          speed: 1.28,
+          jitter: (k === 0 ? -0.1 : 0.1),
         });
       }
+    }
+    // 32 rising/fading fine splash & mist droplets around overflow bell & basin impacts!
+    for (let i = 0; i < 32; i++) {
+      const ang = (i / 32) * Math.PI * 2 + randRange(-0.08, 0.08);
+      const isOuter = i % 2 === 0;
+      const dm = new THREE.Mesh(dropGeo, dropMat);
+      dm.userData.noRaycast = true;
+      g.add(dm);
+      fountainJets.push({
+        kind: 'mist',
+        mesh: dm,
+        angle: ang,
+        baseR: isOuter ? 4.42 : 3.08,
+        driftR: randRange(0.18, 0.55),
+        baseY: 1.08,
+        hopH: randRange(0.32, 0.88),
+        phase: rand(),
+        speed: randRange(1.1, 1.9),
+      });
+    }
+
+    // 4. Animated Concentric Basin Ripple Rings (lower basin & mid bowl!)
+    const rippleGeo = new THREE.RingGeometry(0.92, 1.0, 28);
+    rippleGeo.rotateX(-Math.PI * 0.5);
+    for (let i = 0; i < 4; i++) {
+      const rMat = new THREE.MeshBasicMaterial({
+        color: 0xeafcff,
+        transparent: true,
+        opacity: 0.45,
+        depthWrite: false,
+      });
+      const rm = new THREE.Mesh(rippleGeo, rMat);
+      rm.position.y = 1.115;
+      rm.userData.noRaycast = true;
+      g.add(rm);
+      fountainRipples.push({ mesh: rm, mat: rMat, minR: 3.05, maxR: 5.05, phase: i * 0.25, speed: 0.36 });
+    }
+    for (let i = 0; i < 2; i++) {
+      const rMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+      });
+      const rm = new THREE.Mesh(rippleGeo, rMat);
+      rm.position.y = 3.165;
+      rm.userData.noRaycast = true;
+      g.add(rm);
+      fountainRipples.push({ mesh: rm, mat: rMat, minR: 1.0, maxR: 2.24, phase: i * 0.5, speed: 0.48 });
     }
 
     enableShadows(g);
     registerBuildingGroup(b, g);
   }
 
-  // 3. WHEEL — Compact proportional (0.68x) standalone Prize Wheel on octagonal stone-and-timber dais (facing +Z)
+  // 3. WHEEL — Compact proportional (0.50x) standalone Prize Wheel on octagonal stone-and-timber dais (facing +Z)
   function buildWheel(b) {
-    const S = 0.68;
+    const S = 0.50;
     const g = new THREE.Group();
     g.position.set(b.x, 0, b.z);
     const wheelAssembly = new THREE.Group();
@@ -2287,304 +2481,640 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     registerBuildingGroup(b, g);
   }
 
-  // 6. CABIN — Charming Hayvan Kulübesi (Pet Kennel & Mini Barn) with hanging paw/bone sign, fenced side paddock, hay bales, bowls & 3 animated 3D animals!
+  // 6. CABIN — Majestic Open-Interior Dragon-Sized Companion Sanctuary (köpek kulübesi tarzında, içi gözüken) + Large Open-Gated Walkable Grassy Yard!
   function buildCabin(b) {
     const g = new THREE.Group();
     g.position.set(b.x, 0, b.z);
     const wallMat = makeWallMat(b.wall);
     const roofMat = makeRoofMat(b.roof);
 
-    // Helper: Hanging wooden paw/bone sign texture
-    function makePawBoneSignTex() {
+    // Helper: Rustic carved wooden Dragon-Wing & Paw sanctuary crest sign
+    function makeSanctuarySignTex() {
       if (typeof document === 'undefined') return null;
       const c = document.createElement('canvas');
-      c.width = 256;
+      c.width = 320;
       c.height = 128;
       const ctx = c.getContext('2d');
-      ctx.fillStyle = '#e8d0a4';
-      ctx.fillRect(0, 0, 256, 128);
-      ctx.strokeStyle = '#6b4728';
-      ctx.lineWidth = 10;
-      ctx.strokeRect(6, 6, 244, 116);
-      // Cute paw print
-      ctx.fillStyle = '#6b4728';
+      ctx.fillStyle = '#4e3521';
+      ctx.fillRect(0, 0, 320, 128);
+      ctx.strokeStyle = '#e3b44c';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(8, 8, 304, 112);
+      // Warm cream banner center
+      ctx.fillStyle = '#f2dfb8';
+      ctx.fillRect(18, 18, 284, 92);
+      // Left paw emblem
+      ctx.fillStyle = '#6e4a2b';
       ctx.beginPath();
-      ctx.ellipse(66, 72, 22, 18, 0, 0, Math.PI * 2);
+      ctx.ellipse(58, 70, 16, 13, 0, 0, Math.PI * 2);
       ctx.fill();
-      for (const [px, py] of [[42, 46], [58, 34], [76, 34], [92, 46]]) {
+      for (const [px, py] of [[40, 50], [52, 40], [66, 40], [78, 50]]) {
         ctx.beginPath();
-        ctx.ellipse(px, py, 9, 11, 0, 0, Math.PI * 2);
+        ctx.ellipse(px, py, 6.5, 8, 0, 0, Math.PI * 2);
         ctx.fill();
       }
-      // Cute bone icon
-      ctx.fillStyle = '#fff9ec';
-      ctx.strokeStyle = '#5c3c22';
-      ctx.lineWidth = 4;
-      ctx.fillRect(128, 52, 74, 24);
-      for (const [bx, by] of [[128, 52], [128, 76], [202, 52], [202, 76]]) {
-        ctx.beginPath();
-        ctx.arc(bx, by, 14, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
-      ctx.fillStyle = '#fff9ec';
-      ctx.fillRect(124, 54, 82, 20);
-      ctx.fillStyle = '#5c3c22';
-      ctx.font = 'bold 20px "Segoe UI", sans-serif';
+      // Right mini golden wing icon
+      ctx.fillStyle = '#c88c28';
+      ctx.beginPath();
+      ctx.moveTo(238, 78);
+      ctx.quadraticCurveTo(252, 34, 286, 38);
+      ctx.quadraticCurveTo(272, 58, 280, 68);
+      ctx.quadraticCurveTo(260, 68, 252, 82);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#4a2e18';
+      ctx.font = 'bold 26px "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('KULÜBE', 165, 108);
+      ctx.textBaseline = 'middle';
+      ctx.fillText('YOLDAŞLAR', 158, 66);
       const tex = new THREE.CanvasTexture(c);
       if ('colorSpace' in tex && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
       return tex;
     }
 
-    // Main mini barn / kennel placed on West half (local x = -3.4, z = -0.6) so East side becomes the fenced paddock!
-    const barnX = -3.4;
-    const barnZ = -0.6;
-    const barn = new THREE.Group();
-    barn.position.set(barnX, 0, barnZ);
+    // --- A. MAJESTIC WIDE-OPEN DOGHOUSE-STYLE COMPANION SANCTUARY (w: 11.5, d: 10.5, h: 7.2) ---
+    // NO human cottage windows, NO chimney, NO closed door, NO hay bales!
+    const kw = 11.5;
+    const kd = 10.5;
+    const eavesH = 4.1;
+    const peakH = 7.2; // Total ridge height 7.2u!
+    const archHalfW = 3.5; // 7.0u wide clear opening!
+    const archSpringY = 1.5; // Semicircle r=3.5 above 1.5 -> peak EXACTLY 5.0u tall!
+    const kZ = -0.9; // Front facade sits around local z = +4.35, opening cleanly into yard!
 
-    barn.add(makeBox(7.8, 0.96, 8.0, limestoneC, 0, 0.36, 0));
-    barn.add(createTimberHall({ w: 7.4, h: 4.35, d: 7.6, wallMat: warmWoodMat, plinthH: 0.9 }));
+    const kennel = new THREE.Group();
+    kennel.name = 'companion_sanctuary';
+    kennel.position.set(0, 0, kZ);
 
-    // Cream barn X-bracing trim on front & side walls
-    const trimCreamMat = new THREE.MeshStandardMaterial({ color: 0xf4e8cf, roughness: 0.8 });
-    for (const sx of [-3.72, 3.72]) {
-      barn.add(makeBox(0.14, 3.4, 0.22, trimCreamMat, sx, 2.6, 3.82));
+    // Flared stepped stone foundation plinth under Left, Right & Rear walls (front arch floor stays open!)
+    const warmFloorMat = new THREE.MeshStandardMaterial({ color: 0xb08456, roughness: 0.86 });
+    const interiorWoodMat = new THREE.MeshStandardMaterial({ color: 0x7a5436, roughness: 0.88 });
+    kennel.add(makeBox(kw + 1.1, 0.42, kd + 0.8, warmFloorMat, 0, 0.04, 0));
+    kennel.add(makeBox(kw - 0.8, 0.14, kd - 0.6, warmWoodMat, 0, 0.22, -0.1));
+    // Broad sloped stone threshold ramp inviting companions right inside!
+    kennel.add(makeBox(archHalfW * 2 + 1.4, 0.28, 1.8, capStoneMat, 0, 0.1, kd * 0.5 + 0.65));
+
+    // Flared exterior stone side/rear buttresses widening gently at ground level
+    for (const sx of [-1, 1]) {
+      // Side wall solid timber+plaster panel (thickness 0.85, leaving wide interior completely hollow!)
+      kennel.add(makeBox(0.85, eavesH, kd - 0.4, wallMat, sx * (kw * 0.5 - 0.42), eavesH * 0.5, 0));
+      kennel.add(makeBox(0.24, eavesH - 0.2, kd - 1.2, interiorWoodMat, sx * (kw * 0.5 - 0.86), eavesH * 0.5, 0));
+      // Stone flared base skirt + sturdy tapered masonry corner buttresses
+      kennel.add(makeBox(1.45, 1.15, kd + 0.75, limestoneC, sx * (kw * 0.5 - 0.1), 0.46, 0));
+      for (const sz of [-1, 1]) {
+        const buttress = makeBox(1.45, 2.5, 1.45, limestoneB, sx * (kw * 0.5 + 0.18), 1.15, sz * (kd * 0.5 - 0.15));
+        buttress.rotation.z = sx * 0.12;
+        kennel.add(buttress);
+        // Dark oak vertical corner column rising up to flared eaves
+        kennel.add(makeBox(0.55, eavesH + 0.25, 0.55, timberMat, sx * (kw * 0.5 + 0.08), eavesH * 0.5 + 0.1, sz * (kd * 0.5 + 0.08)));
+        // Lower stone cap collar
+        kennel.add(makeBox(1.65, 0.24, 1.65, sandstoneWarm, sx * (kw * 0.5 + 0.18), 2.38, sz * (kd * 0.5 - 0.15)));
+      }
+      // Subtle exterior diagonal timber X-brace on closed solid flank (no windows!)
+      const b1 = makeBox(0.18, 2.8, 0.22, timberMat, sx * (kw * 0.5 + 0.08), 2.55, 0);
+      b1.rotation.x = 0.72;
+      const b2 = makeBox(0.18, 2.8, 0.22, timberMat, sx * (kw * 0.5 + 0.08), 2.55, 0);
+      b2.rotation.x = -0.72;
+      kennel.add(b1, b2);
     }
 
-    const roof = createPitchedRoof({ w: 7.4, d: 7.6, h: 3.15, overhang: 0.88, roofMat, wallMat, ridgeAxis: 'z' });
-    roof.position.set(0, 4.3, 0);
-    barn.add(roof);
+    // Solid rear stone-and-timber gable wall (back -Z)
+    const rearShape = new THREE.Shape();
+    rearShape.moveTo(-kw * 0.5, 0);
+    rearShape.lineTo(kw * 0.5, 0);
+    rearShape.lineTo(kw * 0.5, eavesH);
+    rearShape.lineTo(0, peakH);
+    rearShape.lineTo(-kw * 0.5, eavesH);
+    rearShape.closePath();
+    const rearWall = new THREE.Mesh(new THREE.ExtrudeGeometry(rearShape, { depth: 0.9, bevelEnabled: false }), wallMat);
+    rearWall.position.set(0, 0, -kd * 0.5);
+    kennel.add(rearWall);
+    kennel.add(makeBox(kw + 1.0, 1.25, 1.45, limestoneC, 0, 0.52, -kd * 0.5 + 0.15));
 
-    // Keeper wooden door (left front)
-    addWoodenDoor(barn, { x: -1.55, y: 0, z: 3.82, w: 1.55, h: 2.55 });
+    // FRONT GABLE FACADE with a TRUE 3D HOLLOW WIDE-OPEN ARCH (7.0u wide × 5.0u tall, single continuous contour for flawless triangulation!)
+    const frontShape = new THREE.Shape();
+    frontShape.moveTo(-kw * 0.5, 0);
+    frontShape.lineTo(-archHalfW, 0);
+    frontShape.lineTo(-archHalfW, archSpringY);
+    frontShape.absarc(0, archSpringY, archHalfW, Math.PI, 0, true);
+    frontShape.lineTo(archHalfW, 0);
+    frontShape.lineTo(kw * 0.5, 0);
+    frontShape.lineTo(kw * 0.5, eavesH);
+    frontShape.lineTo(0, peakH);
+    frontShape.lineTo(-kw * 0.5, eavesH);
+    frontShape.closePath();
 
-    // Arched low Pet Flap Entrance (right front) opening toward the paddock path!
-    const flapFrame = new THREE.Group();
-    flapFrame.position.set(1.35, 0, 3.84);
-    const archTrim = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.14, 7, 16, Math.PI), trimCreamMat);
-    archTrim.position.y = 0.72;
-    flapFrame.add(archTrim);
-    flapFrame.add(makeBox(0.22, 0.78, 0.22, trimCreamMat, -0.68, 0.39, 0));
-    flapFrame.add(makeBox(0.22, 0.78, 0.22, trimCreamMat, 0.68, 0.39, 0));
-    // Dark cozy interior recess + hanging cream-tan swinging pet flap
-    flapFrame.add(makeBox(1.22, 1.05, 0.08, darkGlassMat, 0, 0.56, -0.02));
-    const flapMat = new THREE.MeshStandardMaterial({ color: 0xc99c6d, roughness: 0.75 });
-    const flap = makeBox(1.06, 0.88, 0.06, flapMat, 0, 0.54, 0.08);
-    flap.rotation.x = 0.12;
-    flapFrame.add(flap);
-    // Tiny cute white bone emblem mounted above the pet flap
-    flapFrame.add(makeBox(0.56, 0.14, 0.1, trimCreamMat, 0, 1.62, 0.12));
-    for (const [bx, by] of [[-0.28, 1.67], [-0.28, 1.57], [0.28, 1.67], [0.28, 1.57]]) {
-      const k = new THREE.Mesh(new THREE.SphereGeometry(0.085, 6, 5), trimCreamMat);
-      k.position.set(bx, by, 0.14);
-      flapFrame.add(k);
+    const frontWall = new THREE.Mesh(
+      new THREE.ExtrudeGeometry(frontShape, { depth: 0.95, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 2 }),
+      wallMat
+    );
+    frontWall.position.set(0, 0, kd * 0.5 - 0.95);
+    kennel.add(frontWall);
+
+    // Carved limestone & golden-sandstone voussoir arch stones framing the soaring 7×5 opening!
+    for (const sx of [-1, 1]) {
+      kennel.add(makeBox(0.92, archSpringY + 0.2, 1.28, limestoneA, sx * (archHalfW + 0.36), archSpringY * 0.5, kd * 0.5 - 0.48));
+      kennel.add(makeBox(1.18, 0.34, 1.48, sandstoneWarm, sx * (archHalfW + 0.36), 0.14, kd * 0.5 - 0.48));
     }
-    barn.add(flapFrame);
+    const vousCount = 13;
+    for (let i = 0; i < vousCount; i++) {
+      const a = Math.PI - (i / (vousCount - 1)) * Math.PI;
+      const isKey = i === Math.floor(vousCount / 2);
+      const vx = Math.cos(a) * (archHalfW + 0.38);
+      const vy = archSpringY + Math.sin(a) * (archHalfW + 0.38);
+      const vMat = isKey ? brassMat : (i % 2 === 0 ? limestoneA : sandstoneWarm);
+      const vw = isKey ? 0.72 : 0.68;
+      const vh = isKey ? 0.96 : 0.74;
+      const vd = isKey ? 1.46 : 1.32;
+      const stone = makeBox(vw, vh, vd, vMat, vx, vy, kd * 0.5 - 0.48);
+      stone.rotation.z = a - Math.PI * 0.5;
+      kennel.add(stone);
+    }
 
-    // Loft hay window with shutters & flower box + West garden window
-    addWindow(barn, { x: 0, y: 5.55, z: 3.85, w: 1.35, h: 1.15, shutterHex: 0x5c8055, glowColor: 0xffd584 });
-    addWindow(barn, { x: -3.72, y: 2.55, z: 0.0, rotY: -Math.PI * 0.5, w: 1.35, h: 1.25, flowerBox: true });
-    // Cozy warm side window overlooking the fenced pet paddock
-    addWindow(barn, { x: 3.72, y: 2.55, z: 0.0, rotY: Math.PI * 0.5, w: 1.3, h: 1.2 });
+    // Flared Sweeping Shingled Pitched Roof (overhangs warmly past sides & front arch!)
+    const roofW = kw + 2.7;
+    const roofD = kd + 2.5;
+    const roofH = peakH - eavesH + 0.35;
+    const halfSpan = roofW * 0.5;
+    const slopeLen = Math.hypot(halfSpan, roofH);
+    const slopeAngle = Math.atan2(roofH, halfSpan);
 
-    // Small stone stove flue chimney with gentle wispy smoke
-    addChimney(barn, b.x + barnX, b.z + barnZ, { x: -2.2, y: 4.8, z: -2.0, w: 0.96, h: 2.5, d: 0.96, smoke: true });
+    for (const side of [-1, 1]) {
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(slopeLen + 0.25, 0.42, roofD), roofMat);
+      slab.position.set(side * halfSpan * 0.5, eavesH + roofH * 0.5 - 0.15, 0);
+      slab.rotation.z = -side * slopeAngle;
+      kennel.add(slab);
 
-    // Hanging Paw & Bone Wooden Sign mounted on wrought-iron bracket over front eaves!
-    const signBracket = new THREE.Group();
-    signBracket.position.set(2.85, 3.65, 4.1);
-    signBracket.add(makeBox(0.14, 0.14, 1.65, ironMat, 0, 0.45, 0.65));
-    signBracket.add(makeBox(0.1, 0.85, 0.1, ironMat, 0, 0.1, 0.2));
-    const signTex = makePawBoneSignTex();
-    const signMat = new THREE.MeshStandardMaterial({
-      color: signTex ? 0xffffff : 0xe8d0a4,
-      map: signTex || null,
-      roughness: 0.72,
+      // Gentle flared eave kick skirt at bottom edge of roof
+      const flare = makeBox(1.55, 0.3, roofD + 0.2, roofMat, side * (halfSpan + 0.35), eavesH - 0.34, 0);
+      flare.rotation.z = -side * 0.22;
+      kennel.add(flare);
+
+      // Timber bargeboard framing front & rear gable eaves
+      for (const sz of [-1, 1]) {
+        const barge = makeBox(slopeLen + 0.65, 0.46, 0.32, timberMat, side * halfSpan * 0.5, eavesH + roofH * 0.5 - 0.12, sz * (roofD * 0.5 - 0.12));
+        barge.rotation.z = -side * slopeAngle;
+        kennel.add(barge);
+      }
+    }
+    // Thick ridge beam & ornate brass dragon-spire finials front & back!
+    kennel.add(makeBox(0.58, 0.48, roofD + 0.65, timberMat, 0, peakH + 0.24, 0));
+    for (const sz of [-1, 1]) {
+      const fin = new THREE.Mesh(new THREE.ConeGeometry(0.24, 1.05, 6), brassMat);
+      fin.position.set(0, peakH + 0.85, sz * (roofD * 0.5 + 0.18));
+      kennel.add(fin);
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), brassMat);
+      orb.position.set(0, peakH + 0.34, sz * (roofD * 0.5 + 0.18));
+      kennel.add(orb);
+    }
+
+    // --- CARVED GOLDEN DRAGON-WING & PAW GABLE CREST ---
+    const crest = new THREE.Group();
+    crest.position.set(0, 5.95, kd * 0.5 + 0.24);
+    const shieldBack = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.22, 16), timberMat);
+    shieldBack.rotation.x = Math.PI * 0.5;
+    crest.add(shieldBack);
+    const shieldRing = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.1, 8, 22), brassMat);
+    shieldRing.position.z = 0.08;
+    crest.add(shieldRing);
+
+    // Sculpted Left & Right Golden Dragon Wings sweeping out along the gable!
+    for (const sx of [-1, 1]) {
+      const wingShape = new THREE.Shape();
+      wingShape.moveTo(0, -0.15);
+      wingShape.lineTo(sx * 0.4, 0.42);
+      wingShape.quadraticCurveTo(sx * 1.45, 0.92, sx * 2.55, 0.55);
+      wingShape.quadraticCurveTo(sx * 1.85, 0.28, sx * 2.18, -0.02);
+      wingShape.quadraticCurveTo(sx * 1.52, -0.04, sx * 1.65, -0.36);
+      wingShape.quadraticCurveTo(sx * 0.95, -0.22, sx * 0.92, -0.48);
+      wingShape.closePath();
+      const wingGeo = new THREE.ExtrudeGeometry(wingShape, { depth: 0.16, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 1 });
+      const wing = new THREE.Mesh(wingGeo, brassMat);
+      wing.position.set(sx * 0.58, 0.08, -0.04);
+      crest.add(wing);
+    }
+    // Raised Golden Paw Print in center of crest shield
+    const padMain = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), brassMat);
+    padMain.scale.set(1.15, 0.9, 0.45);
+    padMain.position.set(0, -0.12, 0.14);
+    crest.add(padMain);
+    for (const [tx, ty] of [[-0.36, 0.24], [-0.14, 0.42], [0.14, 0.42], [0.36, 0.24]]) {
+      const toe = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), brassMat);
+      toe.scale.set(0.95, 1.15, 0.45);
+      toe.position.set(tx, ty, 0.14);
+      crest.add(toe);
+    }
+    kennel.add(crest);
+
+    // --- VISIBLE COZY ROYAL INTERIOR (seen clearly through the giant 7×5 arch!) ---
+    // Interior woven royal rug extending slightly toward entrance
+    const rugMat = new THREE.MeshStandardMaterial({ color: 0x3b6e5c, roughness: 0.92 });
+    const rugTrimMat = new THREE.MeshStandardMaterial({ color: 0xe3b44c, roughness: 0.72 });
+    kennel.add(makeBox(6.6, 0.06, 6.2, rugTrimMat, 0, 0.29, 0.8));
+    kennel.add(makeBox(6.1, 0.07, 5.7, rugMat, 0, 0.30, 0.8));
+
+    // Grand Plush Royal Cushion Bed (wide enough for a baby dragon!)
+    const cushionMat = new THREE.MeshStandardMaterial({ color: 0x9c2e3e, roughness: 0.84 });
+    const cushionBase = new THREE.Mesh(new THREE.CylinderGeometry(2.75, 2.95, 0.46, 20), cushionMat);
+    cushionBase.position.set(0, 0.52, -0.55);
+    kennel.add(cushionBase);
+    // Golden braided piping rim + raised crescent bolster pillow around back
+    const cordRim = new THREE.Mesh(new THREE.TorusGeometry(2.72, 0.11, 8, 28), brassMat);
+    cordRim.rotation.x = Math.PI * 0.5;
+    cordRim.position.set(0, 0.72, -0.55);
+    kennel.add(cordRim);
+    const bolster = new THREE.Mesh(new THREE.TorusGeometry(2.28, 0.42, 10, 20, Math.PI * 1.15), cushionMat);
+    bolster.rotation.x = Math.PI * 0.5;
+    bolster.rotation.z = Math.PI * 0.925;
+    bolster.position.set(0, 0.92, -0.55);
+    kennel.add(bolster);
+
+    // Warm Glowing Interior Lantern hanging from ridge rafter inside arch
+    const inLanternPivot = new THREE.Group();
+    inLanternPivot.position.set(0, 5.1, 0.4);
+    inLanternPivot.add(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.35, 6), ironMat));
+    const ilCap = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.32, 6), brassMat);
+    ilCap.position.y = -0.68;
+    inLanternPivot.add(ilCap);
+    const ilGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.48, 6), new THREE.MeshBasicMaterial({ color: 0xffeba8 }));
+    ilGlass.position.y = -1.0;
+    inLanternPivot.add(ilGlass);
+    kennel.add(inLanternPivot);
+    streetLampAnchors.push({
+      x: b.x,
+      bulbY: 4.1,
+      z: b.z + kZ + 0.4,
+      groundY: 0.32,
+      color: 0xffcc70,
+      radius: 7.4,
     });
-    const signBoard = makeBox(1.85, 0.92, 0.14, signMat, 0, -0.25, 1.05);
-    signBracket.add(signBoard);
-    for (const chx of [-0.62, 0.62]) {
-      signBracket.add(makeBox(0.05, 0.32, 0.05, ironMat, chx, 0.28, 1.05));
+
+    // Hanging Carved Ivory Bone (left) & Glowing Dragon-Orb Charm (right) inside open arch!
+    const boneMat = new THREE.MeshStandardMaterial({ color: 0xfff3d8, roughness: 0.55 });
+    const boneHang = new THREE.Group();
+    boneHang.position.set(-1.95, 3.65, kd * 0.5 - 1.35);
+    boneHang.add(makeBox(0.04, 0.85, 0.04, ironMat, 0, 0.42, 0));
+    boneHang.add(makeBox(0.95, 0.2, 0.18, boneMat, 0, 0, 0));
+    for (const [bx, by] of [[-0.48, 0.11], [-0.48, -0.11], [0.48, 0.11], [0.48, -0.11]]) {
+      const k = new THREE.Mesh(new THREE.SphereGeometry(0.13, 7, 6), boneMat);
+      k.position.set(bx, by, 0);
+      boneHang.add(k);
     }
-    barn.add(signBracket);
+    boneHang.rotation.z = 0.16;
+    kennel.add(boneHang);
 
-    // Trailing ivy with pink blossoms on barn SW corner
-    addClimbingIvy(barn, { x: -3.1, y: 0.1, z: 3.92, width: 1.25, height: 2.9, side: 1, blossoms: true });
-    g.add(barn);
+    const orbHang = new THREE.Group();
+    orbHang.position.set(1.95, 3.72, kd * 0.5 - 1.35);
+    orbHang.add(makeBox(0.04, 0.78, 0.04, ironMat, 0, 0.39, 0));
+    const orbCage = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.04, 6, 12), brassMat);
+    orbHang.add(orbCage);
+    const orbCore = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshBasicMaterial({ color: 0x72f0ff }));
+    orbHang.add(orbCore);
+    kennel.add(orbHang);
+    smallBulbAnchors.push({
+      x: b.x + 1.95,
+      y: 3.72,
+      z: b.z + kZ + kd * 0.5 - 1.35,
+      color: 0x72f0ff,
+      size: 0.22,
+      haloScale: 1.45,
+      haloOp: 0.78,
+    });
 
-    // --- Fenced Side Paddock on East half (local x: +0.5 .. +7.6, z: -4.4 .. +4.6) ---
-    const padFloorMat = new THREE.MeshStandardMaterial({ color: 0xb59c74, roughness: 0.96 });
-    const padFloor = makeBox(7.2, 0.14, 9.0, padFloorMat, 4.0, 0.03, 0.1);
-    g.add(padFloor);
+    // Trailing blossom ivy framing outer side buttresses (keeps open arch unobstructed!)
+    addClimbingIvy(kennel, { x: -kw * 0.5 - 0.18, y: 0.18, z: kd * 0.5 - 0.1, width: 1.3, height: 3.1, side: 1, blossoms: true });
+    addClimbingIvy(kennel, { x: kw * 0.5 + 0.18, y: 0.18, z: kd * 0.5 - 0.1, width: 1.3, height: 2.9, side: 1, blossoms: true });
+    g.add(kennel);
 
-    // Split-rail wooden paddock fence around North, East & South (with small front gate opening!)
+    // --- B. LARGE OPEN-GATED WALKABLE GRASSY COMPANION PARK (world x: 87..121, z: 30..54 -> local x: -9..+25, z: -2..+22) ---
+    // NO dirt rectangle slab — lush town meadow grass shows right through!
+    const pxMin = -9.0;
+    const pxMax = 25.0;
+    const pzMin = -2.0;
+    const pzMax = 22.0;
+
+    // Gentle flat natural stepping stones leading from open kennel entrance toward bowls & open front gate
+    const parkSteps = [
+      [0.0, 6.2, 1.35, 0.08],
+      [1.2, 8.2, 1.15, -0.1],
+      [3.0, 10.0, 1.15, 0.14],
+      [0.2, 12.6, 1.25, 0.02],
+      [0.8, 16.0, 1.2, -0.06],
+      [1.5, 19.2, 1.25, 0.1],
+    ];
+    for (const [sx, sz, rad, rot] of parkSteps) {
+      const st = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad * 1.08, 0.12, 9), capStoneMat);
+      st.position.set(sx, 0.04, sz);
+      st.rotation.y = rot;
+      g.add(st);
+    }
+
+    // Split-rail timber & stone-pier fence around yard perimeter — leaves WIDE OPEN WALK-IN GATE GAP at local x: -3.5..+7.5 along South z=22!
     const fencePosts = [
-      [0.45, -4.4], [2.8, -4.4], [5.2, -4.4], [7.55, -4.4],
-      [7.55, -1.4], [7.55, 1.6], [7.55, 4.6],
-      [5.4, 4.6], [0.45, 4.6],
+      [pxMin, pzMin], [pxMin, 5.5], [pxMin, 13.5], [pxMin, pzMax], // West side
+      [pxMin + 2.8, pzMax], [-3.5, pzMax], // South-West (gate left pier at -3.5)
+      [7.5, pzMax], [13.5, pzMax], [19.5, pzMax], [pxMax, pzMax], // South-East (gate right pier at +7.5)
+      [pxMax, 14.0], [pxMax, 6.0], [pxMax, pzMin], // East side
+      [18.5, pzMin], [12.0, pzMin], [6.2, pzMin], // North side behind kennel east corner
     ];
-    for (const [px, pz] of fencePosts) {
-      g.add(makeBox(0.28, 1.48, 0.28, timberMat, px, 0.62, pz));
-      g.add(makeBox(0.34, 0.1, 0.34, warmWoodMat, px, 1.38, pz));
+    for (const [fx, fz] of fencePosts) {
+      const isGatePier = (fz === pzMax && (fx === -3.5 || fx === 7.5)) || (fx === pxMin && fz === pzMax) || (fx === pxMax && fz === pzMax);
+      if (isGatePier) {
+        g.add(makeBox(0.88, 1.95, 0.88, limestoneB, fx, 0.82, fz));
+        g.add(makeBox(1.06, 0.22, 1.06, sandstoneWarm, fx, 1.88, fz));
+      } else {
+        g.add(makeBox(0.28, 1.48, 0.28, timberMat, fx, 0.62, fz));
+        g.add(makeBox(0.36, 0.1, 0.36, warmWoodMat, fx, 1.38, fz));
+      }
     }
-    const fenceSpans = [
-      [0.45, -4.4, 7.55, -4.4], // North
-      [7.55, -4.4, 7.55, 4.6],  // East
-      [5.4, 4.6, 7.55, 4.6],    // South-East (leaves front gate gap 0.45..5.4 open to view pets!)
+    const parkFenceSpans = [
+      [pxMin, pzMin, pxMin, pzMax],   // West
+      [pxMin, pzMax, -3.5, pzMax],    // SW segment
+      [7.5, pzMax, pxMax, pzMax],     // SE segment (wide 11u OPEN gate between -3.5 and +7.5!)
+      [pxMax, pzMax, pxMax, pzMin],   // East
+      [pxMax, pzMin, 6.2, pzMin],     // North-East connecting flush beside sanctuary!
     ];
-    for (const [ax, az, bx, bz] of fenceSpans) {
+    for (const [ax, az, bx, bz] of parkFenceSpans) {
       const len = Math.hypot(bx - ax, bz - az);
       const ang = Math.atan2(bz - az, bx - ax);
-      for (const ry of [0.58, 1.08]) {
+      for (const ry of [0.56, 1.08]) {
         const rail = makeBox(len, 0.14, 0.1, warmWoodMat, (ax + bx) * 0.5, ry, (az + bz) * 0.5);
         rail.rotation.y = -ang;
         g.add(rail);
       }
     }
-    // Cute half-ajar gate plank next to barn corner
-    const gate = makeBox(1.85, 0.85, 0.1, lightWoodMat, 1.35, 0.72, 4.9);
-    gate.rotation.y = 0.52;
-    g.add(gate);
+    // Wide-swung open charming double gate planks + YOLDAŞLAR signpost beside gate pier!
+    const gateL = makeBox(2.2, 0.92, 0.1, lightWoodMat, -4.4, 0.78, pzMax - 1.0);
+    gateL.rotation.y = 1.1;
+    const gateR = makeBox(2.2, 0.92, 0.1, lightWoodMat, 8.4, 0.78, pzMax - 1.0);
+    gateR.rotation.y = -1.1;
+    g.add(gateL, gateR);
 
-    // Golden Hay Bales stacked cleanly in NE paddock corner
-    const hayMat = new THREE.MeshStandardMaterial({ color: 0xdfb955, roughness: 0.92 });
-    const twineMat = new THREE.MeshStandardMaterial({ color: 0x7a542e, roughness: 0.85 });
-    function makeHayBale(x, y, z, rotY = 0) {
-      const hb = new THREE.Group();
-      hb.position.set(x, y, z);
-      hb.rotation.y = rotY;
-      hb.add(makeBox(1.65, 0.82, 1.08, hayMat, 0, 0.41, 0));
-      for (const tx of [-0.48, 0.48]) {
-        hb.add(makeBox(0.06, 0.86, 1.12, twineMat, tx, 0.41, 0));
+    const signTex = makeSanctuarySignTex();
+    const sMat = new THREE.MeshStandardMaterial({ color: signTex ? 0xffffff : 0xe8d0a4, map: signTex || null, roughness: 0.7 });
+    const sPost = new THREE.Group();
+    sPost.position.set(7.5, 1.98, pzMax);
+    sPost.add(makeBox(0.24, 1.85, 0.24, timberMat, 0, 0.9, 0));
+    sPost.add(makeBox(2.65, 1.08, 0.16, sMat, 0, 1.45, 0.18));
+    g.add(sPost);
+
+    // Low sculpted mossy lounging boulder for the ginger cat (zero hay bales!)
+    const catRock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.15, 1), limestoneB);
+    catRock.scale.set(1.35, 0.45, 1.05);
+    catRock.position.set(-4.2, 0.24, 8.2);
+    g.add(catRock);
+    const catMatPad = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.0, 0.12, 12), new THREE.MeshStandardMaterial({ color: 0x7a9e6e, roughness: 0.92 }));
+    catMatPad.position.set(-4.2, 0.72, 8.2);
+    g.add(catMatPad);
+
+    // --- C. SCULPTED STONE-RIMMED BLUE WATER BOWL (`su kabı`) & TIMBER/BRASS FOOD/MEAT BOWL (`yemek/yem kabı`) ---
+    const waterBowl = new THREE.Group();
+    waterBowl.name = 'companion_water_bowl';
+    waterBowl.position.set(8.6, 0, 10.6);
+    const wbOuter = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.95, 0.56, 16), sharedStoneMat);
+    wbOuter.position.y = 0.22;
+    waterBowl.add(wbOuter);
+    const wbRim = new THREE.Mesh(new THREE.TorusGeometry(1.52, 0.24, 8, 20), capStoneMat);
+    wbRim.rotation.x = Math.PI * 0.5;
+    wbRim.position.y = 0.5;
+    waterBowl.add(wbRim);
+    const wbWater = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.42, 1.42, 0.12, 18),
+      new THREE.MeshStandardMaterial({ color: 0x3ba8e8, roughness: 0.1, metalness: 0.18, transparent: true, opacity: 0.88 })
+    );
+    wbWater.position.y = 0.49;
+    waterBowl.add(wbWater);
+    g.add(waterBowl);
+
+    const foodBowl = new THREE.Group();
+    foodBowl.name = 'companion_food_bowl';
+    foodBowl.position.set(4.5, 0, 11.4);
+    const fbBody = new THREE.Mesh(new THREE.CylinderGeometry(1.58, 1.72, 0.52, 16), timberMat);
+    fbBody.position.y = 0.22;
+    foodBowl.add(fbBody);
+    const fbBrassHoop = new THREE.Mesh(new THREE.TorusGeometry(1.62, 0.08, 7, 22), brassMat);
+    fbBrassHoop.rotation.x = Math.PI * 0.5;
+    fbBrassHoop.position.y = 0.34;
+    foodBowl.add(fbBrassHoop);
+    const kibbleMat = new THREE.MeshStandardMaterial({ color: 0x6e4422, roughness: 0.9 });
+    const kibbleHeap = new THREE.Mesh(new THREE.SphereGeometry(1.26, 12, 8), kibbleMat);
+    kibbleHeap.scale.set(1, 0.36, 1);
+    kibbleHeap.position.y = 0.38;
+    foodBowl.add(kibbleHeap);
+    // Two stylized juicy roasted meat-on-bone treats perched atop the food bowl!
+    const meatMat = new THREE.MeshStandardMaterial({ color: 0xb54434, roughness: 0.65 });
+    for (const [mx, mz, mr] of [[-0.42, 0.15, 0.42], [0.46, -0.22, -0.58]]) {
+      const meat = new THREE.Group();
+      meat.position.set(mx, 0.66, mz);
+      meat.rotation.y = mr;
+      meat.rotation.z = 0.18;
+      const bone = makeBox(1.15, 0.14, 0.14, boneMat, 0, 0, 0);
+      meat.add(bone);
+      for (const sx of [-0.58, 0.58]) {
+        const k = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 5), boneMat);
+        k.position.set(sx, 0, 0);
+        meat.add(k);
       }
-      return hb;
+      const roast = new THREE.Mesh(new THREE.SphereGeometry(0.32, 9, 7), meatMat);
+      roast.scale.set(1.3, 0.82, 0.92);
+      meat.add(roast);
+      foodBowl.add(meat);
     }
-    g.add(makeHayBale(5.6, 0.08, -2.8, 0.12));
-    g.add(makeHayBale(3.85, 0.08, -2.95, -0.08));
-    g.add(makeHayBale(4.85, 0.90, -2.85, 0.05)); // Top hay bale where cat rests!
+    g.add(foodBowl);
 
-    // Food & Water Bowls in paddock front
-    const redBowlMat = new THREE.MeshStandardMaterial({ color: 0xd9564e, roughness: 0.4 });
-    const blueBowlMat = new THREE.MeshStandardMaterial({ color: 0x4ca3d9, roughness: 0.35 });
-    const kibbleMat = new THREE.MeshStandardMaterial({ color: 0x613d22, roughness: 0.9 });
-    // Food bowl
-    const fBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.32, 0.24, 12), redBowlMat);
-    fBowl.position.set(2.1, 0.2, 2.55);
-    g.add(fBowl);
-    const kibble = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), kibbleMat);
-    kibble.scale.set(1, 0.45, 1);
-    kibble.position.set(2.1, 0.28, 2.55);
-    g.add(kibble);
-    // Water bowl
-    const wBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.32, 0.24, 12), blueBowlMat);
-    wBowl.position.set(3.25, 0.2, 2.55);
-    g.add(wBowl);
-    const wDisk = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.04, 12), clearWaterMat);
-    wDisk.position.set(3.25, 0.29, 2.55);
-    g.add(wDisk);
+    // --- D. 4 ANIMATED 3D COMPANIONS (Baby Dragon, Golden Dog, Ginger Cat, Hopping Bunny) ---
+    const dogDark = new THREE.MeshStandardMaterial({ color: 0x261f1c, roughness: 0.45 });
 
-    // Oak rain barrel beside West wall
-    const barrel = createBarrel(0.9);
-    barrel.position.set(-7.9, 0, 2.4);
-    g.add(barrel);
+    // 1. BABY DRAGON resting proudly inside the wide open arch atop the royal cushion!
+    const dragon = new THREE.Group();
+    dragon.position.set(0.0, 0.78, kZ - 0.15);
+    dragon.rotation.y = 0.12;
+    const dScaleMat = new THREE.MeshStandardMaterial({ color: 0x2f8f7b, roughness: 0.55, metalness: 0.12 });
+    const dBellyMat = new THREE.MeshStandardMaterial({ color: 0xf2cb6c, roughness: 0.65 });
+    const dWingMat = new THREE.MeshStandardMaterial({ color: 0x4db59a, roughness: 0.55, side: THREE.DoubleSide });
+    const dEyeMat = new THREE.MeshBasicMaterial({ color: 0xffd24c });
 
-    // --- 3 CUTE ANIMATED 3D ANIMALS INSIDE THE PADDOCK ---
-    // 1. Tail-wagging Golden Dog
+    const dBody = new THREE.Mesh(new THREE.SphereGeometry(0.95, 12, 10), dScaleMat);
+    dBody.scale.set(1.05, 0.85, 1.38);
+    dBody.position.set(0, 0.72, 0);
+    dragon.add(dBody);
+    const dChest = new THREE.Mesh(new THREE.SphereGeometry(0.68, 10, 8), dBellyMat);
+    dChest.scale.set(0.9, 0.9, 0.72);
+    dChest.position.set(0, 0.64, 0.88);
+    dragon.add(dChest);
+    // Cute sturdy clawed legs
+    for (const [lx, lz] of [[-0.68, 0.78], [0.68, 0.78], [-0.72, -0.72], [0.72, -0.72]]) {
+      dragon.add(makeBox(0.42, 0.58, 0.48, dScaleMat, lx, 0.3, lz));
+      dragon.add(makeBox(0.44, 0.18, 0.58, dBellyMat, lx, 0.09, lz + 0.12));
+    }
+    // Dragon Head with curved golden horns, snout & bright glowing eyes
+    const dHead = new THREE.Group();
+    dHead.position.set(0, 1.48, 1.15);
+    dHead.add(makeBox(1.05, 0.78, 0.98, dScaleMat, 0, 0.18, 0));
+    dHead.add(makeBox(0.66, 0.44, 0.72, dScaleMat, 0, 0.06, 0.72));
+    dHead.add(makeBox(0.62, 0.16, 0.65, dBellyMat, 0, -0.1, 0.68));
+    for (const ex of [-0.36, 0.36]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.12, 7, 6), dEyeMat);
+      eye.position.set(ex, 0.3, 0.52);
+      dHead.add(eye);
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.72, 6), dBellyMat);
+      horn.position.set(ex * 1.15, 0.76, -0.28);
+      horn.rotation.x = -0.58;
+      horn.rotation.z = ex < 0 ? 0.22 : -0.22;
+      dHead.add(horn);
+    }
+    // Tiny golden ridge spikes down the head & back
+    for (let s = 0; s < 4; s++) {
+      const sp = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.34, 4), dBellyMat);
+      sp.position.set(0, 1.25 - s * 0.16, 0.25 - s * 0.46);
+      sp.rotation.x = -0.35;
+      dragon.add(sp);
+    }
+    dragon.add(dHead);
+
+    // Flapping Baby Dragon Wings!
+    const dWingShape = new THREE.Shape();
+    dWingShape.moveTo(0, 0);
+    dWingShape.lineTo(1.15, 0.95);
+    dWingShape.quadraticCurveTo(1.85, 0.75, 2.05, 0.1);
+    dWingShape.quadraticCurveTo(1.35, 0.08, 1.15, -0.38);
+    dWingShape.quadraticCurveTo(0.65, -0.1, 0, -0.25);
+    dWingShape.closePath();
+    const dWingGeo = new THREE.ShapeGeometry(dWingShape);
+    const wingL = new THREE.Group();
+    wingL.position.set(-0.75, 1.02, -0.05);
+    const wmL = new THREE.Mesh(dWingGeo, dWingMat);
+    wmL.scale.x = -1;
+    wmL.rotation.x = -0.22;
+    wingL.add(wmL);
+    const wingR = new THREE.Group();
+    wingR.position.set(0.75, 1.02, -0.05);
+    const wmR = new THREE.Mesh(dWingGeo, dWingMat);
+    wmR.rotation.x = -0.22;
+    wingR.add(wmR);
+    dragon.add(wingL, wingR);
+
+    // Curving Animated Dragon Tail
+    const dTail = new THREE.Group();
+    dTail.position.set(0, 0.56, -1.18);
+    const tSeg = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.75, 8), dScaleMat);
+    tSeg.rotation.x = -Math.PI * 0.46;
+    tSeg.position.set(0, 0.05, -0.78);
+    dTail.add(tSeg);
+    const tSpade = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.48, 4), dBellyMat);
+    tSpade.rotation.x = -Math.PI * 0.5;
+    tSpade.position.set(0, 0.08, -1.72);
+    dTail.add(tSpade);
+    dragon.add(dTail);
+    g.add(dragon);
+    kennelAnimals.push({
+      kind: 'dragon',
+      group: dragon,
+      head: dHead,
+      tail: dTail,
+      wingL,
+      wingR,
+      phase: 0.2,
+      baseX: 0,
+      baseY: 0.78,
+      baseZ: kZ - 0.15,
+      wx: b.x,
+      wz: b.z + kZ,
+    });
+
+    // 2. Tail-wagging Golden Dog roaming beside the bowls in the open grassy yard!
     const dog = new THREE.Group();
-    dog.position.set(2.4, 0.1, 0.45);
-    dog.rotation.y = 0.28;
+    dog.position.set(6.4, 0.08, 7.6);
+    dog.rotation.y = 0.45;
     const dogFur = new THREE.MeshStandardMaterial({ color: 0xd9a059, roughness: 0.8 });
-    const dogDark = new THREE.MeshStandardMaterial({ color: 0x2b221e, roughness: 0.5 });
     const dogCollar = new THREE.MeshStandardMaterial({ color: 0xc93b3b, roughness: 0.5 });
-    dog.add(makeBox(0.62, 0.54, 1.05, dogFur, 0, 0.56, 0));
-    for (const [lx, lz] of [[-0.2, 0.36], [0.2, 0.36], [-0.2, -0.36], [0.2, -0.36]]) {
-      dog.add(makeBox(0.18, 0.38, 0.18, dogFur, lx, 0.19, lz));
+    dog.add(makeBox(0.68, 0.58, 1.15, dogFur, 0, 0.6, 0));
+    for (const [lx, lz] of [[-0.22, 0.4], [0.22, 0.4], [-0.22, -0.4], [0.22, -0.4]]) {
+      dog.add(makeBox(0.2, 0.42, 0.2, dogFur, lx, 0.21, lz));
     }
     const dogHead = new THREE.Group();
-    dogHead.position.set(0, 0.88, 0.52);
-    dogHead.add(makeBox(0.56, 0.48, 0.52, dogFur, 0, 0.14, 0.08));
-    dogHead.add(makeBox(0.30, 0.24, 0.34, dogFur, 0, 0.04, 0.40));
-    dogHead.add(makeBox(0.12, 0.09, 0.08, dogDark, 0, 0.11, 0.58));
-    for (const ex of [-0.14, 0.14]) {
-      dogHead.add(makeBox(0.08, 0.08, 0.06, dogDark, ex, 0.21, 0.35));
-      const ear = makeBox(0.14, 0.32, 0.18, timberMat, ex * 2.2, 0.12, -0.02);
+    dogHead.position.set(0, 0.94, 0.58);
+    dogHead.add(makeBox(0.6, 0.52, 0.56, dogFur, 0, 0.14, 0.08));
+    dogHead.add(makeBox(0.32, 0.26, 0.36, dogFur, 0, 0.04, 0.42));
+    dogHead.add(makeBox(0.13, 0.09, 0.09, dogDark, 0, 0.12, 0.6));
+    for (const ex of [-0.15, 0.15]) {
+      dogHead.add(makeBox(0.08, 0.08, 0.06, dogDark, ex, 0.22, 0.36));
+      const ear = makeBox(0.15, 0.34, 0.2, timberMat, ex * 2.2, 0.12, -0.02);
       ear.rotation.z = ex < 0 ? 0.28 : -0.28;
       dogHead.add(ear);
     }
     dog.add(dogHead);
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.055, 6, 12), dogCollar);
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.06, 6, 12), dogCollar);
     collar.rotation.x = Math.PI * 0.5;
-    collar.position.set(0, 0.78, 0.38);
+    collar.position.set(0, 0.82, 0.42);
     dog.add(collar);
     const dogTail = new THREE.Group();
-    dogTail.position.set(0, 0.74, -0.5);
-    const tMesh = makeBox(0.14, 0.52, 0.14, dogFur, 0, 0.24, -0.1);
+    dogTail.position.set(0, 0.78, -0.55);
+    const tMesh = makeBox(0.15, 0.56, 0.15, dogFur, 0, 0.26, -0.1);
     tMesh.rotation.x = -0.45;
     dogTail.add(tMesh);
     dog.add(dogTail);
     g.add(dog);
-    kennelAnimals.push({ kind: 'dog', group: dog, tail: dogTail, head: dogHead, phase: 0.4, baseX: 2.4, baseY: 0.1, baseZ: 0.45, wx: b.x + 2.4, wz: b.z + 0.45 });
+    kennelAnimals.push({ kind: 'dog', group: dog, tail: dogTail, head: dogHead, phase: 0.4, baseX: 6.4, baseY: 0.08, baseZ: 7.6, wx: b.x + 6.4, wz: b.z + 7.6 });
 
-    // 2. Curled Ginger Cat Resting Atop the Hay Bale!
+    // 3. Curled Ginger Cat Resting on the Sun-Warmed Mossy Boulder Cushion!
     const cat = new THREE.Group();
-    cat.position.set(4.85, 1.72, -2.85);
-    cat.rotation.y = -0.6;
+    cat.position.set(-4.2, 0.78, 8.2);
+    cat.rotation.y = 0.65;
     const catFur = new THREE.MeshStandardMaterial({ color: 0xe08948, roughness: 0.85 });
     const catBelly = new THREE.MeshStandardMaterial({ color: 0xf7e6cf, roughness: 0.85 });
-    const catBody = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), catFur);
-    catBody.scale.set(1.22, 0.62, 0.96);
+    const catBody = new THREE.Mesh(new THREE.SphereGeometry(0.46, 10, 8), catFur);
+    catBody.scale.set(1.22, 0.64, 0.96);
     catBody.position.y = 0.22;
     cat.add(catBody);
     const catHead = new THREE.Group();
-    catHead.position.set(0.32, 0.38, 0.12);
-    catHead.add(new THREE.Mesh(new THREE.SphereGeometry(0.24, 9, 8), catFur));
-    catHead.add(makeBox(0.18, 0.12, 0.14, catBelly, 0.08, -0.04, 0.16));
-    for (const ex of [-0.13, 0.13]) {
-      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.2, 4), catFur);
-      ear.position.set(ex, 0.22, 0);
+    catHead.position.set(0.34, 0.4, 0.12);
+    catHead.add(new THREE.Mesh(new THREE.SphereGeometry(0.26, 9, 8), catFur));
+    catHead.add(makeBox(0.2, 0.13, 0.15, catBelly, 0.08, -0.04, 0.17));
+    for (const ex of [-0.14, 0.14]) {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.22, 4), catFur);
+      ear.position.set(ex, 0.24, 0);
       catHead.add(ear);
     }
     cat.add(catHead);
     const catTail = new THREE.Group();
-    catTail.position.set(-0.42, 0.16, 0.1);
-    const ct = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.62, 7), catFur);
+    catTail.position.set(-0.46, 0.18, 0.1);
+    const ct = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.68, 7), catFur);
     ct.rotation.z = Math.PI * 0.45;
-    ct.position.set(-0.26, 0.05, 0.08);
+    ct.position.set(-0.28, 0.05, 0.08);
     catTail.add(ct);
     cat.add(catTail);
     g.add(cat);
-    kennelAnimals.push({ kind: 'cat', group: cat, tail: catTail, head: catHead, phase: 1.7, baseX: 4.85, baseY: 1.72, baseZ: -2.85, wx: b.x + 4.85, wz: b.z - 2.85 });
+    kennelAnimals.push({ kind: 'cat', group: cat, tail: catTail, head: catHead, phase: 1.7, baseX: -4.2, baseY: 0.78, baseZ: 8.2, wx: b.x - 4.2, wz: b.z + 8.2 });
 
-    // 3. Softly Hopping Cream-White Bunny inside Paddock
+    // 4. Hopping Cream-White Bunny bounding happily across the wide East lawn!
     const bunny = new THREE.Group();
-    bunny.position.set(5.45, 0.1, 1.75);
-    bunny.rotation.y = -0.75;
+    bunny.position.set(16.2, 0.08, 12.2);
+    bunny.rotation.y = -0.95;
     const bunnyFur = new THREE.MeshStandardMaterial({ color: 0xf7f2ea, roughness: 0.9 });
     const bunnyPink = new THREE.MeshStandardMaterial({ color: 0xf0a6b5, roughness: 0.75 });
-    const bBody = new THREE.Mesh(new THREE.SphereGeometry(0.32, 9, 8), bunnyFur);
+    const bBody = new THREE.Mesh(new THREE.SphereGeometry(0.36, 9, 8), bunnyFur);
     bBody.scale.set(0.95, 0.88, 1.2);
-    bBody.position.y = 0.28;
+    bBody.position.y = 0.3;
     bunny.add(bBody);
     const bHead = new THREE.Group();
-    bHead.position.set(0, 0.48, 0.28);
-    bHead.add(new THREE.Mesh(new THREE.SphereGeometry(0.22, 9, 8), bunnyFur));
-    bHead.add(makeBox(0.08, 0.06, 0.06, bunnyPink, 0, -0.02, 0.21));
-    for (const ex of [-0.09, 0.09]) {
-      const ear = makeBox(0.085, 0.44, 0.11, bunnyFur, ex, 0.34, -0.03);
+    bHead.position.set(0, 0.52, 0.32);
+    bHead.add(new THREE.Mesh(new THREE.SphereGeometry(0.24, 9, 8), bunnyFur));
+    bHead.add(makeBox(0.09, 0.065, 0.065, bunnyPink, 0, -0.02, 0.23));
+    for (const ex of [-0.1, 0.1]) {
+      const ear = makeBox(0.09, 0.48, 0.12, bunnyFur, ex, 0.36, -0.03);
       ear.rotation.x = -0.15;
       ear.rotation.z = ex < 0 ? 0.12 : -0.12;
       bHead.add(ear);
-      bHead.add(makeBox(0.045, 0.3, 0.04, bunnyPink, ex, 0.34, 0.03));
-      bHead.add(makeBox(0.055, 0.055, 0.04, dogDark, ex * 1.15, 0.05, 0.18));
+      bHead.add(makeBox(0.048, 0.32, 0.04, bunnyPink, ex, 0.36, 0.03));
+      bHead.add(makeBox(0.06, 0.06, 0.045, dogDark, ex * 1.15, 0.05, 0.2));
     }
     bunny.add(bHead);
-    const cottonTail = new THREE.Mesh(new THREE.SphereGeometry(0.13, 7, 6), bunnyFur);
-    cottonTail.position.set(0, 0.26, -0.38);
+    const cottonTail = new THREE.Mesh(new THREE.SphereGeometry(0.14, 7, 6), bunnyFur);
+    cottonTail.position.set(0, 0.28, -0.4);
     bunny.add(cottonTail);
     g.add(bunny);
-    kennelAnimals.push({ kind: 'bunny', group: bunny, tail: cottonTail, head: bHead, phase: 2.9, baseX: 5.45, baseY: 0.1, baseZ: 1.75, wx: b.x + 5.45, wz: b.z + 1.75 });
+    kennelAnimals.push({ kind: 'bunny', group: bunny, tail: cottonTail, head: bHead, phase: 2.9, baseX: 16.2, baseY: 0.08, baseZ: 12.2, wx: b.x + 16.2, wz: b.z + 12.2 });
 
     enableShadows(g);
     registerBuildingGroup(b, g);
@@ -2916,7 +3446,7 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     registerBuildingGroup(b, g);
   }
 
-  // 9. CAMP — Expanded Giant Camp & Huge 22u×12.4u (16:9) Outdoor Cinema Screen, 4 tents, festoon lights & CAMP_SEATS benches
+  // 9. CAMP — Expanded Giant Camp & Huge 32u×18u (16:9) Outdoor Cinema Screen, 4 tents, festoon lights & 32 CAMP_SEATS benches
   function drawCinemaScreenGraphic(playing = false) {
     if (!cinemaScreenCtx || !cinemaScreenCanvas) return;
     const ctx = cinemaScreenCtx;
@@ -3042,19 +3572,19 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     g.position.set(b.x, 0, b.z);
 
     const scrWX = b.screenX !== undefined ? b.screenX : 68;
-    const scrWZ = b.screenZ !== undefined ? b.screenZ : 266;
+    const scrWZ = b.screenZ !== undefined ? b.screenZ : 264;
     const fireWX = b.fireX !== undefined ? b.fireX : 68;
-    const fireWZ = b.fireZ !== undefined ? b.fireZ : 288;
+    const fireWZ = b.fireZ !== undefined ? b.fireZ : 285;
 
-    // Spacious soft earthy meadow clearings around campfire, 18-seat cinema & giant 28×15.75 screen
+    // Spacious soft earthy meadow clearings around campfire, 32-seat cinema & giant 32×18 screen
     const earthMat = new THREE.MeshStandardMaterial({ color: 0xa68e6d, roughness: 0.96 });
-    const mainClearing = new THREE.Mesh(new THREE.CylinderGeometry(31.5, 33.5, 0.14, 36), earthMat);
-    mainClearing.scale.set(1.16, 1, 0.88);
-    mainClearing.position.set(0, 0.02, 5.0);
+    const mainClearing = new THREE.Mesh(new THREE.CylinderGeometry(36.0, 38.2, 0.14, 40), earthMat);
+    mainClearing.scale.set(1.26, 1, 0.94);
+    mainClearing.position.set(0, 0.02, 5.5);
     g.add(mainClearing);
 
-    const screenPad = new THREE.Mesh(new THREE.CylinderGeometry(18.5, 19.6, 0.12, 24), earthMat);
-    screenPad.scale.set(1.16, 1, 0.45);
+    const screenPad = new THREE.Mesh(new THREE.CylinderGeometry(20.5, 21.8, 0.12, 26), earthMat);
+    screenPad.scale.set(1.22, 1, 0.45);
     screenPad.position.set(scrWX - b.x, 0.02, scrWZ - b.z);
     g.add(screenPad);
 
@@ -3136,12 +3666,12 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       return tg;
     }
 
-    // 4 flapping pastel canvas tents nestled on West & East flanks (sightline to 28×15.75 screen stays 100% open!)
+    // 4 flapping pastel canvas tents nestled safely outside all 32 seats (x: 32.4..103.6, z: 292..313)
     const tentPlacements = [
-      { wx: 36,  wz: 274, rotY: 1.12,  color: 0xa5ccb6, trim: 0x6f8f7d }, // Sage-mint (West-North)
-      { wx: 33,  wz: 294, rotY: 1.48,  color: 0xebb68d, trim: 0x9c6d4e }, // Peach-apricot (West-Mid)
-      { wx: 37,  wz: 315, rotY: 2.18,  color: 0xc2b2e0, trim: 0x7d6da1 }, // Soft lavender (SW)
-      { wx: 108, wz: 304, rotY: -1.85, color: 0x9ecbe0, trim: 0x5c89a1 }, // Sky-cream (East flank)
+      { wx: 31,  wz: 271, rotY: 0.95,  color: 0xa5ccb6, trim: 0x6f8f7d }, // Sage-mint (NW)
+      { wx: 26,  wz: 317, rotY: 2.35,  color: 0xebb68d, trim: 0x9c6d4e }, // Peach-apricot (SW clear of bounds)
+      { wx: 109, wz: 275, rotY: -1.0,  color: 0xc2b2e0, trim: 0x7d6da1 }, // Soft lavender (NE)
+      { wx: 114, wz: 306, rotY: -1.9,  color: 0x9ecbe0, trim: 0x5c89a1 }, // Sky-cream (East flank)
     ];
     for (const tp of tentPlacements) {
       const tent = createCanvasTent(tp.color, tp.trim);
@@ -3150,39 +3680,39 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       g.add(tent);
     }
 
-    // --- GIANT 28.0u × 15.75u (16:9) Timber-Framed Outdoor Cinema Screen centered at WORLD (b.screenX, 0, b.screenZ) ---
-    const screenW = 28.0;
-    const screenH = 15.75;
-    const screenCenterY = 2.4 + screenH * 0.5; // 10.275 (bottom 2.4, top 18.15)
+    // --- GIANT 32.0u × 18.0u (16:9) Timber-Framed Outdoor Cinema Screen centered at WORLD (b.screenX, 0, b.screenZ) ---
+    const screenW = 32.0;
+    const screenH = 18.0;
+    const screenCenterY = 2.4 + screenH * 0.5; // 11.4 (bottom 2.4, top 20.4)
 
     const screenGroup = new THREE.Group();
     screenGroup.position.set(scrWX - b.x, 0, scrWZ - b.z);
 
     // Wide sturdy timber stage deck grounded below y=0
-    screenGroup.add(makeBox(32.0, 1.2, 5.4, warmWoodMat, 0, 0.35, -0.35));
-    screenGroup.add(makeBox(32.8, 0.24, 5.8, timberMat, 0, 0.96, -0.35));
-    screenGroup.add(makeBox(31.2, 0.78, 4.8, limestoneC, 0, 0.08, -0.35));
+    screenGroup.add(makeBox(36.4, 1.2, 5.6, warmWoodMat, 0, 0.35, -0.35));
+    screenGroup.add(makeBox(37.2, 0.24, 6.0, timberMat, 0, 0.96, -0.35));
+    screenGroup.add(makeBox(35.6, 0.78, 5.0, limestoneC, 0, 0.08, -0.35));
 
     // Heavy twin log uprights & rear diagonal braces anchored in limestone footings
-    for (const sx of [-14.75, 14.75]) {
-      screenGroup.add(makeBox(2.05, 0.72, 2.05, limestoneC, sx, 1.0, 0));
-      const upright = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.78, 19.2, 12), timberMat);
-      upright.position.set(sx, 10.0, 0);
+    for (const sx of [-16.85, 16.85]) {
+      screenGroup.add(makeBox(2.15, 0.72, 2.15, limestoneC, sx, 1.0, 0));
+      const upright = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.82, 21.6, 12), timberMat);
+      upright.position.set(sx, 11.2, 0);
       screenGroup.add(upright);
-      for (const cy of [3.5, 9.8, 16.5]) {
-        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.76, 0.28, 12), ironMat);
+      for (const cy of [3.8, 11.0, 18.4]) {
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 0.3, 12), ironMat);
         band.position.set(sx, cy, 0);
         screenGroup.add(band);
       }
-      screenGroup.add(makeBox(1.45, 0.62, 1.45, limestoneC, sx, 1.0, -2.8));
-      const brace = makeBox(0.52, 11.4, 0.52, timberMat, sx, 5.8, -1.55);
+      screenGroup.add(makeBox(1.5, 0.62, 1.5, limestoneC, sx, 1.0, -2.9));
+      const brace = makeBox(0.55, 12.6, 0.55, timberMat, sx, 6.4, -1.62);
       brace.rotation.x = 0.28;
       screenGroup.add(brace);
     }
 
-    screenGroup.add(makeBox(31.2, 0.95, 1.05, timberMat, 0, 18.75, 0));
-    screenGroup.add(makeBox(29.8, 0.72, 0.88, timberMat, 0, 2.05, 0));
-    screenGroup.add(makeBox(32.0, 0.32, 2.15, warmWoodMat, 0, 19.3, 0.28));
+    screenGroup.add(makeBox(35.4, 1.0, 1.1, timberMat, 0, 21.05, 0));
+    screenGroup.add(makeBox(33.8, 0.72, 0.88, timberMat, 0, 2.05, 0));
+    screenGroup.add(makeBox(36.2, 0.34, 2.25, warmWoodMat, 0, 21.62, 0.28));
 
     screenGroup.add(makeBox(screenW + 1.1, screenH + 0.95, 0.46, timberMat, 0, screenCenterY, -0.02));
     screenGroup.add(makeBox(screenW + 0.36, screenH + 0.28, 0.16, darkStoneMat, 0, screenCenterY, 0.22));
@@ -3214,18 +3744,18 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     screenGroup.add(cinemaScreenMesh);
 
     const socketMat = new THREE.MeshStandardMaterial({ color: 0xf0e8d4, roughness: 0.45 });
-    for (let i = 0; i <= 14; i++) {
-      const lx = -14.1 + (i / 14) * 28.2;
-      const ly = 18.42;
+    for (let i = 0; i <= 16; i++) {
+      const lx = -16.1 + (i / 16) * 32.2;
+      const ly = 20.68;
       const lz = 0.66;
       const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.15, 7, 6), socketMat);
       bulb.position.set(lx, ly, lz);
       screenGroup.add(bulb);
       smallBulbAnchors.push({ x: scrWX + lx, y: ly, z: scrWZ + lz, color: 0xffd57c, size: 0.17, haloScale: 1.25, haloOp: 0.72 });
     }
-    for (const sx of [-14.4, 14.4]) {
-      for (let j = 0; j < 5; j++) {
-        const ly = 3.8 + j * 3.2;
+    for (const sx of [-16.45, 16.45]) {
+      for (let j = 0; j < 6; j++) {
+        const ly = 3.8 + j * 3.1;
         const lz = 0.66;
         const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 7, 6), socketMat);
         bulb.position.set(sx, ly, lz);
@@ -3234,7 +3764,7 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       }
     }
 
-    for (const sx of [-15.0, 15.0]) {
+    for (const sx of [-17.1, 17.1]) {
       screenGroup.add(makeBox(0.5, 1.45, 0.5, timberMat, sx, 1.72, 1.95));
     }
 
@@ -3274,7 +3804,7 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       heavy: false,
     });
 
-    // --- 18 Cushioned Split-Log Benches / Seats placed accurately at ALL CAMP_SEATS cinema slots ---
+    // --- 32 Cushioned Split-Log Benches / Seats placed accurately at ALL CAMP_SEATS cinema slots ---
     const cushionPalette = [0xc96f5b, 0x6f9e85, 0x7b8ec4, 0xd4a45a, 0xa8749e, 0x5da1ad];
     function createCinemaLoungeSeat(seatY, cushionHex) {
       const sg = new THREE.Group();
@@ -3393,11 +3923,16 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       return { group: pg, head };
     }
 
+    // 8 ambient animated seated spectators across outer/mid wings (leaves prime center rows wide open!)
     const spectatorSpecs = {
       cin_1:  { shirtHex: 0xd96b6b, pantsHex: 0x3b4c6e, hairHex: 0x5c3b28, skinHex: 0xf1c6a5, hasPopcorn: true,  phase: 0.2 },
-      cin_6:  { shirtHex: 0x5fa382, pantsHex: 0x3c3f4a, hairHex: 0xd9a657, skinHex: 0xf5d0b5, scarfHex: 0xf2e3c6, phase: 1.5 },
-      cin_12: { shirtHex: 0xe0a943, pantsHex: 0x5e4633, hairHex: 0x2c262b, skinHex: 0xd9a27b, beanieHex: 0xb84a4a, phase: 2.8 },
-      cin_18: { shirtHex: 0x6e7fc7, pantsHex: 0x3e4554, hairHex: 0x8f402b, skinHex: 0xedd0ba, scarfHex: 0xd4a45a, phase: 4.1 },
+      cin_8:  { shirtHex: 0x5fa382, pantsHex: 0x3c3f4a, hairHex: 0xd9a657, skinHex: 0xf5d0b5, scarfHex: 0xf2e3c6, phase: 1.1 },
+      cin_10: { shirtHex: 0xe0a943, pantsHex: 0x5e4633, hairHex: 0x2c262b, skinHex: 0xd9a27b, beanieHex: 0xb84a4a, phase: 2.0 },
+      cin_15: { shirtHex: 0x6e7fc7, pantsHex: 0x3e4554, hairHex: 0x8f402b, skinHex: 0xedd0ba, scarfHex: 0xd4a45a, phase: 2.8 },
+      cin_17: { shirtHex: 0x8f62a8, pantsHex: 0x323b4c, hairHex: 0x3f2e24, skinHex: 0xf0c2a1, beanieHex: 0x4b876a, phase: 3.5 },
+      cin_23: { shirtHex: 0xd98754, pantsHex: 0x424a58, hairHex: 0x6e472b, skinHex: 0xe6b995, hasPopcorn: true,  phase: 4.3 },
+      cin_26: { shirtHex: 0x56a3b5, pantsHex: 0x383d47, hairHex: 0x2a2224, skinHex: 0xf6d5bd, scarfHex: 0xe87b94, phase: 5.0 },
+      cin_32: { shirtHex: 0x7da356, pantsHex: 0x4c4036, hairHex: 0xb87a42, skinHex: 0xd8a17d, beanieHex: 0xd9a657, phase: 5.8 },
     };
 
     CAMP_SEATS.filter((s) => s.kind === 'cinema').forEach((seat, idx) => {
@@ -3417,9 +3952,9 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       }
     });
 
-    // --- Festoon String Lights Draped Between Timber Poles Framing the Spacious 18-Seat Cinema Meadow ---
+    // --- Festoon String Lights Draped Between Timber Poles Framing the Spacious 32-Seat Cinema Meadow ---
     const poleCoords = [
-      [-24, -30], [-32, -6], [-32, 18], [-15, 25], [15, 25], [32, 18], [32, -6], [24, -30],
+      [-26, -31], [-40, -6], [-41, 22], [-18, 28], [18, 28], [41, 22], [40, -6], [26, -31],
     ];
     for (const [px, pz] of poleCoords) {
       g.add(makeBox(0.75, 0.38, 0.75, limestoneC, px, 0.14, pz));
@@ -3511,19 +4046,31 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       stage.add(makeBox(4.4, 0.18, 6.0, warmWoodMat, sx, deckH - 0.08, 0));
     }
 
-    // Unobstructed wide side & front-corner steps onto the 26u stage
-    for (const sx of [-stageW * 0.5 + 1.8, stageW * 0.5 - 1.8]) {
-      stage.add(makeBox(3.6, 0.65, 1.5, limestoneA, sx, 0.18, stageD * 0.5 + 0.95));
-      stage.add(makeBox(3.6, 1.05, 1.0, capStoneMat, sx, 0.44, stageD * 0.5 + 0.4));
+    // Grand 9u-wide front South staircase (world z: 239.5..243.0 -> local z: +4.0..+7.5) matching getTownWalkHeight!
+    const stairSteps = 6;
+    const stairW = 9.0;
+    const stairRun = 3.5;
+    const treadD = stairRun / stairSteps;
+    for (let s = 0; s < stairSteps; s++) {
+      const frac = 1 - (s + 0.5) / stairSteps;
+      const topY = 0.06 + (deckH - 0.06) * frac;
+      const stepMat = s % 2 === 0 ? limestoneA : capStoneMat;
+      // Front South stair descending +Z
+      const zF = 4.0 + (s + 0.5) * treadD;
+      stage.add(makeBox(stairW, topY + 0.14, treadD + 0.08, stepMat, 0, (topY - 0.14) * 0.5, zF));
+      // Rear North stair descending -Z (world z: 228.0..231.5 -> local z: -7.5..-4.0)
+      const zR = -4.0 - (s + 0.5) * treadD;
+      stage.add(makeBox(stairW, topY + 0.14, treadD + 0.08, stepMat, 0, (topY - 0.14) * 0.5, zR));
     }
-    // Wide open side steps from grass onto stage flanks (between stage ±13 and outer speakers ±16.1!)
-    for (const sx of [-stageW * 0.5 - 0.8, stageW * 0.5 + 0.8]) {
-      stage.add(makeBox(1.8, 0.62, 4.2, limestoneA, sx, 0.16, 0));
-      stage.add(makeBox(1.1, 1.02, 4.2, capStoneMat, sx * 0.96, 0.42, 0));
+    // Subtle sloped stone stair cheek curbs framing the 9u staircases cleanly
+    for (const sx of [-4.68, 4.68]) {
+      const fCurb = makeBox(0.32, 0.55, 3.65, limestoneB, sx, 0.56, 5.75);
+      fCurb.rotation.x = 0.36;
+      stage.add(fCurb);
+      const rCurb = makeBox(0.32, 0.55, 3.65, limestoneB, sx, 0.56, -5.75);
+      rCurb.rotation.x = -0.36;
+      stage.add(rCurb);
     }
-    // Wide unobstructed rear North entry steps at door (192, 231) leading straight onto djSpot (192, 235.5)!
-    stage.add(makeBox(8.0, 0.62, 1.65, limestoneA, 0, 0.16, -stageD * 0.5 - 1.05));
-    stage.add(makeBox(8.0, 1.05, 1.15, capStoneMat, 0, 0.44, -stageD * 0.5 - 0.45));
 
     // Luminous DJ Booth Desk in front of walkable djSpot (local z = +1.9 on stage, plenty of space behind for DJ!)
     const boothZ = 1.9;
@@ -3606,8 +4153,8 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       stage.add(spk);
     }
 
-    // Low sleek stage-edge spotlight fixtures across wider 26u stage
-    for (const lx of [-9.2, -3.2, 3.2, 9.2]) {
+    // Low sleek stage-edge spotlight fixtures kept clear of the central 9u staircases
+    for (const lx of [-10.2, -5.4, 5.4, 10.2]) {
       stage.add(makeBox(0.55, 0.32, 0.55, ironMat, lx, deckH + 0.18, stageD * 0.5 - 0.55));
     }
 
@@ -3779,234 +4326,582 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     registerBuildingGroup(b, g);
   }
 
-  // 12. ARCADE — Retro-cozy purple-roofed Oyun Salonu, sloped glass front facade, checkered banner, corner flag, marquee
+  // 12. ARCADE — Non-Castle Cozy Twin-Gabled Tiny Glade Half-Timbered Game Hall (NO turret/spire!), striped marquee, glowing Joystick/Dice/Cards wooden signboard & bright bay windows showing colorful miniature arcade cabinets!
   function buildArcade(b) {
     const g = new THREE.Group();
     g.position.set(b.x, 0, b.z);
     const wallMat = makeWallMat(b.wall);
     const roofMat = makeRoofMat(b.roof);
 
-    // Main arcade hall shifted slightly East (+1.2) so West entrance porch meets doorX=251, doorZ=118 (local x = -15)
-    const hall = createTimberHall({ w: 20.4, h: 6.2, d: 13.0, wallMat, plinthH: 1.1 });
-    hall.position.set(1.0, 0, 0.2);
+    // Helper: Glowing painted wood signboard with retro Joystick, Dice & Playing Cards
+    function makeGameHallSignTex() {
+      if (typeof document === 'undefined') return null;
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 192;
+      const ctx = c.getContext('2d');
+      // Rich warm carved timber panel gradient
+      const bg = ctx.createLinearGradient(0, 0, 0, 192);
+      bg.addColorStop(0, '#4f3548');
+      bg.addColorStop(0.5, '#3b2436');
+      bg.addColorStop(1, '#2b1827');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 512, 192);
+      // Warm brass bevel border
+      ctx.strokeStyle = '#f2c766';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(10, 10, 492, 172);
+      ctx.strokeStyle = '#ff9be0';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(20, 20, 472, 152);
+
+      // Left icon: Retro Red-Knob Joystick!
+      ctx.save();
+      ctx.translate(78, 100);
+      ctx.fillStyle = '#20222e';
+      ctx.fillRect(-34, 18, 68, 22);
+      ctx.strokeStyle = '#72ebff';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(-34, 18, 68, 22);
+      ctx.fillStyle = '#d9dfe8';
+      ctx.fillRect(-6, -24, 12, 46);
+      ctx.fillStyle = '#ff4b6b';
+      ctx.beginPath();
+      ctx.arc(0, -30, 19, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      ctx.beginPath();
+      ctx.arc(-6, -37, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffd166';
+      ctx.beginPath();
+      ctx.arc(18, 29, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Right icons: Twin Ivory Dice + Fanned Playing Cards!
+      ctx.save();
+      ctx.translate(422, 82);
+      // Fanned playing cards behind dice
+      ctx.save();
+      ctx.rotate(-0.22);
+      ctx.fillStyle = '#fff9ec';
+      ctx.fillRect(-20, -28, 38, 54);
+      ctx.strokeStyle = '#3b2436';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(-20, -28, 38, 54);
+      ctx.fillStyle = '#d93848';
+      ctx.font = 'bold 26px serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('♥', -1, 8);
+      ctx.restore();
+      ctx.save();
+      ctx.rotate(0.18);
+      ctx.fillStyle = '#fffdf7';
+      ctx.fillRect(-8, -32, 38, 54);
+      ctx.strokeStyle = '#3b2436';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(-8, -32, 38, 54);
+      ctx.fillStyle = '#252630';
+      ctx.font = 'bold 26px serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('♠', 11, 4);
+      ctx.restore();
+      // Cute tilted ivory die in foreground
+      ctx.save();
+      ctx.translate(-8, 30);
+      ctx.rotate(-0.15);
+      ctx.fillStyle = '#fff4d6';
+      ctx.fillRect(-18, -18, 36, 36);
+      ctx.strokeStyle = '#6e4e35';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(-18, -18, 36, 36);
+      ctx.fillStyle = '#2b1e2e';
+      for (const [dx, dy] of [[-9, -9], [9, 9], [0, 0], [9, -9], [-9, 9]]) {
+        ctx.beginPath();
+        ctx.arc(dx, dy, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      ctx.restore();
+
+      // Bold Glowing Marquee Text
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffe58f';
+      ctx.shadowColor = '#ff72d2';
+      ctx.shadowBlur = 12;
+      ctx.font = 'bold 46px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('OYUN SALONU', 256, 86);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#92f3ff';
+      ctx.font = 'bold 20px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('ATARI • ZAR • KART', 256, 134);
+
+      const tex = new THREE.CanvasTexture(c);
+      if ('colorSpace' in tex && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // Main East-West half-timbered cottage body (NO castle turret, NO cone spire!)
+    const hall = createTimberHall({ w: 21.8, h: 5.9, d: 13.0, wallMat, plinthH: 1.05 });
+    hall.position.set(0.8, 0, 0.0);
     g.add(hall);
 
-    const roof = createPitchedRoof({ w: 20.4, d: 13.0, h: 4.5, overhang: 1.15, roofMat, wallMat, ridgeAxis: 'x' });
-    roof.position.set(1.0, 6.1, 0.2);
-    g.add(roof);
+    // Decorative Tiny Glade half-timbered vertical & diagonal X-braces on outer gables
+    for (const bx of [-8.0, -4.4, -0.8, 2.8, 6.4, 9.6]) {
+      g.add(makeBox(0.24, 4.9, 0.2, timberMat, bx, 3.4, 6.56));
+    }
+    const mainRoof = createPitchedRoof({ w: 21.8, d: 13.0, h: 4.3, overhang: 1.15, roofMat, wallMat, ridgeAxis: 'x' });
+    mainRoof.position.set(0.8, 5.85, 0.0);
+    g.add(mainRoof);
 
-    // SW Corner Octagonal Turret + Waving Corner Pennant Flag!
-    const turret = new THREE.Group();
-    turret.position.set(-9.1, 0, 6.3);
-    const tBody = new THREE.Mesh(new THREE.CylinderGeometry(2.05, 2.15, 7.6, 8), wallMat);
-    tBody.position.y = 3.8;
-    turret.add(tBody);
-    const tBase = new THREE.Mesh(new THREE.CylinderGeometry(2.25, 2.35, 1.2, 8), sharedStoneMat);
-    tBase.position.y = 0.6;
-    turret.add(tBase);
-    const tSpire = new THREE.Mesh(new THREE.ConeGeometry(2.55, 3.8, 8), roofMat);
-    tSpire.position.y = 9.4;
-    turret.add(tSpire);
-
-    const cPole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 2.5, 8), brassMat);
-    cPole.position.y = 12.2;
-    turret.add(cPole);
-    const arcadeFlagTex = makeStripeCanvasTex('#ff59b8', '#52e3ff', 6);
-    const cornerFlag = createWavingFlag({ w: 2.8, h: 1.1, tex: arcadeFlagTex, pennant: true, amp: 0.3, speed: 4.0 });
-    cornerFlag.position.set(0.07, 12.9, 0);
-    turret.add(cornerFlag);
-    g.add(turret);
-
-    // West Entrance Porch & Exterior Marquee Frame facing doorX=251, doorZ=118 (local x = -9.4, z = 0)
-    addWoodenDoor(g, { x: -9.22, y: 0, z: 0.0, rotY: -Math.PI * 0.5, w: 2.4, h: 3.3 });
-    const westMarquee = new THREE.Group();
-    westMarquee.position.set(-10.3, 4.4, 0.0);
-    westMarquee.add(makeBox(1.8, 1.35, 5.8, ironMat, 0, 0, 0));
-    westMarquee.add(makeBox(2.0, 0.2, 6.1, brassMat, 0, 0.72, 0));
-    westMarquee.add(makeBox(2.0, 0.2, 6.1, brassMat, 0, -0.72, 0));
-    const mqFaceW = new THREE.Mesh(new THREE.PlaneGeometry(5.3, 0.95), darkGlassMat);
-    mqFaceW.rotation.y = -Math.PI * 0.5;
-    mqFaceW.position.x = -0.92;
-    westMarquee.add(mqFaceW);
-    windowAnchors.push({ mesh: mqFaceW, w: 5.3, h: 0.95, color: 0xff6ee0, dayOpacity: 0.32, nightOpacity: 0.96 });
-    // Also south end of marquee sign visible to camera!
-    const mqFaceS = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 0.95), darkGlassMat);
-    mqFaceS.position.z = 2.92;
-    westMarquee.add(mqFaceS);
-    windowAnchors.push({ mesh: mqFaceS, w: 1.45, h: 0.95, color: 0x6ef0ff, dayOpacity: 0.32, nightOpacity: 0.96 });
-    g.add(westMarquee);
-
-    streetLampAnchors.push({ x: b.x - 11.2, bulbY: 4.1, z: b.z, groundY: 0.04, color: 0xe67aff, radius: 6.2, isNeon: true });
-
-    // Sloped Glass Front Showcase Facade along South wall (+Z, visible directly to 2.5D camera!)
-    const showcase = new THREE.Group();
-    showcase.position.set(2.2, 0, 6.8);
-    showcase.add(makeBox(14.4, 0.95, 1.8, sharedStoneMat, 0, 0.48, 0.55));
-    // Mini retro arcade cabinet silhouettes visible inside sloped conservatory bay
-    const cabColors = [0xd94b78, 0x4ba6d9, 0xe3b44c, 0x7a5cd6];
-    for (let i = 0; i < 4; i++) {
-      const cx = -4.6 + i * 3.05;
-      const cabMat = new THREE.MeshStandardMaterial({ color: cabColors[i], roughness: 0.6 });
-      showcase.add(makeBox(1.35, 2.5, 1.1, cabMat, cx, 2.2, 0.1));
+    // --- TWIN FRONT CROSS-GABLES (Tiny Glade twin-gable cottage silhouette!) ---
+    for (const gx of [-4.8, 6.0]) {
+      const wing = createTimberHall({ w: 8.6, h: 5.7, d: 2.2, wallMat, plinthH: 1.05 });
+      wing.position.set(gx, 0, 6.2);
+      g.add(wing);
+      const wingRoof = createPitchedRoof({ w: 8.6, d: 4.2, h: 3.4, overhang: 0.72, roofMat, wallMat, ridgeAxis: 'z' });
+      wingRoof.position.set(gx, 5.68, 5.2);
+      g.add(wingRoof);
+      // Cozy attic dormer window under each twin gable peak with flower box!
+      addWindow(g, { x: gx, y: 6.9, z: 7.34, w: 1.7, h: 1.55, shutterHex: 0x5c4678, flowerBox: true, glowColor: 0xffd584 });
+      // Climbing blossom ivy accent on corner posts
+      addClimbingIvy(g, { x: gx + (gx < 0 ? -4.1 : 4.1), y: 0.15, z: 7.36, width: 1.1, height: 3.2, side: 1, blossoms: true });
     }
 
-    // Sloped mullioned glass conservatory panes (tilted -0.24 rad)
-    const glassSlope = new THREE.Group();
-    glassSlope.position.set(0, 2.85, 0.88);
-    glassSlope.rotation.x = -0.24;
-    glassSlope.add(makeBox(14.2, 3.85, 0.22, timberMat, 0, 0, 0));
-    const paneColors = [0xff82d8, 0x72ebff, 0xffd166, 0xb682ff];
-    for (let i = 0; i < 4; i++) {
-      const px = -4.95 + i * 3.3;
-      const gp = new THREE.Mesh(new THREE.PlaneGeometry(2.85, 3.35), darkGlassMat);
-      gp.position.set(px, 0, 0.13);
-      glassSlope.add(gp);
-      windowAnchors.push({ mesh: gp, w: 2.82, h: 3.32, color: paneColors[i], dayOpacity: 0.24, nightOpacity: 0.9 });
-    }
-    showcase.add(glassSlope);
+    // --- WEST ENTRANCE DOOR & Cozy Warm Striped Awning facing doorX = 349, doorZ = 150 ---
+    addWoodenDoor(g, { x: -10.12, y: 0, z: 0.0, rotY: -Math.PI * 0.5, w: 2.4, h: 3.3 });
+    const westAwning = createBillowingAwning({ w: 5.4, d: 2.1, drop: 0.72, colorA: '#7a4b9e', colorB: '#fff2d6', stripes: 8 });
+    westAwning.position.set(-10.15, 4.15, 0.0);
+    westAwning.rotation.y = -Math.PI * 0.5;
+    g.add(westAwning);
+    streetLampAnchors.push({ x: b.x - 11.4, bulbY: 3.9, z: b.z, groundY: 0.04, color: 0xffcf78, radius: 6.0 });
 
-    // Exterior Front Marquee Sign & Waving Checkered Banner above sloped glass!
-    showcase.add(makeBox(10.6, 1.25, 0.65, ironMat, 0, 5.45, 0.35));
-    showcase.add(makeBox(11.0, 0.18, 0.8, brassMat, 0, 6.12, 0.35));
-    const frontMarqueePane = new THREE.Mesh(new THREE.PlaneGeometry(9.9, 0.85), darkGlassMat);
-    frontMarqueePane.position.set(0, 5.45, 0.7);
-    showcase.add(frontMarqueePane);
-    windowAnchors.push({ mesh: frontMarqueePane, w: 9.9, h: 0.85, color: 0xff7ae6, dayOpacity: 0.34, nightOpacity: 0.96 });
+    // --- WARM STRIPED FRONT ARCADE MARQUEE AWNING spanning between/across both gables ---
+    const frontAwning = createBillowingAwning({ w: 18.6, d: 2.35, drop: 0.72, colorA: '#c9566e', colorB: '#fff3dc', stripes: 14 });
+    frontAwning.position.set(0.6, 4.55, 7.28);
+    g.add(frontAwning);
 
-    const checkerTex = makeCheckerCanvasTex('#231b33', '#fff4dc', 14, 3);
-    const bannerGeo = new THREE.PlaneGeometry(13.2, 0.95, 16, 2);
-    const bannerMesh = new THREE.Mesh(
-      bannerGeo,
-      new THREE.MeshStandardMaterial({ map: checkerTex, roughness: 0.7, side: THREE.DoubleSide })
-    );
-    bannerMesh.position.set(0, 4.45, 1.25);
-    showcase.add(bannerMesh);
-    clothAnimations.push({
-      geo: bannerGeo,
-      basePos: new Float32Array(bannerGeo.attributes.position.array),
-      span: 13.2,
-      mode: 'banner',
-      amp: 0.12,
-      speed: 3.4,
-      phase: 0.8,
+    // --- GLOWING PAINTED JOYSTICK, DICE & CARDS WOODEN SIGNBOARD centered across front eaves! ---
+    const signTex = makeGameHallSignTex();
+    const signFrame = new THREE.Group();
+    signFrame.position.set(0.6, 6.25, 7.82);
+    signFrame.add(makeBox(8.6, 3.05, 0.34, timberMat, 0, 0, 0));
+    signFrame.add(makeBox(8.95, 0.24, 0.48, brassMat, 0, 1.56, 0.06));
+    signFrame.add(makeBox(8.95, 0.22, 0.48, brassMat, 0, -1.56, 0.06));
+    const signFaceMat = new THREE.MeshStandardMaterial({
+      color: signTex ? 0xffffff : 0xffe099,
+      map: signTex || null,
+      emissive: 0xffffff,
+      emissiveMap: signTex || null,
+      emissiveIntensity: 0.42,
+      roughness: 0.55,
     });
+    const signFace = new THREE.Mesh(new THREE.PlaneGeometry(8.1, 2.75), signFaceMat);
+    signFace.position.z = 0.19;
+    signFrame.add(signFace);
+    // Warm tiny brass marquee sconce bulbs flanking signboard
+    for (const sx of [-3.4, -1.7, 0, 1.7, 3.4]) {
+      smallBulbAnchors.push({ x: b.x + 0.6 + sx, y: 7.82, z: b.z + 8.05, color: 0xffdc85, size: 0.11, haloScale: 0.85, haloOp: 0.7 });
+    }
+    g.add(signFrame);
 
-    g.add(showcase);
+    // --- BRIGHT BAY WINDOWS REVEALING COLORFUL MINIATURE ARCADE CABINETS INSIDE! ---
+    const clearBayGlassMat = new THREE.MeshStandardMaterial({
+      color: 0xdff6ff,
+      roughness: 0.12,
+      metalness: 0.1,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+    });
+    const cabConfigs = [
+      { gx: -4.8, colors: [0xe34b78, 0x4ba8e3], screens: [0x6cf2ff, 0xffe066] },
+      { gx: 6.0,  colors: [0x58bf8a, 0x9b64d9], screens: [0xff7ae6, 0x72ffb8] },
+    ];
+    for (const cc of cabConfigs) {
+      const bay = new THREE.Group();
+      bay.position.set(cc.gx, 0, 7.6);
+      // Warm stone window bay sill base & shallow slate roof skirt
+      bay.add(makeBox(6.8, 1.05, 2.0, limestoneC, 0, 0.52, 0.5));
+      bay.add(makeBox(7.2, 0.22, 2.25, sandstoneWarm, 0, 1.08, 0.55));
+      bay.add(makeBox(7.2, 0.26, 2.35, roofMat, 0, 4.18, 0.52));
+      // Warm brightly lit interior alcove backdrop so cabinets pop vividly through clear glass!
+      bay.add(makeBox(6.1, 3.0, 0.14, new THREE.MeshBasicMaterial({ color: 0x3b2d4f }), 0, 2.6, -0.35));
+      bay.add(makeBox(6.1, 0.12, 1.8, new THREE.MeshBasicMaterial({ color: 0x5c4678 }), 0, 1.18, 0.4));
+
+      // 2 Detailed Colorful Miniature 3D Arcade Cabinets per bay window!
+      for (let i = 0; i < 2; i++) {
+        const cx = i === 0 ? -1.45 : 1.45;
+        const cab = new THREE.Group();
+        cab.position.set(cx, 1.2, 0.25);
+        cab.rotation.y = i === 0 ? 0.22 : -0.22;
+        const cMat = new THREE.MeshStandardMaterial({ color: cc.colors[i], roughness: 0.45 });
+        const sMat = new THREE.MeshBasicMaterial({ color: cc.screens[i] });
+        cab.add(makeBox(1.55, 2.55, 1.05, cMat, 0, 1.27, 0));
+        // Slanted glowing CRT game screen!
+        const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.22, 0.92), sMat);
+        scr.position.set(0, 1.66, 0.55);
+        scr.rotation.x = -0.18;
+        cab.add(scr);
+        // Backlit header marquee strip
+        const mqr = new THREE.Mesh(new THREE.PlaneGeometry(1.32, 0.34), new THREE.MeshBasicMaterial({ color: 0xfff2a6 }));
+        mqr.position.set(0, 2.32, 0.55);
+        cab.add(mqr);
+        // Angled control deck with tiny joystick & colored arcade buttons!
+        cab.add(makeBox(1.52, 0.18, 0.68, ironMat, 0, 1.05, 0.65));
+        const stick = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 5), new THREE.MeshBasicMaterial({ color: 0xff455a }));
+        stick.position.set(-0.36, 1.22, 0.68);
+        cab.add(stick);
+        const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.06, 6), sMat);
+        btn.position.set(0.32, 1.16, 0.68);
+        cab.add(btn);
+        bay.add(cab);
+      }
+
+      // Thin dark-oak outer mullions & crystal-clear front glass pane (cabinets clearly visible!)
+      for (const mx of [-3.15, 0, 3.15]) {
+        bay.add(makeBox(0.22, 3.05, 0.22, timberMat, mx, 2.6, 1.48));
+      }
+      bay.add(makeBox(6.5, 0.2, 0.22, timberMat, 0, 4.02, 1.48));
+      const bayGlass = new THREE.Mesh(new THREE.PlaneGeometry(6.1, 2.9), clearBayGlassMat);
+      bayGlass.position.set(0, 2.6, 1.46);
+      bayGlass.userData.noRaycast = true;
+      bay.add(bayGlass);
+      // Soft modest glow tint so glass stays translucent at night too!
+      windowAnchors.push({ mesh: bayGlass, w: 6.0, h: 2.8, color: 0xffe8b0, dayOpacity: 0.06, nightOpacity: 0.22 });
+      g.add(bay);
+    }
 
     enableShadows(g);
     registerBuildingGroup(b, g);
   }
 
-  // 13. GARAGE — Far-Right Araba Garajı (450, 126): West pedestrian door (432, 126), wide open East (+X) roll-up exit bay onto GARAGE_RACE_ROAD (z=128), festive Race Gate (496, 128), drivable 3D sports car!
+  // 13. GARAGE — Mechanic & Tuning Workshop (462, 118): wrench-and-gear rooftop sign, 2-post hydraulic lift, pegboards, red tool chests, engine hoist, diagnostic cart, tires, oil drums, South (+Z) vehicle exit bay (rotY = 0), West pedestrian door (444, 122), clean wooden/iron Workshop Exit Arch at (498, 144)!
   function buildGarage(b) {
     const g = new THREE.Group();
     g.position.set(b.x, 0, b.z);
     const wallMat = makeWallMat(b.wall);
     const roofMat = makeRoofMat(b.roof);
 
-    const carLocalX = (b.carStartX !== undefined ? b.carStartX : 454) - b.x;
-    const carLocalZ = (b.carStartZ !== undefined ? b.carStartZ : 128) - b.z;
+    const carLocalX = (b.carStartX !== undefined ? b.carStartX : 462) - b.x;
+    const carLocalZ = (b.carStartZ !== undefined ? b.carStartZ : 120) - b.z;
     garageCarHome = {
       localX: carLocalX,
       localY: 0.33,
       localZ: carLocalZ,
       worldX: b.x + carLocalX,
       worldZ: b.z + carLocalZ,
-      rotY: Math.PI * 0.5, // Front hood (+Z local) points directly East (+X world) out onto GARAGE_RACE_ROAD!
+      rotY: 0, // Front hood (+Z local) points straight South (+Z world) out of the wide bay toward (462, 129..144)!
     };
 
-    // Concrete workshop & driveway slab + checkerboard showroom floor
-    const checkerFloorTex = makeCheckerCanvasTex('#525861', '#cfd4db', 12, 8);
-    const bayFloorMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      map: checkerFloorTex,
-      roughness: 0.75,
-    });
-    g.add(makeBox(29.0, 0.35, 18.0, sharedStoneMat, 0.5, 0.08, 0.4));
-    g.add(makeBox(22.0, 0.08, 12.6, bayFloorMat, 1.4, 0.28, 1.4));
+    // Procedural canvas textures for Vintage Wrench-Gear Sign, Tool Pegboard, Diagnostic Screen & Exit Arch
+    function makeWorkshopSignTex() {
+      if (typeof document === 'undefined') return null;
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 160;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#253340';
+      ctx.fillRect(0, 0, 512, 160);
+      ctx.strokeStyle = '#e8aa42';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(8, 8, 496, 144);
+      ctx.fillStyle = '#f5ead3';
+      ctx.font = 'bold 46px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('TAMİR & MODİFİYE', 256, 68);
+      ctx.fillStyle = '#e8aa42';
+      ctx.font = 'bold 24px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('MEKANİK ATÖLYESİ • 7/24 SERVİS', 256, 118);
+      const tex = new THREE.CanvasTexture(c);
+      if ('colorSpace' in tex && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
 
-    // Rear North wall (full width) + compact North-West enclosed tuning office room (leaves East +X bay 100% open!)
-    g.add(makeBox(26.4, 6.8, 1.1, wallMat, 0, 3.4, -6.8));
-    g.add(makeBox(26.8, 1.1, 1.3, sharedStoneMat, 0, 0.55, -6.8));
-    const nwOffice = createTimberHall({ w: 7.4, h: 6.8, d: 4.8, wallMat, plinthH: 1.1 });
-    nwOffice.position.set(-8.6, 0, -4.4);
-    g.add(nwOffice);
-    addWindow(g, { x: -8.6, y: 3.6, z: -1.98, w: 2.6, h: 1.9, glowColor: 0xffd584 });
-    addWoodenDoor(g, { x: -4.88, y: 0.25, z: -4.2, rotY: Math.PI * 0.5, w: 1.6, h: 2.7 });
+    function makePegboardTex() {
+      if (typeof document === 'undefined') return null;
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#4a5560';
+      ctx.fillRect(0, 0, 256, 128);
+      ctx.fillStyle = '#2d343b';
+      for (let y = 10; y < 128; y += 12) {
+        for (let x = 10; x < 256; x += 12) {
+          ctx.fillRect(x, y, 3, 3);
+        }
+      }
+      // Painted silhouettes of hanging wrenches & screwdrivers
+      ctx.fillStyle = '#cfd8e3';
+      for (let i = 0; i < 6; i++) {
+        ctx.fillRect(22 + i * 24, 22, 6, 44 + (i % 3) * 14);
+        ctx.beginPath();
+        ctx.arc(25 + i * 24, 22, 8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#d9483b';
+      ctx.fillRect(182, 26, 14, 34);
+      ctx.fillStyle = '#f0be3e';
+      ctx.fillRect(208, 26, 14, 34);
+      ctx.fillStyle = '#cfd8e3';
+      ctx.fillRect(187, 60, 4, 48);
+      ctx.fillRect(213, 60, 4, 48);
+      const tex = new THREE.CanvasTexture(c);
+      if ('colorSpace' in tex && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
 
-    // West side wall with welcoming pedestrian door aligned toward West doorX=432, doorZ=126!
-    g.add(makeBox(1.1, 6.8, 14.4, wallMat, -12.8, 3.4, 0.2));
-    g.add(makeBox(1.3, 1.1, 14.6, sharedStoneMat, -12.8, 0.55, 0.2));
-    addWoodenDoor(g, { x: -13.36, y: 0.25, z: 0.0, rotY: -Math.PI * 0.5, w: 2.0, h: 2.95 });
-    const westAwning = createBillowingAwning({ w: 4.4, d: 1.9, drop: 0.65, colorA: '#3d6378', colorB: '#f2ece1', stripes: 6 });
-    westAwning.position.set(-13.35, 3.7, 0.0);
+    function makeDiagScreenTex() {
+      if (typeof document === 'undefined') return null;
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 160;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#0e1f26';
+      ctx.fillRect(0, 0, 256, 160);
+      ctx.strokeStyle = '#38d9a9';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(8, 8, 240, 144);
+      ctx.beginPath();
+      for (let x = 20; x < 236; x += 6) {
+        const y = 78 + Math.sin(x * 0.14) * 28 + Math.cos(x * 0.35) * 10;
+        if (x === 20) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.fillStyle = '#6cf2ff';
+      ctx.font = 'bold 18px monospace';
+      ctx.fillText('RPM: 3420  OBD: OK', 20, 34);
+      ctx.fillStyle = '#ffd166';
+      ctx.fillText('TEMP: 89°C  TURBO', 20, 136);
+      const tex = new THREE.CanvasTexture(c);
+      if ('colorSpace' in tex && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function makeExitArchSignTex() {
+      if (typeof document === 'undefined') return null;
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#4a3524';
+      ctx.fillRect(0, 0, 512, 128);
+      ctx.strokeStyle = '#e3b44c';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(8, 8, 496, 112);
+      ctx.fillStyle = '#f5ebd6';
+      ctx.font = 'bold 46px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('⚙ ATÖLYE ÇIKIŞI →', 256, 66);
+      const tex = new THREE.CanvasTexture(c);
+      if ('colorSpace' in tex && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // Concrete workshop & driveway slab + checkerboard bay floor centered under the 2-post lift
+    const checkerFloorTex = makeCheckerCanvasTex('#4e545c', '#c8cdd4', 12, 10);
+    const bayFloorMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: checkerFloorTex, roughness: 0.78 });
+    g.add(makeBox(31.2, 0.35, 20.6, sharedStoneMat, 0, 0.08, 0.2));
+    g.add(makeBox(24.0, 0.08, 15.8, bayFloorMat, 0, 0.28, 0.6));
+
+    // Solid North rear wall (local z = -9.2) & solid East side wall (local x = +14.6)
+    g.add(makeBox(30.4, 7.2, 1.1, wallMat, 0, 3.6, -9.2));
+    g.add(makeBox(30.8, 1.2, 1.3, sharedStoneMat, 0, 0.6, -9.2));
+    g.add(makeBox(1.1, 7.2, 19.6, wallMat, 14.6, 3.6, 0.2));
+    g.add(makeBox(1.3, 1.2, 19.8, sharedStoneMat, 14.6, 0.6, 0.2));
+
+    // West side wall with pedestrian door aligned cleanly toward doorX = 444, doorZ = 122 (local z = +4.0)!
+    g.add(makeBox(1.1, 7.2, 19.6, wallMat, -14.6, 3.6, 0.2));
+    g.add(makeBox(1.3, 1.2, 19.8, sharedStoneMat, -14.6, 0.6, 0.2));
+    addWoodenDoor(g, { x: -15.16, y: 0.25, z: 4.0, rotY: -Math.PI * 0.5, w: 2.1, h: 3.0 });
+    const westAwning = createBillowingAwning({ w: 4.6, d: 1.9, drop: 0.65, colorA: '#3d6378', colorB: '#f2ece1', stripes: 6 });
+    westAwning.position.set(-15.15, 3.85, 4.0);
     westAwning.rotation.y = -Math.PI * 0.5;
     g.add(westAwning);
-    addWindow(g, { x: -13.36, y: 3.3, z: 4.2, rotY: -Math.PI * 0.5, w: 2.1, h: 1.9, glowColor: 0xffd584 });
+    addWindow(g, { x: -15.16, y: 3.4, z: -2.4, rotY: -Math.PI * 0.5, w: 2.4, h: 1.9, glowColor: 0xffd584 });
 
-    // Sturdy corner stone/steel pillars framing BOTH wide open South showroom bay & East (+X) vehicle exit bay!
-    for (const [px, pz] of [[-12.8, -6.8], [-12.8, 7.2], [12.8, -6.8], [12.8, 7.2]]) {
-      g.add(makeBox(1.4, 6.8, 1.4, sharedStoneMat, px, 3.4, pz));
-      g.add(makeBox(1.56, 0.35, 1.56, ironMat, px, 6.7, pz));
+    // South / Bottom (+Z) Wall split wide open around the 14.8u vehicle bay (local x: -7.4..+7.4, facing (462, 129..144)!)
+    const rollMat = new THREE.MeshStandardMaterial({ color: 0x87929e, roughness: 0.45, metalness: 0.55 });
+    for (const sx of [-1, 1]) {
+      // Flanking workshop wing walls
+      g.add(makeBox(7.2, 7.2, 1.1, wallMat, sx * 11.0, 3.6, 9.6));
+      g.add(makeBox(7.4, 1.2, 1.3, sharedStoneMat, sx * 11.0, 0.6, 9.6));
+      addWindow(g, { x: sx * 11.0, y: 3.55, z: 10.18, w: 2.6, h: 2.0, glowColor: 0xffd584 });
+      // Corner & bay stone piers
+      g.add(makeBox(1.4, 7.2, 1.4, sharedStoneMat, sx * 14.6, 3.6, 9.6));
+      g.add(makeBox(1.4, 7.2, 1.4, sharedStoneMat, sx * 7.4, 3.6, 9.6));
+      g.add(makeBox(1.56, 0.35, 1.56, ironMat, sx * 7.4, 7.05, 9.6));
     }
-
-    const rollMat = new THREE.MeshStandardMaterial({ color: 0x8d99a6, roughness: 0.45, metalness: 0.55 });
-    // South wide showroom bay (completely open to camera!)
-    g.add(makeBox(25.6, 1.35, 1.1, wallMat, 0, 6.15, 7.2));
+    // Overhead rolled-up corrugated shutter bay header across South (+Z) exit!
+    g.add(makeBox(15.6, 1.4, 1.15, wallMat, 0, 6.5, 9.6));
     for (let s = 0; s < 4; s++) {
-      g.add(makeBox(24.0, 0.28, 0.24, s % 2 === 0 ? rollMat : ironMat, 0, 5.38 - s * 0.28, 7.26));
+      g.add(makeBox(14.2, 0.28, 0.26, s % 2 === 0 ? rollMat : ironMat, 0, 5.72 - s * 0.26, 9.68));
     }
-
-    // WIDE East (+X) Vehicle Roll-Up Exit Bay aligned directly onto GARAGE_RACE_ROAD (z=128 -> local z=+2.0)!
-    g.add(makeBox(1.1, 1.35, 14.0, wallMat, 12.8, 6.15, 0.2));
-    for (let s = 0; s < 4; s++) {
-      g.add(makeBox(0.24, 0.28, 12.4, s % 2 === 0 ? rollMat : ironMat, 12.86, 5.38 - s * 0.28, 0.2));
-    }
-    // Safety yellow/black exit bollards framing East bay (clear width ~11.6u!)
-    const hazardYel = new THREE.MeshStandardMaterial({ color: 0xf0be3e, roughness: 0.5 });
-    for (const bz of [-4.4, 6.6]) {
-      const bol = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 1.3, 10), hazardYel);
-      bol.position.set(13.6, 0.65, bz);
+    // Yellow/black safety bollards framing South vehicle exit bay (clear ~14.4u)
+    const hazardYel = new THREE.MeshStandardMaterial({ color: 0xf0be3e, roughness: 0.45 });
+    for (const bx of [-7.9, 7.9]) {
+      const bol = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.27, 1.35, 10), hazardYel);
+      bol.position.set(bx, 0.68, 10.6);
       g.add(bol);
-      g.add(makeBox(0.54, 0.16, 0.54, ironMat, 13.6, 1.1, bz));
+      g.add(makeBox(0.56, 0.16, 0.56, ironMat, bx, 1.12, 10.6));
     }
 
-    // Interior red tool chest & workbenches along North wall (out of vehicle path)
-    const toolRedMat = new THREE.MeshStandardMaterial({ color: 0xc93b3b, roughness: 0.45, metalness: 0.3 });
-    g.add(makeBox(3.4, 1.65, 1.1, toolRedMat, -2.0, 1.1, -5.6));
-    g.add(makeBox(4.8, 1.25, 1.2, ironMat, 3.6, 0.9, -5.6));
-    g.add(makeBox(5.0, 0.14, 1.35, warmWoodMat, 3.6, 1.58, -5.6));
+    // --- MECHANIC & TUNING INTERIOR EQUIPMENT (clearly visible through the wide South bay!) ---
+    // 1. 2-Post Hydraulic Mechanic Lift framing the sports car (clear width 7.6u -> car drives straight South!)
+    const liftBlueMat = new THREE.MeshStandardMaterial({ color: 0x2f6ba8, roughness: 0.42, metalness: 0.45 });
+    const liftArmMat = new THREE.MeshStandardMaterial({ color: 0xe3a834, roughness: 0.48, metalness: 0.4 });
+    for (const sx of [-3.9, 3.9]) {
+      g.add(makeBox(0.92, 0.22, 1.1, ironMat, sx, 0.36, 1.4));
+      g.add(makeBox(0.46, 5.9, 0.48, liftBlueMat, sx, 3.3, 1.4));
+      // Articulated lift arms folded parallel along floor outside car path
+      g.add(makeBox(0.2, 0.16, 1.9, liftArmMat, sx - Math.sign(sx) * 0.45, 0.46, 0.45));
+      g.add(makeBox(0.2, 0.16, 1.9, liftArmMat, sx - Math.sign(sx) * 0.45, 0.46, 2.35));
+    }
+    // Overhead hydraulic cross-beam arch high above car
+    g.add(makeBox(8.4, 0.38, 0.48, liftBlueMat, 0, 6.2, 1.4));
+    g.add(makeBox(0.32, 0.55, 0.26, hazardYel, -3.9, 2.55, 1.72)); // Hydraulic control switch box
 
-    // Industrial-Cozy Pitched Roof + Clerestory Skylight Monitor + Twin Waving Checkered Racing Flags!
-    const roof = createPitchedRoof({ w: 26.8, d: 14.8, h: 4.4, overhang: 1.2, roofMat, wallMat, ridgeAxis: 'x' });
-    roof.position.set(0, 6.7, 0.2);
+    // 2. Tool Pegboards along North rear wall & East wall + Heavy Workbenches
+    const pegTex = makePegboardTex();
+    const pegMat = new THREE.MeshStandardMaterial({ color: pegTex ? 0xffffff : 0x4a5560, map: pegTex || null, roughness: 0.72 });
+    g.add(makeBox(7.2, 2.45, 0.12, pegMat, -4.2, 3.2, -8.52));
+    g.add(makeBox(6.8, 2.45, 0.12, pegMat, 4.8, 3.2, -8.52));
+    g.add(makeBox(0.12, 2.45, 6.4, pegMat, 13.95, 3.2, -3.2));
+    // North workbenches under pegboards
+    g.add(makeBox(15.2, 1.15, 1.65, ironMat, 0.2, 0.85, -7.8));
+    g.add(makeBox(15.6, 0.16, 1.85, warmWoodMat, 0.2, 1.48, -7.8));
+
+    // 3. Rolling Red Tool Chests (with silver drawer pulls)
+    const toolRedMat = new THREE.MeshStandardMaterial({ color: 0xc93b3b, roughness: 0.42, metalness: 0.35 });
+    for (const [cx, cz, rot] of [[-9.6, -6.2, 0.08], [10.4, -5.8, -0.32]]) {
+      const chest = new THREE.Group();
+      chest.position.set(cx, 0.32, cz);
+      chest.rotation.y = rot;
+      chest.add(makeBox(3.1, 1.85, 1.35, toolRedMat, 0, 1.02, 0));
+      for (let d = 0; d < 4; d++) {
+        chest.add(makeBox(2.65, 0.08, 0.08, capStoneMat, 0, 0.55 + d * 0.38, 0.7));
+      }
+      for (const [wx, wz] of [[-1.2, 0.48], [1.2, 0.48], [-1.2, -0.48], [1.2, -0.48]]) {
+        const caster = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.14, 8), ironMat);
+        caster.rotation.z = Math.PI * 0.5;
+        caster.position.set(wx, 0.1, wz);
+        chest.add(caster);
+      }
+      g.add(chest);
+    }
+
+    // 4. Chain Engine Hoist (Giraffe Crane) holding a miniature V8 block on East side clear of exit path!
+    const hoist = new THREE.Group();
+    hoist.position.set(9.8, 0.32, 2.2);
+    hoist.rotation.y = -0.65;
+    hoist.add(makeBox(0.24, 0.2, 3.2, toolRedMat, -0.95, 0.18, 0));
+    hoist.add(makeBox(0.24, 0.2, 3.2, toolRedMat, 0.95, 0.18, 0));
+    hoist.add(makeBox(2.2, 0.24, 0.34, toolRedMat, 0, 0.24, -1.4));
+    hoist.add(makeBox(0.28, 3.2, 0.28, toolRedMat, 0, 1.8, -1.35));
+    const boom = makeBox(0.24, 0.26, 3.2, toolRedMat, 0, 3.65, -0.1);
+    boom.rotation.x = -0.25;
+    hoist.add(boom);
+    // Steel hoist chain + suspended miniature engine block
+    const hoistChain = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.65, 6), ironMat);
+    hoistChain.position.set(0, 3.15, 1.25);
+    hoist.add(hoistChain);
+    const engMat = new THREE.MeshStandardMaterial({ color: 0xaab2bd, roughness: 0.38, metalness: 0.65 });
+    hoist.add(makeBox(1.15, 0.92, 1.05, engMat, 0, 2.05, 1.25));
+    hoist.add(makeBox(1.38, 0.22, 0.85, toolRedMat, 0, 2.55, 1.25));
+    g.add(hoist);
+
+    // 5. Rolling Diagnostic Screen Cart beside car (-7.6, 1.2)
+    const diagTex = makeDiagScreenTex();
+    const diagCart = new THREE.Group();
+    diagCart.position.set(-7.6, 0.32, 1.2);
+    diagCart.rotation.y = 0.42;
+    diagCart.add(makeBox(1.65, 1.75, 1.25, ironMat, 0, 0.95, 0));
+    const monHead = new THREE.Group();
+    monHead.position.set(0, 2.45, -0.1);
+    monHead.rotation.x = -0.24;
+    monHead.add(makeBox(1.9, 1.25, 0.22, ironMat, 0, 0, 0));
+    const monScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.68, 1.02),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, map: diagTex || null })
+    );
+    monScreen.position.z = 0.13;
+    monHead.add(monScreen);
+    diagCart.add(monHead);
+    g.add(diagCart);
+    smallBulbAnchors.push({ x: b.x - 7.6, y: 2.7, z: b.z + 1.4, color: 0x4de8c8, size: 0.14, haloScale: 1.5, haloOp: 0.45 });
+
+    // 6. Warm Overhead Workshop Pendant Lamps suspended along garage interior beams!
+    for (const [lx, lz] of [[-4.8, 3.6], [4.8, 3.6], [-4.8, -3.2], [4.8, -3.2]]) {
+      const shade = new THREE.Mesh(new THREE.ConeGeometry(0.65, 0.42, 10, 1, true), new THREE.MeshStandardMaterial({ color: 0x3b4d42, roughness: 0.45, metalness: 0.5, side: THREE.DoubleSide }));
+      shade.position.set(lx, 6.25, lz);
+      g.add(shade);
+      smallBulbAnchors.push({ x: b.x + lx, y: 6.02, z: b.z + lz, color: 0xffd78c, size: 0.16, haloScale: 1.85, haloOp: 0.72 });
+    }
+
+    // Industrial-Cozy Pitched Roof + Clerestory Skylight Monitor (NO F1 checkered flags!)
+    const roof = createPitchedRoof({ w: 31.2, d: 20.6, h: 4.5, overhang: 1.25, roofMat, wallMat, ridgeAxis: 'x' });
+    roof.position.set(0, 7.1, 0.2);
     g.add(roof);
 
-    g.add(makeBox(11.6, 1.3, 3.2, wallMat, 0.8, 10.65, 0.2));
-    g.add(makeBox(12.4, 0.28, 3.8, roofMat, 0.8, 11.4, 0.2));
-    const skyGlass = new THREE.Mesh(new THREE.PlaneGeometry(10.2, 0.78), darkGlassMat);
-    skyGlass.position.set(0.8, 10.7, 1.82);
+    g.add(makeBox(12.2, 1.25, 3.2, wallMat, 0, 11.1, 0.2));
+    g.add(makeBox(13.0, 0.28, 3.8, roofMat, 0, 11.82, 0.2));
+    const skyGlass = new THREE.Mesh(new THREE.PlaneGeometry(10.8, 0.78), darkGlassMat);
+    skyGlass.position.set(0, 11.15, 1.82);
     g.add(skyGlass);
-    windowAnchors.push({ mesh: skyGlass, w: 10.2, h: 0.78, color: 0xffdf96, dayOpacity: 0.22, nightOpacity: 0.88 });
+    windowAnchors.push({ mesh: skyGlass, w: 10.8, h: 0.78, color: 0xffdf96, dayOpacity: 0.24, nightOpacity: 0.88 });
 
-    const raceCheckerTex = makeCheckerCanvasTex('#191a21', '#ffffff', 8, 4);
-    for (const fx of [-9.5, 9.5]) {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3.3, 8), ironMat);
-      pole.position.set(fx, 11.45, 2.4);
-      g.add(pole);
-      const rFlag = createWavingFlag({
-        w: 2.7,
-        h: 1.25,
-        tex: raceCheckerTex,
-        pennant: false,
-        amp: 0.28,
-        speed: 4.2,
-      });
-      rFlag.position.set(fx + 0.08, 12.4, 2.4);
-      g.add(rFlag);
+    // --- VINTAGE WRENCH-AND-GEAR ROOFTOP SIGN (replaces F1 checkered flags!) ---
+    const wsSign = new THREE.Group();
+    wsSign.position.set(0, 9.65, 10.55);
+    for (const bx of [-4.6, 4.6]) {
+      wsSign.add(makeBox(0.24, 2.5, 0.24, ironMat, bx, -1.2, -0.5));
     }
+    wsSign.add(makeBox(12.4, 2.65, 0.36, ironMat, 0, 0, 0));
+    const wsTex = makeWorkshopSignTex();
+    const wsFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(11.8, 2.3),
+      new THREE.MeshStandardMaterial({
+        color: wsTex ? 0xffffff : 0xf5ead3,
+        map: wsTex || null,
+        emissive: 0xffe099,
+        emissiveMap: wsTex || null,
+        emissiveIntensity: 0.22,
+        roughness: 0.5,
+      })
+    );
+    wsFace.position.z = 0.2;
+    wsSign.add(wsFace);
+    // 3D Metallic Toothed Gear & Bold Crossed Wrench emblem crowning the rooftop sign!
+    const gearG = new THREE.Group();
+    gearG.position.set(0, 2.25, 0.1);
+    const gearRing = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.26, 8, 20), brassMat);
+    gearG.add(gearRing);
+    for (let t = 0; t < 10; t++) {
+      const a = (t / 10) * Math.PI * 2;
+      const tooth = makeBox(0.32, 0.44, 0.28, brassMat, Math.cos(a) * 1.18, Math.sin(a) * 1.18, 0);
+      tooth.rotation.z = a + Math.PI * 0.5;
+      gearG.add(tooth);
+    }
+    const wrenchMat = new THREE.MeshStandardMaterial({ color: 0xdce3eb, roughness: 0.25, metalness: 0.78 });
+    const wrHandle = makeBox(0.34, 3.0, 0.22, wrenchMat, 0, 0, 0.22);
+    wrHandle.rotation.z = 0.72;
+    gearG.add(wrHandle);
+    for (const wy of [-1.42, 1.42]) {
+      const jaw = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.12, 6, 12, Math.PI * 1.35), wrenchMat);
+      jaw.position.set(-Math.sin(0.72) * wy, Math.cos(0.72) * wy, 0.24);
+      jaw.rotation.z = 0.72 + (wy > 0 ? 1.1 : -2.0);
+      gearG.add(jaw);
+    }
+    wsSign.add(gearG);
+    g.add(wsSign);
 
-    // --- 3D DRIVABLE CUSTOMIZABLE SPORTS CAR facing East (+X) toward the Race Gate! ---
+    // --- 3D DRIVABLE CUSTOMIZABLE SPORTS CAR facing South (+Z, rotY = 0) straight out of the bay! ---
     garageCarGroup = new THREE.Group();
     garageCarGroup.position.set(garageCarHome.localX, garageCarHome.localY, garageCarHome.localZ);
     garageCarGroup.rotation.y = garageCarHome.rotY;
@@ -4052,7 +4947,7 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       garageCarGroup.add(tl);
     }
 
-    // 4 Wide Spinning Sports Wheels with Alloy Spokes (grouped inside wheelPivots!)
+    // 4 Wide Spinning Sports Wheels with Alloy Spokes
     const tireGeo = new THREE.CylinderGeometry(0.54, 0.54, 0.44, 16);
     tireGeo.rotateZ(Math.PI * 0.5);
     const hubGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.46, 12);
@@ -4066,7 +4961,6 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
         wPivot.position.set(sx, 0.54, sz);
         wPivot.add(new THREE.Mesh(tireGeo, tireRubberMat));
         wPivot.add(new THREE.Mesh(hubGeo, rimAlloyMat));
-        // Visible spinning alloy cross-spokes so wheel rotation pops on screen!
         wPivot.add(makeBox(0.49, 0.58, 0.08, ironMat, 0, 0, 0));
         wPivot.add(makeBox(0.49, 0.08, 0.58, ironMat, 0, 0, 0));
         garageCarGroup.add(wPivot);
@@ -4075,13 +4969,14 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     }
     g.add(garageCarGroup);
 
-    // Exterior Stacked Rubber Tires & Painted Oil Drums safely clear of both doors & East race exit
+    // Stacked Rubber Tires & Painted Oil Drums safely clear of both doors & South vehicle exit bay
     const flatTireGeo = new THREE.TorusGeometry(0.46, 0.2, 8, 16);
     flatTireGeo.rotateX(Math.PI * 0.5);
     const tireStacks = [
-      [-11.8, 8.2, 4],
-      [-10.5, 8.4, 2],
-      [10.8, 8.2, 3],
+      [-11.8, 11.4, 4],
+      [-10.4, 11.6, 2],
+      [11.2, 11.4, 3],
+      [12.4, -3.5, 4],
     ];
     for (const [tx, tz, count] of tireStacks) {
       for (let k = 0; k < count; k++) {
@@ -4091,14 +4986,15 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       }
     }
 
-    const drumColors = [0xd6493e, 0x3b78b8, 0xe3b13b];
+    const drumColors = [0xd6493e, 0x3b78b8, 0xe3b13b, 0x2c3238];
     const drumPositions = [
-      [-13.8, -5.2, 0],
-      [-13.9, -3.8, 1],
-      [12.2, 8.2, 2],
+      [-16.0, -5.2, 0],
+      [-16.1, -3.7, 1],
+      [12.8, 11.4, 2],
+      [12.8, 7.6, 3],
     ];
     for (const [dx, dz, ci] of drumPositions) {
-      const dMat = new THREE.MeshStandardMaterial({ color: drumColors[ci], roughness: 0.5, metalness: 0.35 });
+      const dMat = new THREE.MeshStandardMaterial({ color: drumColors[ci], roughness: 0.48, metalness: 0.35 });
       const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 1.45, 12), dMat);
       drum.position.set(dx, 0.95, dz);
       g.add(drum);
@@ -4108,114 +5004,66 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       g.add(rib);
     }
 
-    // --- Festive "🏁 YARIŞ PİSTİ" Archway Gate at (GARAGE_RACE_ROAD.gateX, GARAGE_RACE_ROAD.gateZ) = (496, 128)! ---
+    // --- CLEAN WOODEN / IRON WORKSHOP EXIT ARCH at (GARAGE_RACE_ROAD.gateX, GARAGE_RACE_ROAD.gateZ) = (498, 144)! ---
     const gate = new THREE.Group();
-    gate.name = 'garage_race_gate';
+    gate.name = 'garage_workshop_exit_arch';
     gate.position.set(GARAGE_RACE_ROAD.gateX - b.x, 0, GARAGE_RACE_ROAD.gateZ - b.z);
-    const roadHalfSpan = GARAGE_RACE_ROAD.halfW + 1.45; // clear 11.6u asphalt inside towers!
+    const roadHalfSpan = GARAGE_RACE_ROAD.halfW + 1.85; // wide clear opening inside fence gap z: 135..153!
 
-    const gateWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.65 });
-    const gateRedMat = new THREE.MeshStandardMaterial({ color: 0xd9433b, roughness: 0.55 });
     for (const sz of [-roadHalfSpan, roadHalfSpan]) {
-      // Checkered racing base plinth + tall red/white striped gantry tower
-      gate.add(makeBox(1.85, 0.72, 1.85, limestoneC, 0, 0.24, sz));
-      for (let tier = 0; tier < 6; tier++) {
-        gate.add(makeBox(1.32, 1.45, 1.32, tier % 2 === 0 ? gateRedMat : gateWhiteMat, 0, 1.32 + tier * 1.45, sz));
+      // Limestone footing pier + sturdy dark-oak column + iron collar bands
+      gate.add(makeBox(1.9, 1.1, 1.9, limestoneB, 0, 0.42, sz));
+      gate.add(makeBox(1.05, 8.6, 1.05, timberMat, 0, 5.1, sz));
+      for (const hy of [2.5, 5.8, 8.8]) {
+        gate.add(makeBox(1.22, 0.24, 1.22, ironMat, 0, hy, sz));
       }
-      gate.add(makeBox(1.62, 0.36, 1.62, ironMat, 0, 9.95, sz));
+      // Subtle iron diagonal knee brace
+      const brace = makeBox(0.24, 2.3, 0.24, ironMat, 0, 7.6, sz - Math.sign(sz) * 1.15);
+      brace.rotation.x = Math.sign(sz) * 0.72;
+      gate.add(brace);
 
-      // Waving checkered racing flag atop each tower
-      const tPole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3.2, 8), ironMat);
-      tPole.position.set(0, 11.6, sz);
-      gate.add(tPole);
-      const tFlag = createWavingFlag({
-        w: 2.8,
-        h: 1.3,
-        tex: raceCheckerTex,
-        pennant: false,
-        amp: 0.3,
-        speed: 4.4,
+      // Warm hanging iron coach lantern mounted toward road
+      const lArm = makeBox(0.14, 0.14, 1.25, ironMat, 0, 6.2, sz - Math.sign(sz) * 0.9);
+      gate.add(lArm);
+      const lGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.44, 6), new THREE.MeshBasicMaterial({ color: 0xffe49c }));
+      lGlass.position.set(0, 5.75, sz - Math.sign(sz) * 1.35);
+      gate.add(lGlass);
+      smallBulbAnchors.push({
+        x: GARAGE_RACE_ROAD.gateX,
+        y: 5.75,
+        z: GARAGE_RACE_ROAD.gateZ + sz - Math.sign(sz) * 1.35,
+        color: 0xffcf70,
+        size: 0.22,
+        haloScale: 1.5,
+        haloOp: 0.75,
       });
-      tFlag.position.set(0, 12.6, sz + 0.08);
-      tFlag.rotation.y = Math.PI * 0.5;
-      gate.add(tFlag);
     }
 
-    // Overhead gantry truss beam spanning GARAGE_RACE_ROAD
-    const spanLen = roadHalfSpan * 2 + 1.6;
-    gate.add(makeBox(1.2, 0.45, spanLen, ironMat, 0, 9.55, 0));
-    gate.add(makeBox(1.2, 0.45, spanLen, ironMat, 0, 7.65, 0));
+    // Overhead dark timber crossbeam & subtle wrought-iron arch truss
+    const spanLen = roadHalfSpan * 2 + 1.8;
+    gate.add(makeBox(1.15, 0.65, spanLen, timberMat, 0, 9.2, 0));
+    gate.add(makeBox(1.28, 0.22, spanLen + 0.4, ironMat, 0, 9.58, 0));
+    const archIron = new THREE.Mesh(new THREE.TorusGeometry(roadHalfSpan - 0.2, 0.16, 8, 28, Math.PI), ironMat);
+    archIron.rotation.y = Math.PI * 0.5;
+    archIron.scale.set(1, 0.22, 1);
+    archIron.position.set(0, 8.15, 0);
+    gate.add(archIron);
 
-    // Wide Checkered Racing Banner with bold "🏁 YARIŞ PİSTİ" lettering!
-    let raceBannerTex = null;
-    if (typeof document !== 'undefined') {
-      const bc = document.createElement('canvas');
-      bc.width = 512;
-      bc.height = 128;
-      const bctx = bc.getContext('2d');
-      bctx.fillStyle = '#1d1e26';
-      bctx.fillRect(0, 0, 512, 128);
-      // Top & bottom checkered border strips
-      const sq = 16;
-      for (let x = 0; x < 32; x++) {
-        bctx.fillStyle = x % 2 === 0 ? '#f7f3e8' : '#1d1e26';
-        bctx.fillRect(x * sq, 0, sq, sq);
-        bctx.fillStyle = x % 2 === 1 ? '#f7f3e8' : '#1d1e26';
-        bctx.fillRect(x * sq, 128 - sq, sq, sq);
-      }
-      bctx.fillStyle = '#ffe066';
-      bctx.font = 'bold 54px "Segoe UI", system-ui, sans-serif';
-      bctx.textAlign = 'center';
-      bctx.textBaseline = 'middle';
-      bctx.fillText('🏁 YARIŞ PİSTİ', 256, 66);
-      raceBannerTex = new THREE.CanvasTexture(bc);
-      if ('colorSpace' in raceBannerTex && THREE.SRGBColorSpace) raceBannerTex.colorSpace = THREE.SRGBColorSpace;
-    }
-    const bannerMat = new THREE.MeshStandardMaterial({
-      color: raceBannerTex ? 0xffffff : 0xffe066,
-      map: raceBannerTex || null,
-      roughness: 0.55,
-      side: THREE.DoubleSide,
-    });
-    const bannerGeo = new THREE.PlaneGeometry(spanLen - 2.2, 2.35, 10, 2);
-    const bannerMesh = new THREE.Mesh(bannerGeo, bannerMat);
-    bannerMesh.position.set(-0.68, 8.6, 0);
-    bannerMesh.rotation.y = -Math.PI * 0.5; // faces West toward exiting car & town!
-    gate.add(bannerMesh);
-    clothAnimations.push({
-      geo: bannerGeo,
-      basePos: new Float32Array(bannerGeo.attributes.position.array),
-      span: spanLen - 2.2,
-      mode: 'banner',
-      amp: 0.08,
-      speed: 2.6,
-      phase: 0.9,
-      mesh: bannerMesh,
-    });
-
-    // Twin overhead starting-lights pods (red / amber / green lenses!)
-    for (const lz of [-2.4, 2.4]) {
-      const pod = new THREE.Group();
-      pod.position.set(-0.75, 7.05, lz);
-      pod.add(makeBox(0.55, 0.72, 1.55, ironMat, 0, 0, 0));
-      const colors = [0xff4444, 0xffc83b, 0x3ef07a];
-      for (let i = 0; i < 3; i++) {
-        const lMat = new THREE.MeshBasicMaterial({ color: colors[i] });
-        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), lMat);
-        bulb.position.set(-0.28, 0, -0.46 + i * 0.46);
-        pod.add(bulb);
-        smallBulbAnchors.push({
-          x: GARAGE_RACE_ROAD.gateX - 1.03,
-          y: 7.05,
-          z: GARAGE_RACE_ROAD.gateZ + lz - 0.46 + i * 0.46,
-          color: colors[i],
-          size: 0.16,
-          haloScale: 1.15,
-          haloOp: 0.78,
-        });
-      }
-      gate.add(pod);
-    }
+    // Vintage wooden Workshop Exit signboard reading "ATÖLYE ÇIKIŞI →"
+    const exitTex = makeExitArchSignTex();
+    const exitBoard = new THREE.Mesh(
+      new THREE.PlaneGeometry(spanLen - 3.0, 2.15),
+      new THREE.MeshStandardMaterial({
+        color: exitTex ? 0xffffff : 0xf5ebd6,
+        map: exitTex || null,
+        roughness: 0.6,
+        side: THREE.DoubleSide,
+      })
+    );
+    exitBoard.position.set(-0.62, 8.6, 0);
+    exitBoard.rotation.y = -Math.PI * 0.5;
+    gate.add(exitBoard);
+    gate.add(makeBox(0.24, 2.35, spanLen - 2.7, timberMat, -0.46, 8.6, 0));
 
     gate.traverse((ch) => { if (ch.isMesh) ch.userData.noRaycast = true; });
     g.add(gate);
@@ -4224,47 +5072,55 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     registerBuildingGroup(b, g);
   }
 
-  // 14. CAFE — Sahil Kafesi on raised timber deck with stairs, striped awning, tables with umbrellas, life preserver, chimney (smoke!)
+  // 14. CAFE — Sahil Kafesi aligned EXACTLY with getTownWalkHeight (deck y=0.86 at z: 209.5..213.5, wide wooden veranda stairs z: 213.5..216.5), striped awning, terrace tables & chimney smoke!
   function buildCafe(b) {
     const g = new THREE.Group();
     g.position.set(b.x, 0, b.z);
     const wallMat = makeWallMat(b.wall);
     const roofMat = makeRoofMat(b.roof);
 
-    const deckH = 1.15;
-    // Raised Coastal Timber Deck on wooden pilings
-    g.add(makeBox(26.4, 0.28, 17.2, warmWoodMat, 0, deckH - 0.14, 0.4));
+    const deckH = 0.86; // Matches getTownWalkHeight(x, z) exactly!
+    // Raised Coastal Timber Deck spanning local z: -8.0..+9.5 (front edge world z = 213.5!)
+    g.add(makeBox(26.4, 0.28, 17.5, warmWoodMat, 0, deckH - 0.14, 0.75));
     for (const px of [-12.4, -6.2, 0, 6.2, 12.4]) {
-      for (const pz of [-7.6, 0.4, 8.4]) {
-        const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, deckH + 0.3, 8), timberMat);
-        piling.position.set(px, (deckH - 0.3) * 0.5, pz);
+      for (const pz of [-7.6, 0.8, 9.1]) {
+        const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, deckH + 0.35, 8), timberMat);
+        piling.position.set(px, (deckH - 0.35) * 0.5, pz);
         g.add(piling);
       }
     }
 
-    // Wide Timber Stairs descending at x = -9.2, z = +9.4 directly toward doorX=274, doorZ=169 (local x = -10, z = +11)!
-    for (let s = 0; s < 4; s++) {
-      g.add(makeBox(4.8, 0.26, 0.9, warmWoodMat, -9.2, deckH - 0.22 - s * 0.26, 9.2 + s * 0.72));
+    // Full-Width Walkable Front Wooden Veranda Stairs (world z: 213.5..216.5 -> local z: +9.5..+12.5, x: -11.5..+11.5!)
+    const cafeSteps = 5;
+    const cafeStairRun = 3.0;
+    const treadD = cafeStairRun / cafeSteps;
+    for (let s = 0; s < cafeSteps; s++) {
+      const frac = 1 - (s + 0.5) / cafeSteps;
+      const topY = 0.06 + (deckH - 0.06) * frac;
+      const zS = 9.5 + (s + 0.5) * treadD;
+      g.add(makeBox(23.0, topY + 0.1, treadD + 0.08, s % 2 === 0 ? warmWoodMat : lightWoodMat, 0, (topY - 0.1) * 0.5, zS));
+    }
+    // Low side stair curb stringers framing the 23u coastal veranda steps
+    for (const sx of [-11.68, 11.68]) {
+      const curb = makeBox(0.32, 0.38, 3.15, timberMat, sx, 0.36, 11.0);
+      curb.rotation.x = 0.26;
+      g.add(curb);
     }
 
-    // Cozy Timber Deck Railings around South & East terrace edges (leaving stair opening at x = -11.6..-6.8)
-    const railH = 1.05;
-    // South railing East of stairs (-6.6 to +13.0 -> len 19.6, center +3.2)
-    g.add(makeBox(19.6, 0.14, 0.16, warmWoodMat, 3.2, deckH + railH, 8.85));
-    g.add(makeBox(19.6, 0.1, 0.12, lightWoodMat, 3.2, deckH + railH * 0.52, 8.85));
-    for (let rx = -6.5; rx <= 13.0; rx += 3.25) {
-      g.add(makeBox(0.22, railH + 0.15, 0.22, timberMat, rx, deckH + railH * 0.5, 8.85));
-    }
-    // East railing
-    g.add(makeBox(0.16, 0.14, 17.0, warmWoodMat, 13.0, deckH + railH, 0.4));
-    g.add(makeBox(0.12, 0.1, 17.0, lightWoodMat, 13.0, deckH + railH * 0.52, 0.4));
-    for (let rz = -7.8; rz <= 8.5; rz += 4.0) {
-      g.add(makeBox(0.22, railH + 0.15, 0.22, timberMat, 13.0, deckH + railH * 0.5, rz));
+    // Cozy Timber Deck Railings along West & East outer wings (front stairs remain 100% unobstructed!)
+    const railH = 0.98;
+    for (const sx of [-13.0, 13.0]) {
+      g.add(makeBox(0.16, 0.14, 17.5, warmWoodMat, sx, deckH + railH, 0.75));
+      g.add(makeBox(0.12, 0.1, 17.5, lightWoodMat, sx, deckH + railH * 0.52, 0.75));
+      for (let rz = -7.8; rz <= 9.2; rz += 4.25) {
+        g.add(makeBox(0.22, railH + 0.15, 0.22, timberMat, sx, deckH + railH * 0.5, rz));
+      }
     }
 
-    // Classic Red-and-White Coastal Life Preserver Ring mounted on the front deck railing!
+    // Classic Red-and-White Coastal Life Preserver Ring mounted cleanly on East veranda wing railing!
     const ringGroup = new THREE.Group();
-    ringGroup.position.set(-2.2, deckH + 0.62, 9.04);
+    ringGroup.position.set(13.22, deckH + 0.62, 6.4);
+    ringGroup.rotation.y = Math.PI * 0.5;
     const whiteRingMat = new THREE.MeshStandardMaterial({ color: 0xfaf7f0, roughness: 0.6 });
     const redBandMat = new THREE.MeshStandardMaterial({ color: 0xd9483b, roughness: 0.55 });
     ringGroup.add(new THREE.Mesh(new THREE.TorusGeometry(0.54, 0.16, 10, 20), whiteRingMat));
@@ -4277,43 +5133,43 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     }
     g.add(ringGroup);
 
-    // Cozy Half-Timbered Café Cottage on NW side of deck
-    const cottage = createTimberHall({ w: 15.2, h: 5.4, d: 9.8, wallMat, plinthH: 0.85 });
-    cottage.position.set(-4.6, deckH, -2.5);
+    // Cozy Half-Timbered Café Cottage positioned so front wall sits right at local z = +5.5 (world z = 209.5!), door centered at (0, 0.86, 5.5)!
+    const cottage = createTimberHall({ w: 16.0, h: 5.4, d: 9.8, wallMat, plinthH: 0.85 });
+    cottage.position.set(-3.4, deckH, 0.6);
     g.add(cottage);
 
-    const roof = createPitchedRoof({ w: 15.2, d: 9.8, h: 4.3, overhang: 1.15, roofMat, wallMat, ridgeAxis: 'x' });
-    roof.position.set(-4.6, deckH + 5.3, -2.5);
+    const roof = createPitchedRoof({ w: 16.0, d: 9.8, h: 4.3, overhang: 1.15, roofMat, wallMat, ridgeAxis: 'x' });
+    roof.position.set(-3.4, deckH + 5.3, 0.6);
     g.add(roof);
 
-    addDormer(g, { x: -3.2, y: deckH + 6.1, z: 0.4, roofMat, wallMat });
+    addDormer(g, { x: -3.4, y: deckH + 6.1, z: 3.5, roofMat, wallMat });
 
     // Stone chimney billowing warm espresso/bakery smoke!
-    addChimney(g, b.x, b.z, { x: -10.2, y: deckH + 6.0, z: -4.6, w: 1.4, h: 4.0, d: 1.4, smoke: true });
+    addChimney(g, b.x, b.z, { x: -9.6, y: deckH + 6.0, z: -1.8, w: 1.4, h: 4.0, d: 1.4, smoke: true });
 
-    // Café door & large warm pastry/coffee counter windows
-    addWoodenDoor(g, { x: -9.0, y: deckH, z: 2.42, w: 1.95, h: 2.95 });
-    addWindow(g, { x: -4.5, y: deckH + 2.6, z: 2.42, w: 2.4, h: 1.95, flowerBox: true });
-    addWindow(g, { x: 0.2, y: deckH + 2.6, z: 2.42, w: 2.0, h: 1.95, flowerBox: true });
-    addWindow(g, { x: 3.02, y: deckH + 2.7, z: -2.5, rotY: Math.PI * 0.5, w: 2.1, h: 1.85 });
+    // Café door centered right at doorX = 392 (local x = 0, z = +5.52) leading straight down the wide veranda stairs!
+    addWoodenDoor(g, { x: 0.0, y: deckH, z: 5.52, w: 2.0, h: 2.95 });
+    addWindow(g, { x: -4.8, y: deckH + 2.6, z: 5.52, w: 2.4, h: 1.95, flowerBox: true });
+    addWindow(g, { x: -8.6, y: deckH + 2.6, z: 5.52, w: 1.9, h: 1.95, flowerBox: true });
+    addWindow(g, { x: 4.62, y: deckH + 2.7, z: 0.6, rotY: Math.PI * 0.5, w: 2.1, h: 1.85 });
 
-    // Wide Billowing Striped Coastal Awning over café front!
+    // Wide Billowing Striped Coastal Awning over café veranda!
     const cafeAwning = createBillowingAwning({
-      w: 14.2,
-      d: 3.2,
-      drop: 0.9,
+      w: 15.2,
+      d: 3.0,
+      drop: 0.85,
       colorA: '#d97354',
       colorB: '#fdf6e7',
       stripes: 12,
     });
-    cafeAwning.position.set(-4.6, deckH + 4.35, 2.48);
+    cafeAwning.position.set(-3.4, deckH + 4.35, 5.58);
     g.add(cafeAwning);
 
-    // 3 Outdoor Café Tables with Tiny Umbrellas & Chairs on the sunny East/South terrace!
+    // 3 Outdoor Café Tables with Tiny Umbrellas & Chairs on the sunny East terrace & West veranda corner (leaves central door path clear!)
     const tableConfigs = [
-      { x: 6.2, z: -1.8, cA: '#5ba4cf', cB: '#fff9eb' },
-      { x: 9.6, z: 3.8,  cA: '#e07a5f', cB: '#fff9eb' },
-      { x: 2.6, z: 5.5,  cA: '#7bb58a', cB: '#fff9eb' },
+      { x: 8.2, z: -1.6, cA: '#5ba4cf', cB: '#fff9eb' },
+      { x: 9.0, z: 3.8,  cA: '#e07a5f', cB: '#fff9eb' },
+      { x: -8.2, z: 7.5, cA: '#7bb58a', cB: '#fff9eb' },
     ];
     const cupMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 });
 
@@ -4696,10 +5552,10 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     }
 
     const spotConfigs = [
-      { x: -9.2, color: 0x61e2ff, phase: 0.0 },
-      { x: -3.2, color: 0xd57aff, phase: 1.55 },
-      { x: 3.2,  color: 0xffb85c, phase: 3.1 },
-      { x: 9.2,  color: 0x5effb8, phase: 4.65 },
+      { x: -10.2, color: 0x61e2ff, phase: 0.0 },
+      { x: -5.4,  color: 0xd57aff, phase: 1.55 },
+      { x: 5.4,   color: 0xffb85c, phase: 3.1 },
+      { x: 10.2,  color: 0x5effb8, phase: 4.65 },
     ];
     const beamHeight = 12.2;
     const spotConeGeo = new THREE.CylinderGeometry(2.0, 0.16, beamHeight, 14, 1, true);
@@ -4953,10 +5809,19 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       }
     }
 
-    // 2b. Animated Hayvan Kulübesi Animals & Cinema Seated Ambient Spectators (skip beyond 145u!)
+    // 2b. Animated Hayvan Kulübesi Animals (Baby Dragon, Dog, Cat, Bunny) & Cinema Seated Ambient Spectators (skip beyond 145u!)
     for (const an of kennelAnimals) {
       if (Math.hypot(an.wx - px, an.wz - pz) > MAX_ANIM_DIST) continue;
-      if (an.kind === 'dog') {
+      if (an.kind === 'dragon') {
+        const breathe = 1 + Math.sin(time * 1.9 + an.phase) * 0.04;
+        an.group.scale.set(1, breathe, 1);
+        const flap = Math.sin(time * 2.6 + an.phase) * 0.24;
+        if (an.wingL) an.wingL.rotation.z = flap;
+        if (an.wingR) an.wingR.rotation.z = -flap;
+        an.tail.rotation.y = Math.sin(time * 1.7 + an.phase) * 0.28;
+        an.head.rotation.y = Math.sin(time * 1.1 + an.phase) * 0.16;
+        an.head.rotation.x = Math.cos(time * 1.5 + an.phase) * 0.07;
+      } else if (an.kind === 'dog') {
         an.tail.rotation.z = Math.sin(time * 10.5 + an.phase) * 0.62;
         an.head.rotation.z = Math.sin(time * 2.2 + an.phase) * 0.1;
         an.head.rotation.x = Math.sin(time * 3.1 + an.phase) * 0.06;
@@ -4985,16 +5850,44 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       sp.head.rotation.z = Math.cos(time * 0.9 + sp.phase) * 0.035;
     }
 
-    // 3. Fountain Rising Parabolic Water Jet Arcs
+    // 3. Realistic Fountain: Flowing TubeGeometry Streams, Shimmering Overflow Bell, 64 Fine Mist/Droplet Particles & Concentric Basin Ripples
+    if (fountainFlowTex) {
+      fountainFlowTex.offset.x = -(time * 2.4) % 1;
+    }
+    if (fountainBellTex) {
+      fountainBellTex.offset.y = (time * 1.15) % 1;
+    }
+    if (fountainBellMesh) {
+      fountainBellMesh.material.opacity = 0.50 + 0.08 * Math.sin(time * 3.8);
+    }
+    if (fountainStreams.length > 0) {
+      fountainStreams[0].mesh.material.opacity = 0.68 + 0.14 * Math.sin(time * 4.8);
+      fountainStreams[0].core.material.opacity = 0.34 + 0.16 * Math.sin(time * 6.9);
+    }
     for (const jet of fountainJets) {
-      const u = (time * jet.speed + jet.phase) % 1;
-      const r = jet.r0 + (jet.r1 - jet.r0) * u;
-      // Smooth parabola passing through y0 at u=0, near yPeak mid-flight, and y1 at u=1
-      const linY = jet.y0 + (jet.y1 - jet.y0) * u;
-      const arcBoost = Math.sin(u * Math.PI) * (jet.yPeak - (jet.y0 + jet.y1) * 0.5);
-      jet.mesh.position.set(Math.cos(jet.angle) * r, linY + arcBoost, Math.sin(jet.angle) * r);
-      const s = 0.75 + 0.45 * Math.sin(u * Math.PI);
-      jet.mesh.scale.setScalar(s);
+      if (jet.kind === 'mist') {
+        const u = (time * jet.speed + jet.phase) % 1;
+        const r = jet.baseR + jet.driftR * u;
+        const y = jet.baseY + Math.sin(u * Math.PI) * jet.hopH;
+        jet.mesh.position.set(Math.cos(jet.angle) * r, y, Math.sin(jet.angle) * r);
+        const s = 0.48 + 0.55 * Math.sin(u * Math.PI);
+        jet.mesh.scale.setScalar(s);
+      } else {
+        const u = (time * jet.speed + jet.phase) % 1;
+        const r = jet.r0 + (jet.r1 - jet.r0) * u;
+        const linY = jet.y0 + (jet.y1 - jet.y0) * u;
+        const arcBoost = Math.sin(u * Math.PI) * (jet.yPeak - (jet.y0 + jet.y1) * 0.5);
+        const ang = jet.angle + Math.sin(u * 6.0) * (jet.jitter || 0) * 0.12;
+        jet.mesh.position.set(Math.cos(ang) * r, linY + arcBoost, Math.sin(ang) * r);
+        const s = 0.55 + 0.5 * Math.sin(u * Math.PI);
+        jet.mesh.scale.setScalar(s);
+      }
+    }
+    for (const rp of fountainRipples) {
+      const u = (time * rp.speed + rp.phase) % 1;
+      const r = rp.minR + (rp.maxR - rp.minR) * u;
+      rp.mesh.scale.set(r, 1, r);
+      rp.mat.opacity = Math.sin(u * Math.PI) * 0.46;
     }
 
     // 4. Spinning Wheel of Fortune (faster if hovered!) + Clapper Tick (16 brass pegs) + Townhall Clock + Questboard Lantern
@@ -5200,8 +6093,8 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
   function getCinemaScreenCorners() {
     if (!cinemaScreenMesh) return null;
     cinemaScreenMesh.updateWorldMatrix(true, false);
-    const hw = 28.0 * 0.5;
-    const hh = 15.75 * 0.5;
+    const hw = 32.0 * 0.5;
+    const hh = 18.0 * 0.5;
     return {
       tl: cinemaScreenMesh.localToWorld(new THREE.Vector3(-hw, hh, 0)),
       tr: cinemaScreenMesh.localToWorld(new THREE.Vector3(hw, hh, 0)),
