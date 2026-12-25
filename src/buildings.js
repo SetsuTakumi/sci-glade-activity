@@ -1,5 +1,5 @@
-import * as THREE_DEFAULT from '../vendor/three.module.min.js?v=3d5';
-import { BUILDINGS, WALLS, CUSTOM_FENCES, PLAZA, PLAZA_WALL_R, isPlazaWallGap, PLAYER_BOUNDS, CAMP_SEATS, coastZ, WATERFALL, GARAGE_RACE_ROAD } from './config.js?v=3d5';
+import * as THREE_DEFAULT from '../vendor/three.module.min.js?v=3d6';
+import { BUILDINGS, WALLS, CUSTOM_FENCES, PLAZA, PLAZA_WALL_R, isPlazaWallGap, PLAYER_BOUNDS, CAMP_SEATS, coastZ, WATERFALL, GARAGE_RACE_ROAD } from './config.js?v=3d6';
 
 /**
  * Tiny Glade-inspired 2.5D Three.js Town Structures, Walls, Props & Lights
@@ -1276,8 +1276,8 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       const wfGapHalf = 26;
 
       const spans = [
-        // North edge leaving spacious waterfall cliff gap around WATERFALL.x (166)
-        [minX, minZ, WATERFALL.x - wfGapHalf, minZ],
+        // North edge stops cleanly behind Hayvan Kulübesi where the grey rocky cliff ridge begins (x = 102.5)
+        [minX, minZ, 102.5, minZ],
         [WATERFALL.x + wfGapHalf, minZ, maxX, minZ],
         // West edge all the way along SW camp forest
         [minX, minZ, minX, swZ],
@@ -2844,7 +2844,7 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     // --- C. SCULPTED STONE-RIMMED BLUE WATER BOWL (`su kabı`) & TIMBER/BRASS FOOD/MEAT BOWL (`yemek/yem kabı`) ---
     const waterBowl = new THREE.Group();
     waterBowl.name = 'companion_water_bowl';
-    waterBowl.position.set(8.6, 0, 10.6);
+    waterBowl.position.set(5.8, 0, 10.2);
     const wbOuter = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.95, 0.56, 16), sharedStoneMat);
     wbOuter.position.y = 0.22;
     waterBowl.add(wbOuter);
@@ -2862,7 +2862,7 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
 
     const foodBowl = new THREE.Group();
     foodBowl.name = 'companion_food_bowl';
-    foodBowl.position.set(4.5, 0, 11.4);
+    foodBowl.position.set(2.2, 0, 10.8);
     const fbBody = new THREE.Mesh(new THREE.CylinderGeometry(1.58, 1.72, 0.52, 16), timberMat);
     fbBody.position.y = 0.22;
     foodBowl.add(fbBody);
@@ -2998,7 +2998,7 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
 
     // 2. Tail-wagging Golden Dog roaming beside the bowls in the open grassy yard!
     const dog = new THREE.Group();
-    dog.position.set(6.4, 0.08, 7.6);
+    dog.position.set(3.8, 0.08, 7.8);
     dog.rotation.y = 0.45;
     const dogFur = new THREE.MeshStandardMaterial({ color: 0xd9a059, roughness: 0.8 });
     const dogCollar = new THREE.MeshStandardMaterial({ color: 0xc93b3b, roughness: 0.5 });
@@ -3029,7 +3029,7 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     dogTail.add(tMesh);
     dog.add(dogTail);
     g.add(dog);
-    kennelAnimals.push({ kind: 'dog', group: dog, tail: dogTail, head: dogHead, phase: 0.4, baseX: 6.4, baseY: 0.08, baseZ: 7.6, wx: b.x + 6.4, wz: b.z + 7.6 });
+    kennelAnimals.push({ kind: 'dog', group: dog, tail: dogTail, head: dogHead, phase: 0.4, baseX: 3.8, baseY: 0.08, baseZ: 7.8, wx: b.x + 3.8, wz: b.z + 7.8 });
 
     // 3. Curled Ginger Cat Resting on the Sun-Warmed Mossy Boulder Cushion!
     const cat = new THREE.Group();
@@ -3061,9 +3061,9 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     g.add(cat);
     kennelAnimals.push({ kind: 'cat', group: cat, tail: catTail, head: catHead, phase: 1.7, baseX: -4.2, baseY: 0.78, baseZ: 8.2, wx: b.x - 4.2, wz: b.z + 8.2 });
 
-    // 4. Hopping Cream-White Bunny bounding happily across the wide East lawn!
+    // 4. Hopping Cream-White Bunny bounding happily across the open meadow south-west of the extended lagoon!
     const bunny = new THREE.Group();
-    bunny.position.set(16.2, 0.08, 12.2);
+    bunny.position.set(10.5, 0.08, 15.5);
     bunny.rotation.y = -0.95;
     const bunnyFur = new THREE.MeshStandardMaterial({ color: 0xf7f2ea, roughness: 0.9 });
     const bunnyPink = new THREE.MeshStandardMaterial({ color: 0xf0a6b5, roughness: 0.75 });
@@ -3088,7 +3088,7 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     cottonTail.position.set(0, 0.28, -0.4);
     bunny.add(cottonTail);
     g.add(bunny);
-    kennelAnimals.push({ kind: 'bunny', group: bunny, tail: cottonTail, head: bHead, phase: 2.9, baseX: 16.2, baseY: 0.08, baseZ: 12.2, wx: b.x + 16.2, wz: b.z + 12.2 });
+    kennelAnimals.push({ kind: 'bunny', group: bunny, tail: cottonTail, head: bHead, phase: 2.9, baseX: 10.5, baseY: 0.08, baseZ: 15.5, wx: b.x + 10.5, wz: b.z + 15.5 });
 
     enableShadows(g);
     registerBuildingGroup(b, g);
@@ -5458,13 +5458,72 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       forgeEmbers.push({ sprite: eSp.sprite, mat: eSp.mat, phase: rand(), ox: randRange(-0.9, 0.9), oz: randRange(-0.6, 0.6) });
     }
 
-    // 2b. Small Decorative Bulbs (Wheel marquee/rim bulbs, Camp festoon string lights & Cinema corner bulbs)
+    // 2b. Small Decorative Bulbs: static bulbs batched into 1 InstancedMesh + 1 Points (huge FPS win!)
+    const staticBulbs = [];
+    const dynamicBulbs = [];
     for (const sb of smallBulbAnchors) {
+      if (sb.followObj) dynamicBulbs.push(sb);
+      else staticBulbs.push(sb);
+    }
+    if (staticBulbs.length > 0) {
+      const bulbCoreGeo = new THREE.SphereGeometry(1, 5, 4);
+      const bulbCoreMat = new THREE.MeshBasicMaterial({ color: 0xfff5d1 });
+      const bulbCoresInst = new THREE.InstancedMesh(bulbCoreGeo, bulbCoreMat, staticBulbs.length);
+      bulbCoresInst.frustumCulled = false;
+      const bDummy = new THREE.Object3D();
+      const hPos = new Float32Array(staticBulbs.length * 3);
+      const hCol = new Float32Array(staticBulbs.length * 3);
+      const hc = new THREE.Color();
+      for (let i = 0; i < staticBulbs.length; i++) {
+        const sb = staticBulbs[i];
+        const sz = sb.size || 0.13;
+        bDummy.position.set(sb.x, sb.y, sb.z);
+        bDummy.scale.setScalar(sz);
+        bDummy.updateMatrix();
+        bulbCoresInst.setMatrixAt(i, bDummy.matrix);
+        hPos[i * 3] = sb.x;
+        hPos[i * 3 + 1] = sb.y;
+        hPos[i * 3 + 2] = sb.z;
+        hc.setHex(sb.color || 0xffd57c);
+        hCol[i * 3] = hc.r;
+        hCol[i * 3 + 1] = hc.g;
+        hCol[i * 3 + 2] = hc.b;
+      }
+      bulbCoresInst.instanceMatrix.needsUpdate = true;
+      layer09_lights.add(bulbCoresInst);
+
+      const hGeo = new THREE.BufferGeometry();
+      hGeo.setAttribute('position', new THREE.BufferAttribute(hPos, 3));
+      hGeo.setAttribute('color', new THREE.BufferAttribute(hCol, 3));
+      const hMat = new THREE.PointsMaterial({
+        map: warmGlowTex,
+        size: 1.45,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const bulbHalosPts = new THREE.Points(hGeo, hMat);
+      bulbHalosPts.frustumCulled = false;
+      layer09_lights.add(bulbHalosPts);
+
+      dynamicGlowPools.push({
+        poolMesh: null,
+        poolMat: null,
+        haloSprite: bulbHalosPts,
+        haloMat: hMat,
+        bulbCore: bulbCoresInst,
+        basePoolOp: 0,
+        baseHaloOp: 0.72,
+        followObj: null,
+      });
+    }
+    for (const sb of dynamicBulbs) {
       const coreMat = new THREE.MeshBasicMaterial({ color: 0xfff5d1 });
       const core = new THREE.Mesh(new THREE.SphereGeometry(sb.size || 0.13, 6, 5), coreMat);
       core.position.set(sb.x, sb.y, sb.z);
       layer09_lights.add(core);
-
       const halo = makeGlowSprite(sb.x, sb.y, sb.z, sb.haloScale || 0.95, sb.color, warmGlowTex, sb.haloOp || 0.68);
       dynamicGlowPools.push({
         poolMesh: null,
@@ -5474,7 +5533,7 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
         bulbCore: core,
         basePoolOp: 0,
         baseHaloOp: sb.haloOp || 0.68,
-        followObj: sb.followObj || null,
+        followObj: sb.followObj,
       });
     }
 
@@ -5595,27 +5654,107 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     ];
   }
 
-  // Execute all 3 layer builds, then batch static unit-box/ivy/blossom geometry into InstancedMeshes!
+  // Universal static mesh merger by material (collapses ~2,400 static building/prop meshes into ~35 draw calls!)
+  function mergeStaticMeshesByMaterial(root, skipGeos = new Set()) {
+    root.updateMatrixWorld(true);
+    const invRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+    const hasNoBatchAncestor = (node) => {
+      let cur = node;
+      while (cur && cur !== root) {
+        if (cur.userData && cur.userData.noBatch) return true;
+        cur = cur.parent;
+      }
+      return false;
+    };
+    const buckets = new Map();
+    const toRemove = [];
+    root.traverse((obj) => {
+      if (!obj.isMesh || obj.isInstancedMesh || obj.isSprite || obj.isPoints) return;
+      if (hasNoBatchAncestor(obj)) return;
+      if (!obj.geometry || skipGeos.has(obj.geometry) || !obj.geometry.attributes?.position) return;
+      const mat = Array.isArray(obj.material) ? null : obj.material;
+      if (!mat) return;
+      const hasUv = Boolean(obj.geometry.attributes.uv);
+      const hasCol = Boolean(obj.geometry.attributes.color);
+      const key = `${mat.uuid}|${hasUv ? 1 : 0}|${hasCol ? 1 : 0}`;
+      let b = buckets.get(key);
+      if (!b) {
+        b = { mat, hasUv, hasCol, castShadow: false, receiveShadow: false, geos: [] };
+        buckets.set(key, b);
+      }
+      const g = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
+      const m = new THREE.Matrix4().multiplyMatrices(invRoot, obj.matrixWorld);
+      g.applyMatrix4(m);
+      if (!g.attributes.normal) g.computeVertexNormals();
+      b.geos.push(g);
+      b.castShadow = b.castShadow || Boolean(obj.castShadow);
+      b.receiveShadow = b.receiveShadow || Boolean(obj.receiveShadow);
+      toRemove.push(obj);
+    });
+    for (const obj of toRemove) {
+      if (obj.parent) obj.parent.remove(obj);
+    }
+    for (const b of buckets.values()) {
+      if (!b.geos.length) continue;
+      let totalV = 0;
+      for (const g of b.geos) totalV += g.attributes.position.count;
+      const pos = new Float32Array(totalV * 3);
+      const norm = new Float32Array(totalV * 3);
+      const uv = b.hasUv ? new Float32Array(totalV * 2) : null;
+      const col = b.hasCol ? new Float32Array(totalV * 3) : null;
+      let off = 0;
+      for (const g of b.geos) {
+        const vc = g.attributes.position.count;
+        pos.set(g.attributes.position.array, off * 3);
+        norm.set(g.attributes.normal.array, off * 3);
+        if (uv && g.attributes.uv) uv.set(g.attributes.uv.array, off * 2);
+        if (col && g.attributes.color) col.set(g.attributes.color.array, off * 3);
+        off += vc;
+        g.dispose();
+      }
+      const merged = new THREE.BufferGeometry();
+      merged.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      merged.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+      if (uv) merged.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      if (col) merged.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      const mesh = new THREE.Mesh(merged, b.mat);
+      mesh.castShadow = b.castShadow;
+      mesh.receiveShadow = b.receiveShadow;
+      root.add(mesh);
+    }
+  }
+
+  // Execute all 3 layer builds, then batch static unit-box/ivy/blossom geometry & merge all static building meshes!
   buildLayer07();
   buildLayer08();
   buildLayer09();
 
-  // Protect animated/dynamic hierarchies before instancing static architectural boxes & ivy
-  for (const obj of [wheelRotor, wheelClapper, clockHourHand, clockMinuteHand, swingingLanternPivot, garageCarGroup, cinemaScreenMesh]) {
+  // Protect animated/dynamic hierarchies before instancing/merging static geometry
+  for (const obj of [wheelRotor, wheelClapper, clockHourHand, clockMinuteHand, swingingLanternPivot, garageCarGroup, cinemaScreenMesh, fountainBellMesh]) {
     if (obj) obj.userData.noBatch = true;
   }
   for (const an of kennelAnimals) if (an.group) an.group.userData.noBatch = true;
   for (const sp of ambientSpectators) if (sp.group) sp.group.userData.noBatch = true;
   for (const tt of djTurntables) tt.userData.noBatch = true;
   for (const sc of djSpeakerCones) sc.userData.noBatch = true;
+  for (const fj of fountainJets) if (fj.mesh) fj.mesh.userData.noBatch = true;
+  for (const fr of fountainRipples) if (fr.mesh) fr.mesh.userData.noBatch = true;
+  for (const fs of fountainStreams) {
+    if (fs.mesh) fs.mesh.userData.noBatch = true;
+    if (fs.core) fs.core.userData.noBatch = true;
+  }
 
+  const clothGeoSet = new Set(clothAnimations.map((c) => c.geo).filter(Boolean));
   batchInstancedMeshes(layer07_wallsDecor, [unitBoxGeo, ivyLeafGeo, blossomGeo]);
   batchInstancedMeshes(layer08_buildings, [unitBoxGeo, ivyLeafGeo, blossomGeo]);
+  mergeStaticMeshesByMaterial(layer07_wallsDecor, clothGeoSet);
+  mergeStaticMeshesByMaterial(layer08_buildings, clothGeoSet);
 
   // ===========================================================================
   // REAL-TIME UPDATE LOOP & PUBLIC API
   // ===========================================================================
   const tmpFollowPos = new THREE.Vector3();
+  let frameCounter = 0;
 
   function spawnSmokePuff(em, windStrength) {
     const puff = smokePuffs.find((p) => !p.active);
@@ -5677,9 +5816,10 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       }
     }
 
-    // 1. Subdivided Vertex Cloth Animations (skip distant flags/tents/awnings beyond 145u!)
-    for (const item of clothAnimations) {
-      if (item.wx !== undefined && Math.hypot(item.wx - px, item.wz - pz) > MAX_ANIM_DIST) {
+    frameCounter++;
+    // 1. Subdivided Vertex Cloth Animations (throttled to 30Hz & distance <= 95u for crisp FPS!)
+    if ((frameCounter & 1) === 0) for (const item of clothAnimations) {
+      if (item.wx !== undefined && Math.hypot(item.wx - px, item.wz - pz) > 95) {
         continue;
       }
       const pos = item.geo.attributes.position;
@@ -5923,12 +6063,15 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       }
 
       const poolScale = isNight ? 1.0 : isSunset ? 0.65 : isRain ? 0.35 : 0.08;
+      const showDayGlow = poolScale >= 0.10;
       for (const gp of dynamicGlowPools) {
-        if (gp.poolMat) {
-          gp.poolMat.opacity = gp.basePoolOp * poolScale;
+        if (gp.poolMesh) {
+          gp.poolMesh.visible = showDayGlow;
+          if (showDayGlow) gp.poolMat.opacity = gp.basePoolOp * poolScale;
         }
-        if (gp.haloMat) {
-          gp.haloMat.opacity = gp.baseHaloOp * (0.14 + 0.86 * poolScale);
+        if (gp.haloSprite) {
+          gp.haloSprite.visible = showDayGlow;
+          if (showDayGlow) gp.haloMat.opacity = gp.baseHaloOp * (0.14 + 0.86 * poolScale);
         }
         if (gp.bulbCore) {
           gp.bulbCore.visible = poolScale > 0.14;

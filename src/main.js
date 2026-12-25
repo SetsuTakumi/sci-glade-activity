@@ -1,4 +1,4 @@
-import * as THREE from '../vendor/three.module.min.js?v=3d5';
+import * as THREE from '../vendor/three.module.min.js?v=3d6';
 import {
   WORLD_W,
   WORLD_H,
@@ -15,7 +15,7 @@ import {
   isBlockedForPlayer,
   isTownBoatBlocked,
   isOnPier,
-} from './config.js?v=3d5';
+} from './config.js?v=3d6';
 import {
   EXP_W,
   EXP_H,
@@ -31,19 +31,19 @@ import {
   PICKAXE_DEFS,
   ORES,
   getZoneById,
-} from './planets_combat_config.js?v=3d5';
-import * as textures from './textures.js?v=3d5';
-import { buildTerrainAndWater } from './terrain_water.js?v=3d5';
-import { buildStructuresAndLights } from './buildings.js?v=3d5';
-import { buildFoliageAndWeather } from './foliage_weather.js?v=3d5';
-import { buildInteractiveFarm } from './farm_system.js?v=3d5';
-import { buildCustomizableCharacter, CHARACTER_CATALOG } from './character.js?v=3d5';
-import { buildExpeditionScene } from './expedition_scene.js?v=3d5';
-import { buildMineScene } from './mine_scene.js?v=3d5';
-import { buildInteriorScene } from './interior_scene.js?v=3d5';
-import { createLoLCombat } from './lol_combat.js?v=3d5';
-import { createInteriorsAndMinigames } from './interiors_minigames.js?v=3d5';
-import { createLiveBridge } from './live_bridge.js?v=3d5';
+} from './planets_combat_config.js?v=3d6';
+import * as textures from './textures.js?v=3d6';
+import { buildTerrainAndWater } from './terrain_water.js?v=3d6';
+import { buildStructuresAndLights } from './buildings.js?v=3d6';
+import { buildFoliageAndWeather } from './foliage_weather.js?v=3d6';
+import { buildInteractiveFarm } from './farm_system.js?v=3d6';
+import { buildCustomizableCharacter, CHARACTER_CATALOG } from './character.js?v=3d6';
+import { buildExpeditionScene } from './expedition_scene.js?v=3d6';
+import { buildMineScene } from './mine_scene.js?v=3d6';
+import { buildInteriorScene } from './interior_scene.js?v=3d6';
+import { createLoLCombat } from './lol_combat.js?v=3d6';
+import { createInteriorsAndMinigames } from './interiors_minigames.js?v=3d6';
+import { createLiveBridge } from './live_bridge.js?v=3d6';
 
 const SAVE_KEY = 'sci_glade_3d_state_v1';
 
@@ -135,6 +135,10 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.06;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.autoUpdate = false;
+renderer.shadowMap.needsUpdate = true;
+let lastShadowX = -9999;
+let lastShadowZ = -9999;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xcde6ef);
@@ -533,6 +537,7 @@ document.addEventListener('pointerlockchange', () => { lolCursorEl.style.display
 // Customizable 3D Humanoid Character
 const character = buildCustomizableCharacter(THREE);
 const playerMesh = character.group;
+let cachedAppearance = character.getAppearance();
 const player = { x: 260, z: 164, facing: 0, moving: false, inBoat: false, target: null };
 playerMesh.position.set(player.x, 0.06, player.z);
 scene.add(playerMesh);
@@ -595,8 +600,7 @@ function updateBuildingLabels() {
     const sy = (-labelProjVec.y * 0.5 + 0.5) * h;
     if (inFront && sx > -40 && sx < w + 40 && sy > -30 && sy < h + 30) {
       item.el.style.display = 'block';
-      item.el.style.left = `${sx.toFixed(1)}px`;
-      item.el.style.top = `${sy.toFixed(1)}px`;
+      item.el.style.transform = `translate3d(${sx.toFixed(1)}px,${sy.toFixed(1)}px,0) translate(-50%,-100%)`;
     } else {
       item.el.style.display = 'none';
     }
@@ -752,6 +756,7 @@ function applyAtmosphere() {
   }
   document.body.classList.toggle('night-mode', Boolean(p.isNight));
   document.querySelectorAll('.weather-btn').forEach((btn) => btn.classList.toggle('active', btn.dataset.weather === currentWeather));
+  renderer.shadowMap.needsUpdate = true;
 }
 document.querySelectorAll('.weather-btn').forEach((btn) => {
   btn.addEventListener('click', () => { currentWeather = btn.dataset.weather; applyAtmosphere(); });
@@ -838,6 +843,9 @@ function switchScene(targetName, opts = {}) {
   applyAtmosphere();
   rebuildLayerPanel();
   rebuildJumpBar();
+  lastShadowX = -9999;
+  lastShadowZ = -9999;
+  renderer.shadowMap.needsUpdate = true;
 }
 
 document.querySelectorAll('.scene-tab').forEach((btn) => btn.addEventListener('click', () => switchScene(btn.dataset.scene)));
@@ -918,7 +926,7 @@ function persistLocalState() {
       gunLevel,
       swordLevel,
       pickaxeLevel,
-      appearance: character.getAppearance(),
+      appearance: cachedAppearance,
       uiState: ui.getState(),
       farmPlots: farm.serializePlots(),
     };
@@ -935,7 +943,10 @@ function loadLocalState() {
     if (typeof data.gunLevel === 'number' && Number.isFinite(data.gunLevel)) gunLevel = Math.max(0, Math.min(5, Math.round(data.gunLevel)));
     if (typeof data.swordLevel === 'number' && Number.isFinite(data.swordLevel)) swordLevel = Math.max(1, Math.min(5, Math.round(data.swordLevel)));
     if (typeof data.pickaxeLevel === 'number' && Number.isFinite(data.pickaxeLevel)) pickaxeLevel = Math.max(1, Math.min(5, Math.round(data.pickaxeLevel)));
-    if (data.appearance && typeof data.appearance === 'object') character.setAppearance(data.appearance);
+    if (data.appearance && typeof data.appearance === 'object') {
+      character.setAppearance(data.appearance);
+      cachedAppearance = character.getAppearance();
+    }
     if (data.uiState && typeof data.uiState === 'object') ui.setState(data.uiState);
     if (Array.isArray(data.farmPlots)) farm.restorePlots(data.farmPlots);
     renderCoins();
@@ -952,8 +963,9 @@ document.getElementById('btn-character-studio').addEventListener('click', () => 
   characterStudioOpen = true;
   player.target = null;
   player.facing = 0.25;
-  ui.openCharacterCreator(character.getAppearance(), (nextCfg) => {
+  ui.openCharacterCreator(cachedAppearance, (nextCfg) => {
     character.setAppearance(nextCfg);
+    cachedAppearance = character.getAppearance();
     persistLocalState();
   });
 });
@@ -1136,6 +1148,7 @@ admSelfResetBtn.addEventListener('click', async () => {
   farm.resetAllPlots(true);
   if (document.getElementById('adm-reset-char').checked) {
     character.setAppearance({ gender: 'male', topStyle: 'none', bottomStyle: 'shorts', shoeStyle: 'boots' });
+    cachedAppearance = character.getAppearance();
   }
   if (document.getElementById('adm-reset-coins').checked) {
     await setExactCoins(12500);
@@ -1369,8 +1382,9 @@ function updateInteractionPrompt() {
             characterStudioOpen = true;
             player.target = null;
             player.facing = 0.25;
-            ui.openCharacterCreator(character.getAppearance(), (nextCfg) => {
+            ui.openCharacterCreator(cachedAppearance, (nextCfg) => {
               character.setAppearance(nextCfg);
+              cachedAppearance = character.getAppearance();
               persistLocalState();
             });
           },
@@ -1650,7 +1664,7 @@ function animate() {
       facing: playerMesh.rotation.y,
       moving: player.moving,
       inBoat: player.inBoat,
-      look: character.getAppearance(),
+      look: cachedAppearance,
     });
   }
 
@@ -1695,12 +1709,17 @@ function animate() {
     camera.lookAt(camTarget);
   }
 
-  // Snap shadow frustum tightly around camera target for sharp shadows & high FPS
+  // Snap shadow frustum to 2.0u steps & re-render shadows only on movement/scene/weather change
   const p = WEATHER_PRESETS[currentWeather] || WEATHER_PRESETS.sunny;
-  const sx = Math.round(camTarget.x);
-  const sz = Math.round(camTarget.z);
-  sunLight.target.position.set(sx, 0, sz);
-  sunLight.position.set(sx + p.sunPos[0] * 0.55, p.sunPos[1] * 0.65, sz + p.sunPos[2] * 0.55);
+  const sx = Math.round(camTarget.x / 2) * 2;
+  const sz = Math.round(camTarget.z / 2) * 2;
+  if (sx !== lastShadowX || sz !== lastShadowZ) {
+    lastShadowX = sx;
+    lastShadowZ = sz;
+    sunLight.target.position.set(sx, 0, sz);
+    sunLight.position.set(sx + p.sunPos[0] * 0.55, p.sunPos[1] * 0.65, sz + p.sunPos[2] * 0.55);
+    renderer.shadowMap.needsUpdate = true;
+  }
 
   updateInteractionPrompt();
 
@@ -1746,7 +1765,30 @@ function animate() {
   updateProjectedCinemaScreen();
 }
 
+function freezeStaticTownMatrices() {
+  townRoot.updateMatrixWorld(true);
+  const staticLayers = [
+    townLayers.layer01_baseTerrain,
+    townLayers.layer02_beachSeabed,
+    townLayers.layer04_roadsPlaza,
+    townLayers.layer05a_waterfallDry,
+    townLayers.layer06_pier,
+    townLayers.layer10_foliage,
+    townLayers.layer11_borderForest,
+  ];
+  for (const grp of staticLayers) {
+    if (!grp) continue;
+    grp.traverse((obj) => {
+      if (obj === terrain.boatMesh || obj.userData?.noBatch || obj.userData?.noFreeze) return;
+      if (obj.isMesh || obj.isInstancedMesh) {
+        obj.matrixAutoUpdate = false;
+      }
+    });
+  }
+}
+
 document.body.classList.add('in-town');
+freezeStaticTownMatrices();
 loadLocalState();
 applyAtmosphere();
 rebuildLayerPanel();

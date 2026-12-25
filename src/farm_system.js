@@ -1,5 +1,5 @@
-import * as THREE_DEFAULT from '../vendor/three.module.min.js?v=3d5';
-import { FARM_PLOT } from './config.js?v=3d5';
+import * as THREE_DEFAULT from '../vendor/three.module.min.js?v=3d6';
+import { FARM_PLOT } from './config.js?v=3d6';
 
 export const SEEDS = [
   { id: 'havuc',     name: 'Havuç',     ico: '🥕', price: 150, sell: 420,  growSec: 16 },
@@ -527,10 +527,63 @@ export function buildInteractiveFarm(THREE = THREE_DEFAULT, callbacks = {}) {
   }
 
   // ---------------------------------------------------------------------------
-  // Build 50 Individual Raised Soil Furrow Beds (10 cols × 5 rows = 50)
+  // Shared Geometries & Static Instanced Frame/Soil Meshes (52 draw calls total!)
+  // ---------------------------------------------------------------------------
+  // Merge base soil box + 3 furrow ridges into 1 BufferGeometry per plot (50 instead of 200 draw calls!)
+  function mergeLocalGeos(geos) {
+    let totalV = 0, totalI = 0;
+    const prepped = geos.map((raw) => {
+      const g = raw.index ? raw.toNonIndexed() : raw.clone();
+      totalV += g.attributes.position.count;
+      return g;
+    });
+    const pos = new Float32Array(totalV * 3);
+    const norm = new Float32Array(totalV * 3);
+    const uv = new Float32Array(totalV * 2);
+    let off = 0;
+    for (const g of prepped) {
+      const vc = g.attributes.position.count;
+      pos.set(g.attributes.position.array, off * 3);
+      norm.set(g.attributes.normal.array, off * 3);
+      if (g.attributes.uv) uv.set(g.attributes.uv.array, off * 2);
+      off += vc;
+      g.dispose();
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    out.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+    out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    return out;
+  }
+  const baseSoilTemplate = new THREE.BoxGeometry(bedW - 0.16, 0.26, bedD - 0.16);
+  baseSoilTemplate.translate(0, 0.14, 0);
+  const ridgeTemplates = [-0.72, 0, 0.72].map((rz) => {
+    const r = ridgeGeo.clone();
+    r.scale(1, 0.56, 1.0);
+    r.translate(0, 0.24, rz);
+    return r;
+  });
+  const mergedSoilBedGeo = mergeLocalGeos([baseSoilTemplate, ...ridgeTemplates]);
+  baseSoilTemplate.dispose();
+  ridgeTemplates.forEach((r) => r.dispose());
+
+  // ---------------------------------------------------------------------------
+  // Build 50 Individual Raised Soil Furrow Beds (Instanced borders/pegs = 2 draw calls!)
   // ---------------------------------------------------------------------------
   const plots = [];
   const plotMeshes = [];
+  const wallH = 0.36;
+  const wallT = 0.16;
+
+  const borderEdgeInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), edgeWoodMat, rows * cols * 4);
+  borderEdgeInst.receiveShadow = true;
+  borderEdgeInst.castShadow = false;
+  const cornerPegInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.22, wallH + 0.14, 0.22), darkWoodMat, rows * cols * 4);
+  cornerPegInst.receiveShadow = true;
+  cornerPegInst.castShadow = false;
+  const fDummy = new THREE.Object3D();
+  let bEdgeIdx = 0;
+  let cPegIdx = 0;
 
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
@@ -542,48 +595,36 @@ export function buildInteractiveFarm(THREE = THREE_DEFAULT, callbacks = {}) {
       pg.name = `farm_plot_${idx}`;
       pg.position.set(wx, 0, wz);
 
-      // Raised timber edging frame + tiny corner stakes
-      const wallH = 0.36;
-      const wallT = 0.16;
-      const nEdge = new THREE.Mesh(new THREE.BoxGeometry(bedW + wallT, wallH, wallT), edgeWoodMat);
-      nEdge.position.set(0, wallH * 0.5 - 0.04, -bedD * 0.5);
-      const sEdge = new THREE.Mesh(new THREE.BoxGeometry(bedW + wallT, wallH, wallT), edgeWoodMat);
-      sEdge.position.set(0, wallH * 0.5 - 0.04, bedD * 0.5);
-      const wEdge = new THREE.Mesh(new THREE.BoxGeometry(wallT, wallH, bedD), edgeWoodMat);
-      wEdge.position.set(-bedW * 0.5, wallH * 0.5 - 0.04, 0);
-      const eEdge = new THREE.Mesh(new THREE.BoxGeometry(wallT, wallH, bedD), edgeWoodMat);
-      eEdge.position.set(bedW * 0.5, wallH * 0.5 - 0.04, 0);
-      for (const em of [nEdge, sEdge, wEdge, eEdge]) {
-        em.castShadow = false;
-        em.receiveShadow = true;
-        pg.add(em);
+      // Instanced raised timber edging frame
+      const edgeDefs = [
+        [0, wallH * 0.5 - 0.04, -bedD * 0.5, bedW + wallT, wallH, wallT],
+        [0, wallH * 0.5 - 0.04,  bedD * 0.5, bedW + wallT, wallH, wallT],
+        [-bedW * 0.5, wallH * 0.5 - 0.04, 0, wallT, wallH, bedD],
+        [ bedW * 0.5, wallH * 0.5 - 0.04, 0, wallT, wallH, bedD],
+      ];
+      for (const [ex, ey, ez, sx, sy, sz] of edgeDefs) {
+        fDummy.position.set(wx + ex, ey, wz + ez);
+        fDummy.rotation.set(0, 0, 0);
+        fDummy.scale.set(sx, sy, sz);
+        fDummy.updateMatrix();
+        borderEdgeInst.setMatrixAt(bEdgeIdx++, fDummy.matrix);
       }
       for (const sx of [-1, 1]) {
         for (const sz of [-1, 1]) {
-          const peg = new THREE.Mesh(new THREE.BoxGeometry(0.22, wallH + 0.14, 0.22), darkWoodMat);
-          peg.position.set(sx * bedW * 0.5, (wallH + 0.06) * 0.5, sz * bedD * 0.5);
-          peg.castShadow = false;
-          pg.add(peg);
+          fDummy.position.set(wx + sx * bedW * 0.5, (wallH + 0.06) * 0.5, wz + sz * bedD * 0.5);
+          fDummy.rotation.set(0, 0, 0);
+          fDummy.scale.set(1, 1, 1);
+          fDummy.updateMatrix();
+          cornerPegInst.setMatrixAt(cPegIdx++, fDummy.matrix);
         }
       }
 
-      // Base soil slab + 3 rounded sculpted soil furrow ridges!
-      const soilParts = [];
-      const baseSoil = new THREE.Mesh(new THREE.BoxGeometry(bedW - 0.16, 0.26, bedD - 0.16), drySoilMat);
-      baseSoil.position.set(0, 0.14, 0);
-      baseSoil.receiveShadow = true;
-      pg.add(baseSoil);
-      soilParts.push(baseSoil);
-
-      for (const rz of [-0.72, 0, 0.72]) {
-        const ridge = new THREE.Mesh(ridgeGeo, drySoilMat);
-        ridge.scale.set(1, 0.56, 1.0);
-        ridge.position.set(0, 0.24, rz);
-        ridge.receiveShadow = true;
-        ridge.castShadow = false;
-        pg.add(ridge);
-        soilParts.push(ridge);
-      }
+      // Single merged soil bed + 3 furrow ridges mesh
+      const soilMesh = new THREE.Mesh(mergedSoilBedGeo, drySoilMat);
+      soilMesh.receiveShadow = true;
+      soilMesh.castShadow = false;
+      pg.add(soilMesh);
+      const soilParts = [soilMesh];
 
       // Invisible enlarged raycast hit slab so clicking any furrow feels crisp & forgiving
       const hitMesh = new THREE.Mesh(
@@ -604,6 +645,7 @@ export function buildInteractiveFarm(THREE = THREE_DEFAULT, callbacks = {}) {
 
       const cropAnchor = new THREE.Group();
       cropAnchor.position.set(0, 0.29, 0);
+      cropAnchor.visible = false;
       pg.add(cropAnchor);
 
       const readyRing = createReadyRing();
@@ -630,6 +672,9 @@ export function buildInteractiveFarm(THREE = THREE_DEFAULT, callbacks = {}) {
       });
     }
   }
+  borderEdgeInst.instanceMatrix.needsUpdate = true;
+  cornerPegInst.instanceMatrix.needsUpdate = true;
+  group.add(borderEdgeInst, cornerPegInst);
 
   function applyPlotStage(plot, stage) {
     if (plot.stage === stage && plot.cropAnchor.children.length > 0 && stage > 0) return;

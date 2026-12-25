@@ -1,6 +1,6 @@
 // Layers 01–06: Base Terrain, Sculpted Beach/Seabed, GLSL Ocean, Roads/Plaza/Farm,
 // Split Dry/Wet Waterfall (05A & 05B), and Exact Diagonal Pier + Bobbing Rowboat (06).
-import * as THREE_MOD from '../vendor/three.module.min.js?v=3d5';
+import * as THREE_MOD from '../vendor/three.module.min.js?v=3d6';
 import {
   WORLD_W,
   WORLD_H,
@@ -24,7 +24,7 @@ import {
   distToSegment,
   isRoadOrPlaza,
   isBuildingFootprint,
-} from './config.js?v=3d5';
+} from './config.js?v=3d6';
 import {
   makeWatercolorGrassTex,
   makeSandSeabedTex,
@@ -34,7 +34,7 @@ import {
   makeWoodPlankTex,
   makeSmokePuffTex,
   makeLightGlowTex,
-} from './textures.js?v=3d5';
+} from './textures.js?v=3d6';
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -96,39 +96,107 @@ function computeSeabedY(x, z) {
   const cZ = visualCoastZ(x);
   const d = z - cZ; // d < 0: dry/wet beach on land; d == 0: water's edge (y ~ -0.34); d > 0: sea floor
 
+  let y;
   if (d <= -7.2) {
     // Tuck inland edge smoothly beneath Layer 01 grass
     const t = smoothstep(-11.0, -7.2, d);
-    return lerp(-0.18, 0.055, t);
-  }
-  if (d <= -2.4) {
+    y = lerp(-0.18, 0.055, t);
+  } else if (d <= -2.4) {
     // Sunlit dry golden beach crown sloping gently toward wet sand
     const t = smoothstep(-7.2, -2.4, d);
-    return lerp(0.055, 0.0, t);
-  }
-  if (d <= 0.0) {
+    y = lerp(0.055, 0.0, t);
+  } else if (d <= 0.0) {
     // Swash zone dipping smoothly to meet ocean surface (y = -0.35) right at z = coastZ(x)
     const t = smoothstep(-2.4, 0.0, d);
-    return lerp(0.0, -0.34, t);
+    y = lerp(0.0, -0.34, t);
+  } else {
+    // Offshore seabed sloping gradually from ~-0.34 at coastZ(x) down to -6.2 past WORLD_H
+    const span = Math.max(36, WORLD_H + 65 - cZ);
+    const tSea = clamp(d / span, 0, 1.32);
+    const eased = Math.pow(Math.min(1, tSea), 0.86) * (tSea > 1 ? 1 + (tSea - 1) * 0.42 : 1);
+    y = lerp(-0.34, -6.2, eased);
+
+    // Subtle sculpted underwater sand ripples & gentle coastal sandbar undulation
+    const rippleFade = smoothstep(0.5, 5.5, d) * (1.0 - smoothstep(55.0, 115.0, d));
+    const ripple = Math.sin(d * 0.92 + Math.sin(x * 0.09) * 1.4) * 0.075 * rippleFade;
+    const bar = softNoise2D(x * 1.4, z * 1.4) * 0.14 * smoothstep(2.0, 14.0, d);
+    y += ripple + bar;
+
+    // Outer south perimeter skirt drop so no underside void ever shows
+    if (z > WORLD_H + 82) {
+      y -= smoothstep(WORLD_H + 82, WORLD_H + 110, z) * 2.4;
+    }
   }
 
-  // Offshore seabed sloping gradually from ~-0.34 at coastZ(x) down to -6.2 past WORLD_H
-  const span = Math.max(36, WORLD_H + 65 - cZ);
-  const tSea = clamp(d / span, 0, 1.32);
-  const eased = Math.pow(Math.min(1, tSea), 0.86) * (tSea > 1 ? 1 + (tSea - 1) * 0.42 : 1);
-  let y = lerp(-0.34, -6.2, eased);
-
-  // Subtle sculpted underwater sand ripples & gentle coastal sandbar undulation
-  const rippleFade = smoothstep(0.5, 5.5, d) * (1.0 - smoothstep(55.0, 115.0, d));
-  const ripple = Math.sin(d * 0.92 + Math.sin(x * 0.09) * 1.4) * 0.075 * rippleFade;
-  const bar = softNoise2D(x * 1.4, z * 1.4) * 0.14 * smoothstep(2.0, 14.0, d);
-  y += ripple + bar;
-
-  // Outer south perimeter skirt drop so no underside void ever shows
-  if (z > WORLD_H + 82) {
-    y -= smoothstep(WORLD_H + 82, WORLD_H + 110, z) * 2.4;
+  // Carve smooth estuary mouth channel where rivers cross the golden beach into the sea!
+  if (d < 8.5 && d > -12.0) {
+    const dRiv = distToRiver(x, z).dist;
+    if (dRiv < 2.8) {
+      y -= smoothstep(2.8, -1.0, dRiv) * 0.88 * (1.0 - smoothstep(1.5, 8.5, d));
+    }
   }
   return y;
+}
+
+// Merge static child meshes sharing the same material inside a Group (reduces hundreds of draw calls to ~5!)
+function mergeStaticGroupByMaterial(THREE, root) {
+  root.updateMatrixWorld(true);
+  const invRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const buckets = new Map();
+  const toRemove = [];
+  root.traverse((obj) => {
+    if (!obj.isMesh || obj.isInstancedMesh || obj.isSprite || obj.userData?.noBatch) return;
+    if (!obj.geometry || !obj.geometry.attributes?.position || !obj.material) return;
+    const mat = Array.isArray(obj.material) ? null : obj.material;
+    if (!mat) return;
+    const hasUv = Boolean(obj.geometry.attributes.uv);
+    const hasCol = Boolean(obj.geometry.attributes.color);
+    const key = `${mat.uuid}|${hasUv ? 1 : 0}|${hasCol ? 1 : 0}`;
+    let b = buckets.get(key);
+    if (!b) {
+      b = { mat, hasUv, hasCol, castShadow: false, receiveShadow: false, geos: [] };
+      buckets.set(key, b);
+    }
+    const g = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
+    const m = new THREE.Matrix4().multiplyMatrices(invRoot, obj.matrixWorld);
+    g.applyMatrix4(m);
+    if (!g.attributes.normal) g.computeVertexNormals();
+    b.geos.push(g);
+    b.castShadow = b.castShadow || Boolean(obj.castShadow);
+    b.receiveShadow = b.receiveShadow || Boolean(obj.receiveShadow);
+    toRemove.push(obj);
+  });
+  for (const obj of toRemove) {
+    if (obj.parent) obj.parent.remove(obj);
+  }
+  for (const b of buckets.values()) {
+    if (b.geos.length === 0) continue;
+    let totalV = 0;
+    for (const g of b.geos) totalV += g.attributes.position.count;
+    const pos = new Float32Array(totalV * 3);
+    const norm = new Float32Array(totalV * 3);
+    const uv = b.hasUv ? new Float32Array(totalV * 2) : null;
+    const col = b.hasCol ? new Float32Array(totalV * 3) : null;
+    let off = 0;
+    for (const g of b.geos) {
+      const vc = g.attributes.position.count;
+      pos.set(g.attributes.position.array, off * 3);
+      norm.set(g.attributes.normal.array, off * 3);
+      if (uv && g.attributes.uv) uv.set(g.attributes.uv.array, off * 2);
+      if (col && g.attributes.color) col.set(g.attributes.color.array, off * 3);
+      off += vc;
+      g.dispose();
+    }
+    const merged = new THREE.BufferGeometry();
+    merged.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    merged.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+    if (uv) merged.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    if (col) merged.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const mesh = new THREE.Mesh(merged, b.mat);
+    mesh.castShadow = b.castShadow;
+    mesh.receiveShadow = b.receiveShadow;
+    root.add(mesh);
+  }
 }
 
 // Sample smooth corner-rounded polyline (zero overshoot past BRIDGES!) with arc-length parameterization
@@ -511,10 +579,12 @@ function buildLayer02BeachSeabed(THREE, sandTex) {
       // Color grading: warm dry golden sand -> darker glistening wet sand -> sunlit shallow sand -> cool deep seabed
       const wetBand = smoothstep(-3.4, -0.4, d) * (1.0 - smoothstep(0.5, 5.5, d));
       const deepFade = smoothstep(12.0, 72.0, d);
+      const dRiv = d < 8.5 && d > -12.0 ? distToRiver(x, z).dist : 99;
+      const wetChannel = dRiv < 1.6 ? smoothstep(1.6, -0.5, dRiv) * 0.22 : 0;
 
-      let cr = 1.03 - wetBand * 0.16 - deepFade * 0.24;
-      let cg = 0.99 - wetBand * 0.17 - deepFade * 0.14;
-      let cb = 0.91 - wetBand * 0.19 - deepFade * 0.05;
+      let cr = 1.03 - wetBand * 0.16 - deepFade * 0.24 - wetChannel * 0.95;
+      let cg = 0.99 - wetBand * 0.17 - deepFade * 0.14 - wetChannel * 0.72;
+      let cb = 0.91 - wetBand * 0.19 - deepFade * 0.05 - wetChannel * 0.45;
 
       colors[idx * 3] = clamp(cr, 0.55, 1.08);
       colors[idx * 3 + 1] = clamp(cg, 0.55, 1.08);
@@ -580,8 +650,9 @@ function buildLayer02BeachSeabed(THREE, sandTex) {
     const d = -5.0 + Math.pow(rng(), 1.25) * 90.0;
     const z = cZ + d;
     if (z > WORLD_H + 65) continue;
-    // Keep clear of the pier ramp foot
+    // Keep clear of the pier ramp foot & river estuary mouths
     if (Math.hypot(x - PIER_A.x, z - PIER_A.z) < 7.5) continue;
+    if (distToRiver(x, z).dist < 0.8) continue;
 
     const y = computeSeabedY(x, z);
     const s = (0.24 + Math.pow(rng(), 2.2) * 0.95) * (d > 4 ? 1.25 : 0.78);
@@ -1829,6 +1900,7 @@ function buildLayer04RoadsPlaza(THREE, cobbleTex, dirtTex, stoneTex) {
 
     bridgesGroup.add(bg);
   }
+  mergeStaticGroupByMaterial(THREE, bridgesGroup);
   group.add(bridgesGroup);
 
   return { group, uniforms: roadUniforms, bridgeLanternMats };
@@ -1839,7 +1911,7 @@ function buildLayer04RoadsPlaza(THREE, cobbleTex, dirtTex, stoneTex) {
 // ============================================================================
 function sampleLagoonRimPoints(step = 0.85, minSpacing = 3.2) {
   const raw = [];
-  for (let x = 122; x <= 204; x += step) {
+  for (let x = 98; x <= 206; x += step) {
     for (let z = 20; z <= 62; z += step) {
       const f = lagoonSignedField(x, z);
       const fx = lagoonSignedField(x + step, z);
@@ -1891,8 +1963,8 @@ function buildLayer05aWaterfallDry(THREE) {
     metalness: 0.02,
   });
 
-  // --- 1. Dry Recessed Asymmetric 3-Lobed Basin sculpted by lagoonSignedField(x, z) ---
-  const bMinX = 120;
+  // --- 1. Dry Recessed Asymmetric 4-Lobed Basin sculpted by lagoonSignedField(x, z) ---
+  const bMinX = 96;
   const bMaxX = 206;
   const bMinZ = 18;
   const bMaxZ = 64;
@@ -2035,8 +2107,8 @@ function buildLayer05aWaterfallDry(THREE) {
     // Keep scenic overlook sightline from bench_lagoon open
     if (Math.hypot(pt.x - (benchX - 2.0), pt.z - (benchZ - 3.6)) < 4.2) continue;
     // Keep both river headwaters open so turquoise streams flow smoothly out of the lagoon
-    if (Math.hypot(pt.x - 195, pt.z - 45) < 4.2) continue;
-    if (Math.hypot(pt.x - 136, pt.z - 45) < 3.6) continue;
+    if (Math.hypot(pt.x - 196, pt.z - 40) < 4.5) continue;
+    if (Math.hypot(pt.x - 132, pt.z - 43) < 4.2) continue;
 
     // Slight natural scatter along the bank normal
     const outPush = 0.55 + rng() * 1.15;
@@ -2101,7 +2173,7 @@ function buildLayer05aWaterfallDry(THREE) {
   const cobblePalette = [0xc9bba1, 0xb1a898, 0x8e9691, 0xd4c7ae, 0x7e8a88];
   while (cPlaced < 110 && cGuard < 900) {
     cGuard++;
-    const wx = 126 + rng() * 75;
+    const wx = 104 + rng() * 98;
     const wz = 24 + rng() * 34;
     const f = lagoonSignedField(wx, wz);
     if (f > -0.05) continue;
@@ -2123,84 +2195,110 @@ function buildLayer05aWaterfallDry(THREE) {
   if (floorCobbles.instanceColor) floorCobbles.instanceColor.needsUpdate = true;
   group.add(floorCobbles);
 
-  // --- 5. Shoreline Cattail Reeds tucked in natural shallow cove pockets ---
+  // --- 5. Shoreline Cattail Reeds (SINGLE InstancedMesh — replaces ~700 draw calls with 1!) ---
   const cattailGroups = [];
-  const reedStemMat = new THREE.MeshStandardMaterial({ color: 0x4f783b, roughness: 0.85 });
-  const reedLeafMat = new THREE.MeshStandardMaterial({ color: 0x5c8c42, roughness: 0.82, side: THREE.DoubleSide });
-  const cattailHeadMat = new THREE.MeshStandardMaterial({ color: 0x5a341e, roughness: 0.94 });
-
-  const stemGeo = new THREE.CylinderGeometry(0.035, 0.055, 1.0, 6);
-  const headGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.46, 8);
-  const tipGeo = new THREE.ConeGeometry(0.025, 0.28, 5);
-  const bladeGeo = new THREE.BoxGeometry(0.11, 1.15, 0.02);
-
-  // Pick clustered cattail spots along the calm lagoon edges & both meandering riverbanks
-  const reedSeeds = [
-    // Healing Lagoon shoreline (avoiding river mouths)
-    { x: 129.0, z: 40.2 }, { x: 130.8, z: 49.0 }, { x: 137.0, z: 53.6 },
-    { x: 150.2, z: 53.0 }, { x: 153.2, z: 53.4 },
-    { x: 175.4, z: 56.0 }, { x: 193.0, z: 52.2 },
-    { x: 193.4, z: 36.2 }, { x: 179.0, z: 27.6 }, { x: 145.0, z: 27.2 },
-    { x: 134.0, z: 33.0 },
-    // East River banks (tucked clear of arched footbridges)
-    { x: 207.2, z: 54.0 }, { x: 218.2, z: 78.2 }, { x: 229.0, z: 100.2 },
-    { x: 256.0, z: 97.6 }, { x: 286.0, z: 110.2 }, { x: 312.6, z: 129.0 },
-    { x: 321.4, z: 168.0 }, { x: 310.6, z: 184.0 }, { x: 304.8, z: 228.0 },
-    // West River banks extending all the way down to the sea mouth (202, 347)
-    { x: 126.4, z: 59.0 }, { x: 119.8, z: 89.0 }, { x: 125.6, z: 104.0 },
-    { x: 118.8, z: 136.0 }, { x: 129.0, z: 178.0 },
-    { x: 130.5, z: 224.0 }, { x: 148.5, z: 284.0 }, { x: 171.0, z: 318.0 },
-  ];
-  for (let gi = 0; gi < reedSeeds.length; gi++) {
-    const rs = reedSeeds[gi];
-    if (getBridgeAt(rs.x, rs.z, 2.2)) continue;
-    // Cluster 4-6 reeds per pocket right on the bank edge
-    const cluster = new THREE.Group();
-    cluster.position.set(rs.x, -0.06, rs.z);
-    const nStalks = 4 + (gi % 3);
-    for (let k = 0; k < nStalks; k++) {
-      const ang = (k / nStalks) * Math.PI * 2 + rng() * 0.6;
-      const dist = 0.25 + rng() * 1.15;
-      const ox = Math.cos(ang) * dist;
-      const oz = Math.sin(ang) * dist;
-      const h = 1.65 + rng() * 0.95;
-
-      const stalk = new THREE.Group();
-      stalk.position.set(ox, 0, oz);
-      stalk.rotation.set((rng() - 0.5) * 0.16, rng() * Math.PI * 2, (rng() - 0.5) * 0.16);
-
-      const stem = new THREE.Mesh(stemGeo, reedStemMat);
-      stem.scale.set(1, h, 1);
-      stem.position.y = h * 0.5;
-      stem.castShadow = true;
-      stalk.add(stem);
-
-      // Show brown velvety cattail head on most stalks
-      if (k % 4 !== 3) {
-        const head = new THREE.Mesh(headGeo, cattailHeadMat);
-        head.position.y = h * 0.80;
-        head.castShadow = true;
-        stalk.add(head);
-
-        const tip = new THREE.Mesh(tipGeo, reedStemMat);
-        tip.position.y = h * 0.80 + 0.35;
-        stalk.add(tip);
-      }
-
-      // 2 slender angled leaf blades
-      for (let b = 0; b < 2; b++) {
-        const blade = new THREE.Mesh(bladeGeo, reedLeafMat);
-        blade.position.set(b === 0 ? 0.12 : -0.11, 0.52 + rng() * 0.18, 0);
-        blade.rotation.set(0.08 * (b === 0 ? 1 : -1), b * 1.4 + rng() * 0.6, b === 0 ? -0.26 : 0.28);
-        blade.scale.set(1, 0.85 + rng() * 0.45, 1);
-        stalk.add(blade);
-      }
-
-      cluster.add(stalk);
+  const reedMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, side: THREE.DoubleSide });
+  const pushGeoPart = (target, g, colorHex) => {
+    const ni = g.index ? g.toNonIndexed() : g.clone();
+    const c = new THREE.Color(colorHex);
+    const vc = ni.attributes.position.count;
+    const colArr = new Float32Array(vc * 3);
+    for (let i = 0; i < vc; i++) {
+      colArr[i * 3] = c.r;
+      colArr[i * 3 + 1] = c.g;
+      colArr[i * 3 + 2] = c.b;
     }
-    group.add(cluster);
-    cattailGroups.push({ group: cluster, phase: gi * 0.9 });
+    ni.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+    if (!ni.attributes.normal) ni.computeVertexNormals();
+    target.push(ni);
+  };
+  const reedParts = [];
+  const rRng = mulberry32(314159);
+  for (let k = 0; k < 5; k++) {
+    const ang = (k / 5) * Math.PI * 2 + rRng() * 0.5;
+    const dist = 0.25 + rRng() * 0.95;
+    const ox = Math.cos(ang) * dist;
+    const oz = Math.sin(ang) * dist;
+    const h = 1.65 + rRng() * 0.85;
+    const tiltX = (rRng() - 0.5) * 0.14;
+    const tiltZ = (rRng() - 0.5) * 0.14;
+
+    const stem = new THREE.CylinderGeometry(0.035, 0.055, h, 5);
+    stem.translate(0, h * 0.5, 0);
+    stem.rotateX(tiltX); stem.rotateZ(tiltZ);
+    stem.translate(ox, 0, oz);
+    pushGeoPart(reedParts, stem, 0x4f783b);
+
+    if (k % 4 !== 3) {
+      const head = new THREE.CylinderGeometry(0.11, 0.11, 0.44, 6);
+      head.translate(0, h * 0.8, 0);
+      head.rotateX(tiltX); head.rotateZ(tiltZ);
+      head.translate(ox, 0, oz);
+      pushGeoPart(reedParts, head, 0x5a341e);
+
+      const tip = new THREE.ConeGeometry(0.025, 0.26, 4);
+      tip.translate(0, h * 0.8 + 0.34, 0);
+      tip.rotateX(tiltX); tip.rotateZ(tiltZ);
+      tip.translate(ox, 0, oz);
+      pushGeoPart(reedParts, tip, 0x4f783b);
+    }
+    for (let b = 0; b < 2; b++) {
+      const blade = new THREE.BoxGeometry(0.10, 1.05, 0.02);
+      blade.rotateZ(b === 0 ? -0.26 : 0.28);
+      blade.rotateY(b * 1.4 + rRng() * 0.5);
+      blade.translate(ox + (b === 0 ? 0.1 : -0.1), 0.52, oz);
+      pushGeoPart(reedParts, blade, 0x5c8c42);
+    }
   }
+  let rTotV = 0;
+  for (const p of reedParts) rTotV += p.attributes.position.count;
+  const rPos = new Float32Array(rTotV * 3);
+  const rNorm = new Float32Array(rTotV * 3);
+  const rCol = new Float32Array(rTotV * 3);
+  let rOff = 0;
+  for (const p of reedParts) {
+    const vc = p.attributes.position.count;
+    rPos.set(p.attributes.position.array, rOff * 3);
+    rNorm.set(p.attributes.normal.array, rOff * 3);
+    rCol.set(p.attributes.color.array, rOff * 3);
+    rOff += vc;
+    p.dispose();
+  }
+  const mergedReedGeo = new THREE.BufferGeometry();
+  mergedReedGeo.setAttribute('position', new THREE.BufferAttribute(rPos, 3));
+  mergedReedGeo.setAttribute('normal', new THREE.BufferAttribute(rNorm, 3));
+  mergedReedGeo.setAttribute('color', new THREE.BufferAttribute(rCol, 3));
+
+  const reedSeeds = [
+    // Healing Lagoon shoreline including extended western kennel cove (avoiding river mouths & bridges)
+    { x: 109.5, z: 39.2 }, { x: 120.5, z: 42.2 }, { x: 137.5, z: 48.0 },
+    { x: 150.2, z: 50.0 }, { x: 175.4, z: 55.2 }, { x: 193.0, z: 52.2 },
+    { x: 193.4, z: 36.2 }, { x: 179.0, z: 27.6 }, { x: 145.0, z: 27.2 },
+    // East River banks behind Townhall & east side (clear of all 3 east bridges)
+    { x: 214.0, z: 41.2 }, { x: 244.0, z: 41.5 }, { x: 278.0, z: 43.2 },
+    { x: 306.0, z: 58.0 }, { x: 312.6, z: 96.0 }, { x: 320.4, z: 132.0 },
+    { x: 318.8, z: 174.0 }, { x: 306.8, z: 242.0 },
+    // West River banks extending all the way down to the sea mouth (202, 349)
+    { x: 121.0, z: 92.0 }, { x: 125.6, z: 112.0 }, { x: 119.8, z: 138.0 },
+    { x: 129.0, z: 184.0 }, { x: 131.5, z: 224.0 }, { x: 148.5, z: 284.0 },
+    { x: 171.0, z: 318.0 },
+  ].filter((rs) => !getBridgeAt(rs.x, rs.z, 2.8));
+
+  const reedInst = new THREE.InstancedMesh(mergedReedGeo, reedMat, reedSeeds.length);
+  reedInst.name = 'instancedCattailReeds';
+  reedInst.castShadow = false;
+  reedInst.receiveShadow = true;
+  for (let i = 0; i < reedSeeds.length; i++) {
+    const rs = reedSeeds[i];
+    dummy.position.set(rs.x, -0.06, rs.z);
+    dummy.rotation.set(0, (i * 1.7) % (Math.PI * 2), 0);
+    const sc = 0.88 + (i % 3) * 0.14;
+    dummy.scale.set(sc, sc, sc);
+    dummy.updateMatrix();
+    reedInst.setMatrixAt(i, dummy.matrix);
+  }
+  reedInst.instanceMatrix.needsUpdate = true;
+  group.add(reedInst);
 
   // --- 6. Pushed-Back Tight Mountain Waterfall Cliff at (WATERFALL.x=166, WATERFALL.z=11, z: 2..22) ---
   // Stepped wet sunlit limestone ledges across all 3 tiers (NO dark alcove shadow voids!)
@@ -2233,6 +2331,15 @@ function buildLayer05aWaterfallDry(THREE) {
     { x: cx + 6.6,  y: 2.9,  z: cz + 9.8, sx: 4.4,  sy: 3.9,  sz: 3.8, seed: 114, moss: true },
     { x: cx - 13.6, y: 2.0,  z: cz + 10.6, sx: 4.8, sy: 2.7,  sz: 3.9, seed: 115, moss: true },
     { x: cx + 13.8, y: 2.1,  z: cz + 10.8, sx: 4.9, sy: 2.8,  sz: 3.9, seed: 116, moss: true },
+    // Grey rocky cliff ridge extending west behind Hayvan Kulübesi lagoon (x: 104..145, z: 9..22)
+    { x: 106, y: 4.6,  z: 18, sx: 6.8,  sy: 5.8,  sz: 5.2, seed: 201, moss: true },
+    { x: 114, y: 6.8,  z: 15, sx: 8.2,  sy: 8.4,  sz: 6.0, seed: 202, moss: true },
+    { x: 123, y: 8.4,  z: 13, sx: 9.0,  sy: 10.2, sz: 6.6, seed: 203, moss: true },
+    { x: 132, y: 9.2,  z: 12, sx: 9.4,  sy: 11.2, sz: 6.8, seed: 204, moss: true },
+    { x: 141, y: 8.2,  z: 14, sx: 8.6,  sy: 9.6,  sz: 6.2, seed: 205, moss: true },
+    { x: 118, y: 3.2,  z: 21, sx: 5.6,  sy: 4.0,  sz: 4.4, seed: 206, moss: true },
+    { x: 128, y: 3.6,  z: 21, sx: 6.2,  sy: 4.4,  sz: 4.6, seed: 207, moss: true },
+    { x: 138, y: 3.4,  z: 22, sx: 5.8,  sy: 4.2,  sz: 4.6, seed: 208, moss: true },
   ];
 
   for (const sp of cliffSpecs) {
@@ -2281,11 +2388,17 @@ function buildLayer05aWaterfallDry(THREE) {
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i];
       // Gentle natural downstream bed slope matching river surface to sea level (-0.36)
+      // Tuck outer mossy rim cleanly under golden beach sand near coastZ!
       const slopeY = lerp(0.0, -0.36, p.t);
       const jitter = Math.sin(p.s * 0.31) * 0.04;
       for (let j = 0; j < cLen; j++) {
         const cp = crossProf[j];
-        rPos.push(p.x + p.nx * cp.o, cp.y + slopeY + (j === 3 ? jitter : 0), p.z + p.nz * cp.o);
+        const wx = p.x + p.nx * cp.o;
+        const wz = p.z + p.nz * cp.o;
+        const cZ = visualCoastZ(wx);
+        const beachTuck = smoothstep(cZ - 11.5, cZ - 1.5, wz);
+        const rimDrop = cp.y > -0.1 ? beachTuck * 0.42 : 0;
+        rPos.push(wx, cp.y + slopeY + (j === 3 ? jitter : 0) - rimDrop, wz);
         const spk = (Math.sin(p.x * 1.4 + j * 1.9) * 0.5 + 0.5) * 0.05;
         rCol.push(clamp(cp.c[0] + spk, 0, 1), clamp(cp.c[1] + spk, 0, 1), clamp(cp.c[2] + spk * 0.8, 0, 1));
       }
@@ -2520,9 +2633,9 @@ function buildLayer05bWaterfallWater(THREE, puffTex, glowTex, riverCurves = []) 
   curtainMesh.renderOrder = 4;
   group.add(curtainMesh);
 
-  // --- 2. Asymmetric Multi-Lobed Healing Lagoon Water Surface (exact lagoonSignedField in GLSL!) ---
-  const wMinX = 124;
-  const wMaxX = 204;
+  // --- 2. Asymmetric 4-Lobed Healing Lagoon Water Surface (exact lagoonSignedField in GLSL!) ---
+  const wMinX = 96;
+  const wMaxX = 206;
   const wMinZ = 22;
   const wMaxZ = 60;
   const wStep = 0.9;
@@ -2582,6 +2695,7 @@ function buildLayer05bWaterfallWater(THREE, puffTex, glowTex, riverCurves = []) 
   const l0 = WATERFALL.lobes[0];
   const l1 = WATERFALL.lobes[1];
   const l2 = WATERFALL.lobes[2];
+  const l3 = WATERFALL.lobes[3];
 
   const poolMat = new THREE.ShaderMaterial({
     uniforms: {
@@ -2591,6 +2705,7 @@ function buildLayer05bWaterfallWater(THREE, puffTex, glowTex, riverCurves = []) 
       uLobe0: { value: new THREE.Vector4(l0.x, l0.z, l0.rx, l0.rz) },
       uLobe1: { value: new THREE.Vector4(l1.x, l1.z, l1.rx, l1.rz) },
       uLobe2: { value: new THREE.Vector4(l2.x, l2.z, l2.rx, l2.rz) },
+      uLobe3: { value: new THREE.Vector4(l3.x, l3.z, l3.rx, l3.rz) },
     },
     transparent: true,
     depthWrite: false,
@@ -2619,17 +2734,19 @@ function buildLayer05bWaterfallWater(THREE, puffTex, glowTex, riverCurves = []) 
       uniform vec4 uLobe0;
       uniform vec4 uLobe1;
       uniform vec4 uLobe2;
+      uniform vec4 uLobe3;
       varying vec3 vWorldPos;
       varying float vLagoonField;
 
-      // Exact parity with config.js lagoonSignedField(x, z, 0)
+      // Exact parity with config.js lagoonSignedField(x, z, 0) (4 lobes!)
       float evalLagoonField(vec2 p) {
         float v0 = length((p - uLobe0.xy) / uLobe0.zw) - 1.0;
         float v1 = length((p - uLobe1.xy) / uLobe1.zw) - 1.0;
         float v2 = length((p - uLobe2.xy) / uLobe2.zw) - 1.0;
-        float dMin = min(v0, min(v1, v2));
+        float v3 = length((p - uLobe3.xy) / uLobe3.zw) - 1.0;
+        float dMin = min(min(v0, v1), min(v2, v3));
         const float k = 0.28;
-        float hSum = exp(-(v0 - dMin) / k) + exp(-(v1 - dMin) / k) + exp(-(v2 - dMin) / k);
+        float hSum = exp(-(v0 - dMin) / k) + exp(-(v1 - dMin) / k) + exp(-(v2 - dMin) / k) + exp(-(v3 - dMin) / k);
         float smin = dMin - k * log(max(1e-6, hSum));
         float ang = atan(p.y - uCenter.y, p.x - uCenter.x);
         smin += 0.065 * sin(ang * 3.0 + 0.6) + 0.038 * cos(ang * 5.0 - 0.4);
@@ -2748,7 +2865,11 @@ function buildLayer05bWaterfallWater(THREE, puffTex, glowTex, riverCurves = []) 
   const centerGeo = new THREE.SphereGeometry(0.13, 8, 6);
 
   const lilySpecs = [
-    // West calm cove
+    // West calm cove & extended kennel lagoon cove
+    { x: 112.5, z: 34.0, s: 0.92, flower: 'pink' },
+    { x: 116.8, z: 37.2, s: 0.78, flower: null },
+    { x: 122.4, z: 34.8, s: 0.88, flower: 'ivory' },
+    { x: 126.0, z: 38.4, s: 0.74, flower: null },
     { x: 132.5, z: 42.5, s: 1.02, flower: 'pink' },
     { x: 135.4, z: 46.2, s: 0.82, flower: null },
     { x: 134.2, z: 39.2, s: 0.78, flower: null },
@@ -2923,7 +3044,7 @@ function buildLayer05bWaterfallWater(THREE, puffTex, glowTex, riverCurves = []) 
   let mGuard = 0;
   while (mPlaced < MOTE_COUNT && mGuard < 800) {
     mGuard++;
-    const bx = 128 + aRng() * 72;
+    const bx = 106 + aRng() * 94;
     const bz = 26 + aRng() * 30;
     if (!isInsideLagoon(bx, bz, -2.0)) continue;
     const by = 0.25 + aRng() * 2.6;
@@ -3555,6 +3676,8 @@ function buildLayer06Pier(THREE, woodTex, glowTex) {
   pierGlow.position.set(lanternX, lanternY, lzPost);
   pierGlow.scale.set(3.8, 3.8, 3.8);
   pierRoot.add(pierGlow);
+
+  mergeStaticGroupByMaterial(THREE, pierRoot);
 
   // 5. Charming Oared Wooden Sandal (boatMesh) moored in world coords at BOAT_DOCK ({ x: 368, z: 278 })
   const boatMesh = createCurvedRowboat(THREE, woodTex, darkWoodTex, glowTex);

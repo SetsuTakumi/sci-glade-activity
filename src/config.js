@@ -82,9 +82,10 @@ export const WATERFALL = {
   swimEntryX: 166,
   swimEntryZ: 58,
   lobes: [
-    { x: 160, z: 37, rx: 21.0, rz: 12.5 },
-    { x: 182, z: 44, rx: 18.5, rz: 12.5 },
-    { x: 143, z: 44, rx: 14.5, rz: 10.0 },
+    { x: 162, z: 37,   rx: 21.0, rz: 12.5 },
+    { x: 183, z: 44,   rx: 18.0, rz: 12.5 },
+    { x: 138, z: 38,   rx: 17.5, rz: 10.5 },
+    { x: 117, z: 34.5, rx: 11.5, rz: 7.8  }, // West shore reaches x=105.5 right beside Hayvan Kulübesi!
   ],
 };
 
@@ -121,41 +122,46 @@ export function isInsideLagoon(x, z, pad = 0) {
 export const RIVERS = [
   {
     id: 'river_east',
-    halfW: 2.8,
+    halfW: 2.7,
     points: [
-      [195, 45],
-      [216, 68],
-      [224, 96],
-      [298, 108],
-      [318, 146],
-      [314, 196],
-      [298, 256],
+      [196, 40],
+      [228, 38],
+      [260, 37],     // Directly behind Belediye Binası (260, 66)!
+      [298, 42],
+      [315, 76],
+      [316.6, 115.2],// Market road bridge
+      [317.8, 149.5],// Arcade road bridge
+      [315, 190],
+      [311.5, 222.5],// Pier road bridge
+      [298, 262],    // Into the sea past coastZ(298) ~ 254
     ],
   },
   {
     id: 'river_west',
     halfW: 2.3,
     points: [
-      [136, 45],
-      [124, 74],
-      [122, 116],
-      [126, 162],
+      [132, 43],
+      [130.5, 55.5], // New RED bridge east of Hayvan Kulübesi!
+      [124, 82],
+      [122, 118],
+      [125.0, 158.5],// Blacksmith-Halısaha road bridge
       [134, 208],
-      [142, 265],
+      [142.0, 265.6],// Amphitheater-Camp road bridge
       [162, 306],
       [184, 333],
-      [202, 347],
+      [202, 349],    // Into the sea past coastZ(202) ~ 342.4
     ],
   },
 ];
 
-// 5 Arched Stone & Timber Walkable Footbridges where roads cross the meandering rivers
+// 6 Arched Stone & Timber Walkable Footbridges mathematically aligned to EVERY road-river crossing
 export const BRIDGES = [
-  { id: 'bridge_nw_lagoon', x: 124.2, z: 71.0,  angle: 0.08,  len: 9.8,  halfW: 4.5, archH: 0.82 },
-  { id: 'bridge_west_smith',x: 125.0, z: 158.0, angle: -0.05, len: 9.5,  halfW: 4.4, archH: 0.80 },
-  { id: 'bridge_east_main', x: 317.8, z: 149.0, angle: 0.02,  len: 10.6, halfW: 4.7, archH: 0.86 },
-  { id: 'bridge_east_se',   x: 311.5, z: 204.0, angle: 0.58,  len: 10.4, halfW: 4.5, archH: 0.84 },
-  { id: 'bridge_sw_camp',   x: 142.0, z: 265.6, angle: -0.54, len: 10.4, halfW: 4.6, archH: 0.82 },
+  { id: 'bridge_nw_lagoon',   x: 130.5, z: 55.5,  angle: 0.11,  len: 10.6, halfW: 4.7, archH: 0.82 },
+  { id: 'bridge_west_smith',  x: 125.0, z: 158.5, angle: 0.185, len: 10.6, halfW: 4.7, archH: 0.80 },
+  { id: 'bridge_sw_camp',     x: 142.0, z: 265.6, angle: -0.54, len: 10.8, halfW: 4.8, archH: 0.82 },
+  { id: 'bridge_east_market', x: 316.6, z: 115.2, angle: -0.41, len: 10.8, halfW: 4.7, archH: 0.84 },
+  { id: 'bridge_east_main',   x: 317.8, z: 149.5, angle: 0.02,  len: 10.8, halfW: 4.8, archH: 0.86 },
+  { id: 'bridge_east_se',     x: 311.5, z: 222.5, angle: 0.98,  len: 11.4, halfW: 4.8, archH: 0.85 },
 ];
 
 export function distToSegment(px, pz, ax, az, bx, bz) {
@@ -252,9 +258,11 @@ export const ROADS = [
   { ax: 392, az: 216, bx: 332, bz: 242, halfW: 4.6 },
   // Plaza NW to Healing Lagoon stepping stones (166, 58)
   { ax: 242, az: 132, bx: 166, bz: 60,  halfW: 4.6 },
-  // Lagoon shore to Hayvan Kulübesi & top-left Homestead (over bridge_nw_lagoon at x=124.2, z=71)
-  { ax: 166, az: 60,  bx: 96,  bz: 44,  halfW: 4.2 },
-  { ax: 96,  az: 44,  bx: 37,  bz: 43,  halfW: 4.6 },
+  // Lagoon shore to Hayvan Kulübesi & top-left Homestead (over new RED bridge_nw_lagoon at 130.5, 55.5)
+  { ax: 166, az: 60.0, bx: 135, bz: 56.0, halfW: 4.4 },
+  { ax: 135, az: 56.0, bx: 126, bz: 55.0, halfW: 4.4 },
+  { ax: 126, az: 55.0, bx: 96,  bz: 46.5, halfW: 4.3 },
+  { ax: 96,  az: 46.5, bx: 37,  bz: 43.5, halfW: 4.6 },
   // Walkable lane between Homestead & 50-plot Farm down to Halısaha!
   { ax: 37,  az: 46,  bx: 74,  bz: 54,  halfW: 4.2 },
   { ax: 74,  az: 54,  bx: 74,  bz: 136, halfW: 4.5 },
@@ -389,10 +397,11 @@ export const WALLS = [
 // Custom rustic timber fences matching the exact user-drawn layout around Farm & Hayvan Kulübesi
 export const CUSTOM_FENCES = [
   // L-fence along bottom (South) & right (East) edges of the 50-plot Farm
-  { id: 'farm_south_fence',    ax: 17.5, az: 81.4, bx: 68.6,  bz: 81.4 },
-  { id: 'farm_east_fence',     ax: 68.6, az: 81.4, bx: 68.6,  bz: 56.0 },
-  // Horizontal fence from NW corner post of bridge_nw_lagoon straight left toward main dirt road
-  { id: 'kennel_bridge_fence', ax: 81.0, az: 68.4, bx: 119.8, bz: 66.6 },
+  { id: 'farm_south_fence',      ax: 17.5,  az: 81.4, bx: 68.6,  bz: 81.4 },
+  { id: 'farm_east_fence',       ax: 68.6,  az: 81.4, bx: 68.6,  bz: 56.0 },
+  // Purple fence south of the kennel road connecting into the SW post of the new RED bridge (125.6, 59.4)
+  { id: 'kennel_purple_fence_a', ax: 80.5,  az: 54.0, bx: 113.5, bz: 54.6 },
+  { id: 'kennel_purple_fence_b', ax: 113.5, az: 54.6, bx: 125.6, bz: 59.4 },
 ];
 
 export function isRoadOrPlaza(x, z, pad = 0) {
@@ -520,8 +529,8 @@ export function isBlockedForPlayer(x, z, radius = 1.6) {
   // Sea water unless on the diagonal wooden pier
   if (isSeaWater(x, z) && !isOnPier(x, z)) return true;
 
-  // Meandering rivers blocked UNLESS walking over one of the 4 arched footbridges!
-  if (isInsideRiver(x, z, -0.3) && !getBridgeAt(x, z, 0.4)) return true;
+  // Meandering rivers blocked UNLESS walking over one of the 6 arched footbridges!
+  if (isInsideRiver(x, z, -0.3) && !getBridgeAt(x, z, 0.9)) return true;
 
   // Circular Plaza Stone Wall (open wherever a road intersects!)
   const pDist = Math.hypot(x - PLAZA.x, z - PLAZA.z);
@@ -530,9 +539,10 @@ export function isBlockedForPlayer(x, z, radius = 1.6) {
     if (!isPlazaWallGap(angle)) return true;
   }
 
-  // Pushed-back waterfall cliff & asymmetric multi-lobed lagoon (swim mode bypasses in main.js)
+  // Pushed-back waterfall cliff, northern grey rocky ridge & asymmetric 4-lobed lagoon
   if (isInsideLagoon(x, z, 0.05)) return true;
   if (Math.hypot(x - WATERFALL.x, z - WATERFALL.z) <= 10.5) return true;
+  if (x >= 103 && x <= 178 && z <= 22.5) return true;
 
   for (const b of BUILDINGS) {
     if (b.id === 'wheel' || b.id === 'questboard') {

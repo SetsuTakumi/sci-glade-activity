@@ -2,7 +2,7 @@
 // Procedural hand-painted alpha leaf-cluster trees, forked curved trunks, blossom oaks,
 // drooping painted pine-bough trees, feathery blossom bushes, lupine flower spires,
 // fallen petals, 20k velvet watercolor grass ribbon carpet, dense border forest & weather.
-import * as THREE_MOD from '../vendor/three.module.min.js?v=3d5';
+import * as THREE_MOD from '../vendor/three.module.min.js?v=3d6';
 import {
   isRoadOrPlaza,
   isBuildingFootprint,
@@ -20,9 +20,10 @@ import {
   coastZ,
   BUILDINGS,
   WALLS,
+  CUSTOM_FENCES,
   WATERFALL,
   FARM_PLOT,
-} from './config.js?v=3d5';
+} from './config.js?v=3d6';
 
 const CHUNK_COLS = 10;
 const CHUNK_ROWS = 7;
@@ -951,7 +952,10 @@ function isValidBushSpot(x, z) {
 }
 
 function isValidInteriorTreeSpot(x, z) {
-  if (x < 34 || x > WORLD_W - 34 || z < 34 || z > 312) return false;
+  // Keep town interior hero trees clear of perimeter fences & all 4 map corners!
+  if (x < 46 || x > WORLD_W - 46 || z < 46 || z > 304) return false;
+  if (Math.hypot(x - 18, z - 18) < 54 || Math.hypot(x - 496, z - 18) < 54) return false;
+  if (Math.hypot(x - 18, z - 332) < 54 || Math.hypot(x - 496, z - 216) < 54) return false;
   if (z >= coastZ(x) - 16.0) return false;
   if (isGarageRaceRoad(x, z, 3.2)) return false;
   if (isInsideRiver(x, z, 3.8)) return false;
@@ -1256,8 +1260,8 @@ function createLeafClusterCrownGeo(T, skeleton, seed, detail = 'hero', paletteKi
   const GOLDEN_ANGLE = 2.39996323;
   const zAxis = new T.Vector3(0, 0, 1);
 
-  const puffCount = detail === 'hero' ? 9 : detail === 'inner' ? 8 : 7;
-  const cardsPerPuff = detail === 'hero' ? 10 : detail === 'inner' ? 7 : 5;
+  const puffCount = detail === 'hero' ? 9 : detail === 'inner' ? 7 : 4;
+  const cardsPerPuff = detail === 'hero' ? 10 : detail === 'inner' ? 6 : 3;
   const cardSegs = detail === 'hero' ? 2 : 1;
   const coreSegW = detail === 'hero' ? 8 : 6;
   const coreSegH = detail === 'hero' ? 5 : detail === 'inner' ? 4 : 3;
@@ -1272,39 +1276,40 @@ function createLeafClusterCrownGeo(T, skeleton, seed, detail = 'hero', paletteKi
   const cMidBlossom = new T.Color('#b6d89c');
   const workC = new T.Color();
 
-  // Construct 7–9 plump spherical sub-canopy puffs anchored around branch tips
+  // Construct 7–9 asymmetric flattened cloud-tier puffs so warm wooden boughs peek beneath!
+  const puffSY = detail === 'outer' ? 0.68 : 0.72;
   const puffs = [];
   // Apex dome puff
   puffs.push({
     cx: crownCenter.x + (rng() - 0.5) * 0.25,
-    cy: crownCenter.y + 1.08 + (rng() - 0.5) * 0.18,
+    cy: crownCenter.y + 1.02 + (rng() - 0.5) * 0.18,
     cz: crownCenter.z + (rng() - 0.5) * 0.25,
-    r: detail === 'hero' ? 2.02 : 2.16,
-    sy: 0.88,
+    r: detail === 'hero' ? 2.12 : 2.22,
+    sy: puffSY,
   });
   // Main forked branch-tip puffs
   for (let b = 1; b < branchTips.length && puffs.length < puffCount; b++) {
     const bt = branchTips[b];
     puffs.push({
-      cx: bt.x,
-      cy: bt.y + 0.18 + (rng() - 0.5) * 0.24,
-      cz: bt.z,
-      r: (1.68 + rng() * 0.34) * (detail === 'outer' ? 1.14 : 1.0),
-      sy: 0.84 + rng() * 0.10,
+      cx: bt.x * 1.06,
+      cy: bt.y + 0.16 + (rng() - 0.5) * 0.22,
+      cz: bt.z * 1.06,
+      r: (1.76 + rng() * 0.36) * (detail === 'outer' ? 1.12 : 1.0),
+      sy: 0.68 + rng() * 0.08,
     });
   }
-  // Mid-shoulder & lower-accent puffs filling the crown into a plump rounded cloud
+  // Mid-shoulder & lower-accent puffs filling the crown into an organic layered cloud
   while (puffs.length < puffCount) {
     const idx = puffs.length - branchTips.length;
     const az = idx * 1.98 + rng() * 0.45 + 0.6;
-    const dist = idx < 3 ? 1.65 + rng() * 0.52 : 1.38 + rng() * 0.45;
-    const yOff = idx < 3 ? 0.26 + (rng() - 0.5) * 0.38 : -0.52 + (rng() - 0.5) * 0.24;
+    const dist = idx < 3 ? 1.72 + rng() * 0.56 : 1.44 + rng() * 0.48;
+    const yOff = idx < 3 ? 0.22 + (rng() - 0.5) * 0.34 : -0.44 + (rng() - 0.5) * 0.22;
     puffs.push({
       cx: crownCenter.x + Math.cos(az) * dist,
       cy: crownCenter.y + yOff,
       cz: crownCenter.z + Math.sin(az) * dist,
-      r: (1.42 + rng() * 0.36) * (detail === 'outer' ? 1.18 : 1.0),
-      sy: 0.82 + rng() * 0.12,
+      r: (1.46 + rng() * 0.36) * (detail === 'outer' ? 1.14 : 1.0),
+      sy: 0.68 + rng() * 0.08,
     });
   }
 
@@ -1513,6 +1518,30 @@ function createPineBoughCrownGeo(T, pineSkel, seed, detail = 'hero') {
   const tmpEuler = new T.Euler();
   const tmpQuat = new T.Quaternion();
   const tmpLocal = new T.Vector3();
+
+  // Plump dark-evergreen inner cushion tiers so spruce/pines look lush & full (never thin ribs!)
+  for (let ti = 0; ti < tiers.length; ti++) {
+    const tr = tiers[ti];
+    const baseY = height * tr.yFrac;
+    const baseX = bendX * tr.yFrac;
+    const baseZ = bendZ * tr.yFrac;
+    const cush = new T.SphereGeometry(tr.boughL * 0.46, 7, 4);
+    cush.scale(1.0, 0.52, 1.0);
+    cush.translate(baseX, baseY + 0.08, baseZ);
+    const uvAttr = cush.attributes.uv;
+    for (let u = 0; u < uvAttr.count; u++) uvAttr.setXY(u, 0.38 + uvAttr.getX(u) * 0.24, 0.38 + uvAttr.getY(u) * 0.24);
+    const cArr = new Float32Array(cush.attributes.position.count * 3);
+    const aArr = new Float32Array(cush.attributes.position.count);
+    for (let v = 0; v < cush.attributes.position.count; v++) {
+      cArr[v * 3] = cShadow.r * 0.92;
+      cArr[v * 3 + 1] = cShadow.g * 0.98;
+      cArr[v * 3 + 2] = cShadow.b * 0.92;
+      aArr[v] = 0.55;
+    }
+    cush.setAttribute('color', new T.BufferAttribute(cArr, 3));
+    cush.setAttribute('aPuffAO', new T.BufferAttribute(aArr, 1));
+    parts.push(cush);
+  }
 
   for (let ti = 0; ti < tiers.length; ti++) {
     const tr = tiers[ti];
@@ -1916,17 +1945,17 @@ function createWildflowerBlossomClumpGeo(T) {
 }
 
 // ---------------------------------------------------------------------------
-// Minecraft "Grassier Grass" Multi-Archetype 3D Meadow Tufts (4 Distinct Species!)
-// ZERO alpha cutouts — slender tapered 1-tri/2-tri blades blend seamlessly at 60 FPS!
+// Minecraft "Grassier Grass" High-Contrast Dense 3D Meadow Tufts (4 Species!)
+// Deep emerald roots -> lush mid-emerald -> bright sunlit chartreuse/mint tips!
 // ---------------------------------------------------------------------------
 function makeGrassArchetypeGeo(T, seed, kind) {
   const rng = createRng(seed);
-  const cRoot = new T.Color('#5a8c44');
-  const cMidA = new T.Color('#7fb554');
-  const cMidB = new T.Color('#95cb60');
-  const cTipA = new T.Color('#b4da6e');
-  const cTipB = new T.Color('#d2ea82');
-  const cDryTip = new T.Color('#cbd874');
+  const cRoot = new T.Color('#2b5924');
+  const cMidA = new T.Color('#5ca63a');
+  const cMidB = new T.Color('#74be4a');
+  const cTipA = new T.Color('#d4f482');
+  const cTipB = new T.Color('#e5f896');
+  const cDryTip = new T.Color('#dde472');
   const tmpC = new T.Color();
   const GOLDEN = 2.39996323;
 
@@ -1936,9 +1965,9 @@ function makeGrassArchetypeGeo(T, seed, kind) {
   const idxList = [];
   let vCursor = 0;
 
-  const pushVert = (x, y, z, cObj) => {
+  const pushVert = (x, y, z, cObj, nx = 0, ny = 1, nz = 0) => {
     posList.push(x, y, z);
-    normList.push(0, 1, 0);
+    normList.push(nx, ny, nz);
     colList.push(cObj.r, cObj.g, cObj.b);
     return vCursor++;
   };
@@ -1954,96 +1983,96 @@ function makeGrassArchetypeGeo(T, seed, kind) {
     tmpC.copy(cTipA).lerp(cTipB, tipMix);
     if (dryMix > 0) tmpC.lerp(cDryTip, dryMix);
     const tipCol = tmpC.clone();
+    // Slight 3D normal splay (0.26 outward + 0.74 up) so blades pop crisply against the meadow!
+    const nx = fwdX * 0.26, ny = 0.74, nz = fwdZ * 0.26;
+    const nl = Math.hypot(nx, ny, nz) || 1;
+    const snx = nx / nl, sny = ny / nl, snz = nz / nl;
 
-    const v0 = pushVert(bx - rX * hw, -0.02, bz - rZ * hw, cRoot);
-    const v1 = pushVert(bx + rX * hw, -0.02, bz + rZ * hw, cRoot);
+    const v0 = pushVert(bx - rX * hw, -0.02, bz - rZ * hw, cRoot, 0, 1, 0);
+    const v1 = pushVert(bx + rX * hw, -0.02, bz + rZ * hw, cRoot, 0, 1, 0);
     if (!twoSeg) {
-      const v2 = pushVert(bx + fwdX * arch + rX * sideCurl, h, bz + fwdZ * arch + rZ * sideCurl, tipCol);
+      const v2 = pushVert(bx + fwdX * arch + rX * sideCurl, h, bz + fwdZ * arch + rZ * sideCurl, tipCol, snx, sny, snz);
       idxList.push(v0, v1, v2);
     } else {
-      const hwMid = hw * 0.52;
+      const hwMid = hw * 0.56;
       const midOff = arch * 0.36;
-      const v2 = pushVert(bx + fwdX * midOff + rX * (sideCurl * 0.3 - hwMid), h * 0.56, bz + fwdZ * midOff + rZ * (sideCurl * 0.3 - hwMid), midCol);
-      const v3 = pushVert(bx + fwdX * midOff + rX * (sideCurl * 0.3 + hwMid), h * 0.56, bz + fwdZ * midOff + rZ * (sideCurl * 0.3 + hwMid), midCol);
-      const v4 = pushVert(bx + fwdX * arch + rX * sideCurl, h * 0.94, bz + fwdZ * arch + rZ * sideCurl, tipCol);
+      const v2 = pushVert(bx + fwdX * midOff + rX * (sideCurl * 0.3 - hwMid), h * 0.56, bz + fwdZ * midOff + rZ * (sideCurl * 0.3 - hwMid), midCol, snx, sny, snz);
+      const v3 = pushVert(bx + fwdX * midOff + rX * (sideCurl * 0.3 + hwMid), h * 0.56, bz + fwdZ * midOff + rZ * (sideCurl * 0.3 + hwMid), midCol, snx, sny, snz);
+      const v4 = pushVert(bx + fwdX * arch + rX * sideCurl, h * 0.96, bz + fwdZ * arch + rZ * sideCurl, tipCol, snx, sny, snz);
       idxList.push(v0, v1, v2, v1, v3, v2, v2, v3, v4);
     }
   };
 
   if (kind === 'short') {
-    // 9 slender short ground-hugging carpet blades eliminating bare gaps
     for (let b = 0; b < 9; b++) {
       const az = b * GOLDEN + (rng() - 0.5) * 0.55;
       const rad = 0.08 + rng() * 0.44;
       addThinBlade(
         Math.cos(az) * rad, Math.sin(az) * rad,
-        0.25 + rng() * 0.31,
-        0.022 + rng() * 0.014,
-        0.10 + rng() * 0.16,
+        0.42 + rng() * 0.40,
+        0.028 + rng() * 0.016,
+        0.12 + rng() * 0.18,
         az + (rng() - 0.5) * 0.9,
-        (rng() - 0.5) * 0.12,
+        (rng() - 0.5) * 0.14,
         false, 0
       );
     }
   } else if (kind === 'med') {
-    // 8 thin arching feathery mid-height meadow blades
     for (let b = 0; b < 8; b++) {
       const az = b * GOLDEN + (rng() - 0.5) * 0.48;
       const rad = 0.06 + rng() * 0.36;
       addThinBlade(
         Math.cos(az) * rad, Math.sin(az) * rad,
-        0.62 + rng() * 0.53,
-        0.026 + rng() * 0.016,
-        0.20 + rng() * 0.28,
+        0.88 + rng() * 0.64,
+        0.032 + rng() * 0.018,
+        0.24 + rng() * 0.32,
         az + (rng() - 0.5) * 0.75,
-        (rng() - 0.5) * 0.18,
+        (rng() - 0.5) * 0.20,
         b < 4, rng() < 0.25 ? 0.35 : 0
       );
     }
   } else if (kind === 'tall') {
-    // 7 asymmetric wild fescue blades + tall wispy golden-lime stalks (Grassier Grass!)
     for (let b = 0; b < 7; b++) {
       const az = b * GOLDEN + (rng() - 0.5) * 0.45;
       const rad = 0.05 + rng() * 0.32;
       const isHero = b < 3;
       addThinBlade(
         Math.cos(az) * rad, Math.sin(az) * rad,
-        isHero ? (1.28 + rng() * 0.64) : (0.86 + rng() * 0.42),
-        isHero ? (0.025 + rng() * 0.014) : (0.028 + rng() * 0.012),
-        isHero ? (0.34 + rng() * 0.36) : (0.20 + rng() * 0.24),
+        isHero ? (1.45 + rng() * 1.00) : (0.98 + rng() * 0.52),
+        isHero ? (0.032 + rng() * 0.016) : (0.034 + rng() * 0.014),
+        isHero ? (0.38 + rng() * 0.42) : (0.24 + rng() * 0.28),
         az + (rng() - 0.5) * 0.6,
-        (rng() - 0.5) * 0.24,
+        (rng() - 0.5) * 0.28,
         true, isHero ? 0.55 : 0.18
       );
     }
   } else {
-    // 'clover': 5 thin micro-blades + 3 low angled broad clover/meadow leaflets
     for (let b = 0; b < 5; b++) {
       const az = b * GOLDEN + (rng() - 0.5) * 0.6;
       const rad = 0.08 + rng() * 0.36;
       addThinBlade(
         Math.cos(az) * rad, Math.sin(az) * rad,
-        0.22 + rng() * 0.36,
-        0.024 + rng() * 0.012,
-        0.10 + rng() * 0.14,
+        0.38 + rng() * 0.47,
+        0.030 + rng() * 0.014,
+        0.12 + rng() * 0.16,
         az + (rng() - 0.5) * 0.8,
-        (rng() - 0.5) * 0.1,
+        (rng() - 0.5) * 0.12,
         false, 0
       );
     }
-    const cloverCol = new T.Color('#6ba650');
-    const cloverTip = new T.Color('#a4d46c');
+    const cloverCol = new T.Color('#4d8e38');
+    const cloverTip = new T.Color('#9cd662');
     for (let l = 0; l < 3; l++) {
       const ang = (l / 3) * Math.PI * 2 + rng() * 0.5;
       const cx = Math.cos(ang) * (0.18 + rng() * 0.14);
       const cz = Math.sin(ang) * (0.18 + rng() * 0.14);
-      const cy = 0.20 + rng() * 0.12;
+      const cy = 0.28 + rng() * 0.18;
       const rX = -Math.sin(ang), rZ = Math.cos(ang);
       const fX = Math.cos(ang), fZ = Math.sin(ang);
-      const v0 = pushVert(cx, cy - 0.03, cz, cloverCol);
-      const v1 = pushVert(cx + rX * 0.13 + fX * 0.08, cy + 0.05, cz + rZ * 0.13 + fZ * 0.08, cloverTip);
-      const v2 = pushVert(cx - rX * 0.13 + fX * 0.08, cy + 0.05, cz - rZ * 0.13 + fZ * 0.08, cloverTip);
-      const v3 = pushVert(cx + fX * 0.24, cy + 0.02, cz + fZ * 0.24, cloverTip);
+      const v0 = pushVert(cx, cy - 0.03, cz, cloverCol, 0, 1, 0);
+      const v1 = pushVert(cx + rX * 0.16 + fX * 0.10, cy + 0.06, cz + rZ * 0.16 + fZ * 0.10, cloverTip, 0, 1, 0);
+      const v2 = pushVert(cx - rX * 0.16 + fX * 0.10, cy + 0.06, cz - rZ * 0.16 + fZ * 0.10, cloverTip, 0, 1, 0);
+      const v3 = pushVert(cx + fX * 0.28, cy + 0.02, cz + fZ * 0.28, cloverTip, 0, 1, 0);
       idxList.push(v0, v1, v3, v0, v3, v2);
     }
   }
@@ -2330,6 +2359,40 @@ function buildBackdropHills(T) {
     mesh.receiveShadow = false;
     group.add(mesh);
   }
+
+  // Layer D: 18 Rugged Faceted Grey-Limestone Mountain Peaks & Cliff Crags (MERGED into 1 draw call!)
+  const peakSpecs = [
+    [-110, -86, 46, 56, 42], [-42, -96, 52, 68, 44], [36, -102, 58, 74, 48],
+    [118, -94, 54, 66, 44],  [192, -106, 62, 78, 50], [268, -112, 64, 82, 52],
+    [348, -104, 58, 72, 48], [428, -98, 54, 64, 44],  [508, -92, 50, 58, 42],
+    [584, -76, 46, 52, 40],  [-116, 12, 40, 46, 44],  [-118, 118, 42, 44, 48],
+    [-112, 224, 40, 42, 44], [-102, 316, 38, 36, 42], [588, 16, 42, 48, 44],
+    [594, 96, 40, 42, 44],   [590, 168, 36, 34, 38],  [10, -162, 72, 92, 58],
+  ];
+  const mParts = [];
+  const mRng = createRng(0x709911);
+  for (let i = 0; i < peakSpecs.length; i++) {
+    const [px, pz, rx, ry, rz] = peakSpecs[i];
+    const g = new T.ConeGeometry(1.0, 1.0, 7 + (i % 3), 2);
+    g.translate(0, 0.5, 0);
+    const p = g.attributes.position;
+    for (let v = 0; v < p.count; v++) {
+      const vx = p.getX(v), vy = p.getY(v), vz = p.getZ(v);
+      const ridge = 1.0 + 0.24 * Math.sin(vx * 3.8 + i) * Math.cos(vz * 3.4 - i * 0.7) + (mRng() - 0.5) * 0.14;
+      p.setXYZ(v, vx * rx * ridge, vy * ry, vz * rz * ridge);
+    }
+    g.rotateY(i * 0.9);
+    g.translate(px, -3.5, pz);
+    g.computeVertexNormals();
+    paintGeometryGradient(T, g, '#4e5b52', '#7a807e', i % 3 === 0 ? '#dbe2e4' : '#a8aeac', -3.5, ry - 3.5);
+    mParts.push(g);
+  }
+  const mergedPeaksGeo = mergeIndexedGeometries(T, mParts);
+  const peaksMesh = new T.Mesh(mergedPeaksGeo, mat);
+  peaksMesh.name = 'backdrop_mountain_peaks';
+  peaksMesh.castShadow = false;
+  peaksMesh.receiveShadow = false;
+  group.add(peaksMesh);
 
   return group;
 }
@@ -2817,13 +2880,13 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
   // =========================================================================
   const rng10 = createRng(0x10f011a6);
 
-  // 10A. Minecraft "Grassier Grass" Dense Multi-Species Meadow (~56,000 tufts / 4 varied archetypes!)
+  // 10A. Minecraft "Grassier Grass" High-Contrast Dense Multi-Species Meadow (~68,000 tufts!)
   const grassCandidates = [];
-  const grassStep = 1.02;
-  for (let z = 23.0; z <= 332.5; z += grassStep) {
-    for (let x = 23.0; x <= WORLD_W - 23.0; x += grassStep) {
-      const jx = x + (rng10() - 0.5) * 0.96;
-      const jz = z + (rng10() - 0.5) * 0.96;
+  const grassStep = 0.90;
+  for (let z = 20.0; z <= 332.5; z += grassStep) {
+    for (let x = 20.0; x <= WORLD_W - 20.0; x += grassStep) {
+      const jx = x + (rng10() - 0.5) * 0.86;
+      const jz = z + (rng10() - 0.5) * 0.86;
       if (!isAllowedGrassSpot(jx, jz)) continue;
 
       const patch = fbm2D(jx, jz, 0.032, 701);
@@ -2839,7 +2902,7 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
   }
 
   grassCandidates.sort((a, b) => b.score - a.score);
-  const TARGET_GRASS = 56000;
+  const TARGET_GRASS = 68000;
   const grassSpots = grassCandidates.slice(0, Math.min(TARGET_GRASS, grassCandidates.length));
 
   const grassMat = new T.MeshLambertMaterial({
@@ -2940,11 +3003,21 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
       prio: 0.93,
     });
   }
-  for (let k = 0; k < 260; k++) {
+  // Extra bush seeds along CUSTOM_FENCES & perimeter fences for lush edge framing!
+  for (let i = 0; i < CUSTOM_FENCES.length; i++) {
+    const f = CUSTOM_FENCES[i];
+    const len = Math.hypot(f.bx - f.ax, f.bz - f.az);
+    const n = Math.max(3, Math.round(len / 8));
+    for (let k = 0; k <= n; k++) {
+      const t = k / n;
+      bushSeeds.push({ x: lerp(f.ax, f.bx, t), z: lerp(f.az, f.bz, t) + 1.8, prio: 0.90 });
+    }
+  }
+  for (let i = 0; i < 420; i++) {
     bushSeeds.push({
-      x: 30 + rng10() * (WORLD_W - 60),
-      z: 30 + rng10() * 290,
-      prio: 0.35 + rng10() * 0.4,
+      x: 24 + rng10() * (WORLD_W - 48),
+      z: 24 + rng10() * 296,
+      prio: 0.42 + rng10() * 0.45,
     });
   }
   for (let i = 0; i < bushSeeds.length; i++) {
@@ -2955,12 +3028,12 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
   bushSeeds.sort((a, b) => b.prio - a.prio);
 
   const chosenBushes = [];
-  for (let i = 0; i < bushSeeds.length && chosenBushes.length < 76; i++) {
+  for (let i = 0; i < bushSeeds.length && chosenBushes.length < 175; i++) {
     const cand = bushSeeds[i];
     if (!isValidBushSpot(cand.x, cand.z)) continue;
     let tooClose = false;
     for (let j = 0; j < chosenBushes.length; j++) {
-      if (Math.hypot(cand.x - chosenBushes[j].x, cand.z - chosenBushes[j].z) < 4.2) {
+      if (Math.hypot(cand.x - chosenBushes[j].x, cand.z - chosenBushes[j].z) < 3.1) {
         tooClose = true;
         break;
       }
@@ -3025,7 +3098,7 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
     const tag = bIdx === 1 ? 'strand_bushes_blossom' : 'strand_bushes_leaf';
     for (let v = 0; v < 3; v++) {
       addChunkedInstancedMeshes(T, layer10_foliage, bushBuckets[bIdx][v], strandBushGeos[v], mat, `${tag}_v${v}`, {
-        castShadow: true,
+        castShadow: false,
         receiveShadow: false,
         windPad: 0.95,
         getMatrix(it, d) {
@@ -3303,12 +3376,12 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
 
   const innerBorderTrees = [];
   const outerBorderTrees = [];
-  const borderHash = createSpatialHash(8.5);
-  const MAX_BORDER_TREES = 1320;
+  const borderHash = createSpatialHash(7.5);
+  const MAX_BORDER_TREES = 1850;
 
   function isWaterfallFrameOpen(x, z) {
-    if (Math.hypot((x - WATERFALL.x) / 28.0, (z - WATERFALL.z) / 26.0) < 1.0) return true;
-    if (Math.abs(x - WATERFALL.x) < 23.0 && z > -8 && z < 52) return true;
+    // Keep extended Grey Cliff ridge + Waterfall + 4-lobe Lagoon open (x: 98..190, z: -8..52)
+    if (x >= 98 && x <= 190 && z >= -8 && z <= 52) return true;
     return false;
   }
 
@@ -3317,18 +3390,17 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
     if (isGarageRaceRoad(x, z, 2.5)) return false; // clean tunnel gap for South-then-East garage road!
     if (isInsideRiver(x, z, 2.2)) return false;
     if (isInsideLagoon(x, z, 4.0)) return false;
-    if (isCabinPaddock(x, z, 2.5)) return false;
-    if (isHomesteadFarmLane(x, z, 2.5)) return false;
-    if (x > 492 && z > 216) return false;
+    if (x > 498 && z > 214) return false;
     if (x > 180 && z >= coastZ(x) - 4.0) return false;
     if (isWallFootprint(x, z, 1.5) || isRoadOrPlaza(x, z, 2.0) || isBuildingFootprint(x, z, 2.4)) {
       return false;
     }
 
-    const inNorth = z >= -6.0 && z < 24.0 && x >= -8.0 && x <= 526.0;
-    const inWest = x >= -8.0 && x < 24.0 && z >= -6.0 && z <= 346.0;
-    const inEast = x > 496.0 && x <= 528.0 && z >= -6.0 && z <= 216.0;
-    const inSW = x >= -8.0 && x < 176.0 && z > 328.0 && z <= 350.0;
+    // STRICT FENCE RULE: ZERO border trees INSIDE the perimeter fence (z<=14.6 N, x<=14.6 W, x>=499.6 E, z>=335.6 SW)!
+    const inNorth = z >= -8.0 && z <= 14.6 && x >= -10.0 && x <= 526.0;
+    const inWest  = x >= -10.0 && x <= 14.6 && z >= -8.0 && z <= 348.0;
+    const inEast  = x >= 499.6 && x <= 528.0 && z >= -8.0 && z <= 214.0;
+    const inSW    = x >= -10.0 && x < 176.0 && z >= 335.6 && z <= 350.0;
     return inNorth || inWest || inEast || inSW;
   }
 
@@ -3381,15 +3453,15 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
 
   const totalBorder = () => innerBorderTrees.length + outerBorderTrees.length;
 
-  // Tier 1: Tight lush inner leaf-cluster wall around 520×340 perimeter (~5.2 spacing)
-  for (let z = -5.0; z <= 348.0; z += 5.4) {
-    for (let x = -7.0; x <= 527.0; x += 5.4) {
-      if (x >= 24 && x <= 496 && z >= 24 && !(x < 180 && z > 328)) continue;
+  // Tier 1: Teeming tight wall of trees RIGHT OUTSIDE the fence (3.8u spacing!)
+  for (let z = -7.0; z <= 348.0; z += 3.8) {
+    for (let x = -9.0; x <= 527.0; x += 3.8) {
+      if (x > 14.6 && x < 499.6 && z > 14.6 && z < 335.6) continue;
       if (totalBorder() >= MAX_BORDER_TREES) break;
-      const jx = x + (rng11() - 0.5) * 3.4;
-      const jz = z + (rng11() - 0.5) * 3.4;
+      const jx = x + (rng11() - 0.5) * 2.6;
+      const jz = z + (rng11() - 0.5) * 2.6;
       if (!isInnerForestBelt(jx, jz)) continue;
-      if (borderHash.hasNeighborWithin(jx, jz, 4.4)) continue;
+      if (borderHash.hasNeighborWithin(jx, jz, 3.6)) continue;
       borderHash.add(jx, jz);
       const hy = Math.max(0, backdropHillHeight(jx, jz) - 0.2);
       innerBorderTrees.push(makeForestTree(jx, hy, jz, 0.94, 1.38));
@@ -3484,10 +3556,10 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
     const band = i % 4;
     let sx = 0;
     let sz = 0;
-    if (band === 0) { sx = 4 + rng11() * 512; sz = 12 + rng11() * 13.5; }
-    else if (band === 1) { sx = 12 + rng11() * 13.5; sz = 16 + rng11() * 326; }
-    else if (band === 2) { sx = 494 + rng11() * 16; sz = 16 + rng11() * 198; }
-    else { sx = 12 + rng11() * 166; sz = 326 + rng11() * 14; }
+    if (band === 0) { sx = 4 + rng11() * 512; sz = -4 + rng11() * 18.0; }
+    else if (band === 1) { sx = -4 + rng11() * 18.0; sz = 16 + rng11() * 324; }
+    else if (band === 2) { sx = 500 + rng11() * 20; sz = 16 + rng11() * 196; }
+    else { sx = 12 + rng11() * 162; sz = 336 + rng11() * 14; }
     if (isWaterfallFrameOpen(sx, sz)) continue;
     if (isGarageRaceRoad(sx, sz, 1.0)) continue;
     if (isInsideRiver(sx, sz, 1.8)) continue;
