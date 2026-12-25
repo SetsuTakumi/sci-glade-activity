@@ -1,4 +1,4 @@
-import * as THREE from '../vendor/three.module.min.js?v=3d4';
+import * as THREE from '../vendor/three.module.min.js?v=3d5';
 import {
   WORLD_W,
   WORLD_H,
@@ -15,7 +15,7 @@ import {
   isBlockedForPlayer,
   isTownBoatBlocked,
   isOnPier,
-} from './config.js?v=3d4';
+} from './config.js?v=3d5';
 import {
   EXP_W,
   EXP_H,
@@ -31,19 +31,19 @@ import {
   PICKAXE_DEFS,
   ORES,
   getZoneById,
-} from './planets_combat_config.js?v=3d4';
-import * as textures from './textures.js?v=3d4';
-import { buildTerrainAndWater } from './terrain_water.js?v=3d4';
-import { buildStructuresAndLights } from './buildings.js?v=3d4';
-import { buildFoliageAndWeather } from './foliage_weather.js?v=3d4';
-import { buildInteractiveFarm } from './farm_system.js?v=3d4';
-import { buildCustomizableCharacter, CHARACTER_CATALOG } from './character.js?v=3d4';
-import { buildExpeditionScene } from './expedition_scene.js?v=3d4';
-import { buildMineScene } from './mine_scene.js?v=3d4';
-import { buildInteriorScene } from './interior_scene.js?v=3d4';
-import { createLoLCombat } from './lol_combat.js?v=3d4';
-import { createInteriorsAndMinigames } from './interiors_minigames.js?v=3d4';
-import { createLiveBridge } from './live_bridge.js?v=3d4';
+} from './planets_combat_config.js?v=3d5';
+import * as textures from './textures.js?v=3d5';
+import { buildTerrainAndWater } from './terrain_water.js?v=3d5';
+import { buildStructuresAndLights } from './buildings.js?v=3d5';
+import { buildFoliageAndWeather } from './foliage_weather.js?v=3d5';
+import { buildInteractiveFarm } from './farm_system.js?v=3d5';
+import { buildCustomizableCharacter, CHARACTER_CATALOG } from './character.js?v=3d5';
+import { buildExpeditionScene } from './expedition_scene.js?v=3d5';
+import { buildMineScene } from './mine_scene.js?v=3d5';
+import { buildInteriorScene } from './interior_scene.js?v=3d5';
+import { createLoLCombat } from './lol_combat.js?v=3d5';
+import { createInteriorsAndMinigames } from './interiors_minigames.js?v=3d5';
+import { createLiveBridge } from './live_bridge.js?v=3d5';
 
 const SAVE_KEY = 'sci_glade_3d_state_v1';
 
@@ -126,15 +126,15 @@ function addCoins(delta) {
   return true;
 }
 
-// Renderer (optimized pixel ratio & shadow map)
+// Renderer (optimized pixel ratio & fast PCF shadow map for smooth 60 FPS inside Discord Electron)
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.06;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xcde6ef);
@@ -282,14 +282,14 @@ let musicPlaying = false;
 const hemiLight = new THREE.HemisphereLight(0xfff8e7, 0x6f8f5f, 0.96);
 scene.add(hemiLight);
 
-// Tight camera-tracking shadow frustum (sd=105, 1536×1536 -> crisp & fast!)
+// Tight camera-tracking shadow frustum (sd=86, 1024×1024 -> crisp & ultra-fast!)
 const sunLight = new THREE.DirectionalLight(0xfff2d2, 1.55);
 sunLight.position.set(145, 195, 115);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(1536, 1536);
+sunLight.shadow.mapSize.set(1024, 1024);
 sunLight.shadow.camera.near = 20;
-sunLight.shadow.camera.far = 420;
-const sd = 105;
+sunLight.shadow.camera.far = 380;
+const sd = 86;
 sunLight.shadow.camera.left = -sd;
 sunLight.shadow.camera.right = sd;
 sunLight.shadow.camera.top = sd * 0.85;
@@ -349,20 +349,35 @@ townPortal.rotation.y = Math.PI / 2;
 townRoot.add(townPortal);
 scene.add(townRoot);
 
-// ---------- SCENE 2: EXPEDITION ----------
-const expedition = buildExpeditionScene(THREE, textures);
-expedition.root.visible = false;
-scene.add(expedition.root);
+// ---------- LAZY-LOADED SUB-SCENES (Built on first visit for instant Town boot!) ----------
+let expedition = null;
+let mine = null;
+let interior = null;
 
-// ---------- SCENE 3: MINE INTERIOR ----------
-const mine = buildMineScene(THREE, textures);
-mine.root.visible = false;
-scene.add(mine.root);
-
-// ---------- SCENE 4: WALKABLE 3D BUILDING INTERIORS ----------
-const interior = buildInteriorScene(THREE, textures);
-interior.root.visible = false;
-scene.add(interior.root);
+function getExpedition() {
+  if (!expedition) {
+    expedition = buildExpeditionScene(THREE, textures);
+    expedition.root.visible = false;
+    scene.add(expedition.root);
+  }
+  return expedition;
+}
+function getMine() {
+  if (!mine) {
+    mine = buildMineScene(THREE, textures);
+    mine.root.visible = false;
+    scene.add(mine.root);
+  }
+  return mine;
+}
+function getInterior() {
+  if (!interior) {
+    interior = buildInteriorScene(THREE, textures);
+    interior.root.visible = false;
+    scene.add(interior.root);
+  }
+  return interior;
+}
 
 // ---------- SHARED LoL COMBAT ENGINE ----------
 const combatRoot = new THREE.Group();
@@ -483,8 +498,9 @@ document.getElementById('btn-respawn-mobs').addEventListener('click', () => {
     lolCombat.spawnMobsForZone(zone, { count: 5, isMine: false, floorDepth: 1 });
     showToast(`⚔️ ${zone.planet} yaratıkları yenilendi!`);
   } else if (currentSceneName === 'mine') {
-    mine.configureMineFloor(zone, mineFloor);
-    lolCombat.registerOreNodes(mine.oreNodes);
+    const m = getMine();
+    m.configureMineFloor(zone, mineFloor);
+    lolCombat.registerOreNodes(m.oreNodes);
     lolCombat.spawnMobsForZone(zone, { count: 4 + (mineFloor % 3), isMine: true, floorDepth: mineFloor });
     showToast(`⛏️ Kat ${mineFloor} yenilendi!`);
   }
@@ -602,14 +618,16 @@ function rebuildLayerPanel() {
     labelsToggleRow.style.display = 'flex';
     weatherRowEl.style.display = 'grid';
   } else if (currentSceneName === 'expedition') {
+    const exp = getExpedition();
     activeLayerDefs = EXP_LAYER_DEFS;
-    activeLayerMap = expedition.layers;
+    activeLayerMap = exp.layers;
     layerNoteEl.textContent = 'Az ağaç (4 köşe) · Geniş deniz · Raid & Mağara';
     labelsToggleRow.style.display = 'none';
     weatherRowEl.style.display = 'grid';
   } else {
+    const m = getMine();
     activeLayerDefs = MINE_LAYER_DEFS;
-    activeLayerMap = mine.layers;
+    activeLayerMap = m.layers;
     layerNoteEl.textContent = '04 Maden damarı (Kazma) · 06 Işıklar ayrı';
     labelsToggleRow.style.display = 'none';
     weatherRowEl.style.display = 'none';
@@ -732,6 +750,7 @@ function applyAtmosphere() {
     sunLight.intensity = 0.9;
     renderer.toneMappingExposure = 1.08;
   }
+  document.body.classList.toggle('night-mode', Boolean(p.isNight));
   document.querySelectorAll('.weather-btn').forEach((btn) => btn.classList.toggle('active', btn.dataset.weather === currentWeather));
 }
 document.querySelectorAll('.weather-btn').forEach((btn) => {
@@ -754,9 +773,12 @@ function switchScene(targetName, opts = {}) {
   currentSceneName = targetName;
 
   townRoot.visible = targetName === 'town';
-  expedition.root.visible = targetName === 'expedition';
-  mine.root.visible = targetName === 'mine';
-  interior.root.visible = targetName === 'interior';
+  if (targetName === 'expedition') getExpedition();
+  if (targetName === 'mine') getMine();
+  if (targetName === 'interior') getInterior();
+  if (expedition) expedition.root.visible = targetName === 'expedition';
+  if (mine) mine.root.visible = targetName === 'mine';
+  if (interior) interior.root.visible = targetName === 'interior';
   lolHudEl.classList.toggle('show', targetName === 'expedition' || targetName === 'mine');
   document.body.classList.toggle('in-town', targetName === 'town');
   document.body.classList.toggle('in-interior', targetName === 'interior');
@@ -869,7 +891,7 @@ const ui = createInteriorsAndMinigames({
   onToast: showToast,
   onGarageStyleChange: (style) => {
     structures.setGarageCarStyle?.(style);
-    interior.setGarageCarStyle?.(style);
+    interior?.setGarageCarStyle?.(style);
     showToast('🚗 Garajdaki 3B araba güncellendi!');
     persistLocalState();
   },
@@ -1635,23 +1657,23 @@ function animate() {
   const maxW = currentSceneName === 'town' ? WORLD_W : currentSceneName === 'expedition' ? EXP_W : MINE_W;
   const maxH = currentSceneName === 'town' ? WORLD_H : currentSceneName === 'expedition' ? EXP_H : MINE_H;
 
-  // Smooth FOV widening for 32-seat Cinema Focus Mode (restores 27 when standing!)
-  targetFov = activeSeat?.kind === 'cinema' ? 34 : 27;
+  // Smooth FOV widening for 32-seat Cinema Focus Mode + 1.5x Giant Screen (restores 27 when standing!)
+  targetFov = activeSeat?.kind === 'cinema' ? 36 : 27;
   if (Math.abs(camera.fov - targetFov) > 0.05) {
     camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6);
     camera.updateProjectionMatrix();
   }
 
-  // Camera framing (Character Studio close-up, Cinema Focus framing ALL 32 seats + giant 32×18 screen, Interior cutaway, or 2.5D follow)
+  // Camera framing (Character Studio close-up, Cinema Focus framing ALL 32 seats + giant 48×27 screen, Interior cutaway, or 2.5D follow)
   if (characterStudioOpen) {
     const tPos = new THREE.Vector3(player.x + 2.8, playerMesh.position.y + 3.0, player.z);
     camTarget.lerp(tPos, Math.min(1, dt * 8));
     camera.position.lerp(new THREE.Vector3(player.x + STUDIO_CAM_OFFSET.x, playerMesh.position.y + STUDIO_CAM_OFFSET.y, player.z + STUDIO_CAM_OFFSET.z), Math.min(1, dt * 8));
     camera.lookAt(camTarget);
   } else if (activeSeat?.kind === 'cinema') {
-    const target = new THREE.Vector3(68, 7.0, 286);
+    const target = new THREE.Vector3(68, 10.8, 284);
     camTarget.lerp(target, Math.min(1, dt * 6));
-    camera.position.lerp(new THREE.Vector3(68, 25.0, 382), Math.min(1, dt * 6));
+    camera.position.lerp(new THREE.Vector3(68, 27.5, 394), Math.min(1, dt * 6));
     camera.lookAt(camTarget);
   } else if (currentSceneName === 'interior') {
     const ix = interior.INT_W * 0.5 + (player.x - interior.INT_W * 0.5) * 0.25;

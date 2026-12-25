@@ -1,5 +1,5 @@
-import * as THREE_DEFAULT from '../vendor/three.module.min.js?v=3d4';
-import { BUILDINGS, WALLS, PLAZA, PLAZA_WALL_R, isPlazaWallGap, PLAYER_BOUNDS, CAMP_SEATS, coastZ, WATERFALL, GARAGE_RACE_ROAD } from './config.js?v=3d4';
+import * as THREE_DEFAULT from '../vendor/three.module.min.js?v=3d5';
+import { BUILDINGS, WALLS, CUSTOM_FENCES, PLAZA, PLAZA_WALL_R, isPlazaWallGap, PLAYER_BOUNDS, CAMP_SEATS, coastZ, WATERFALL, GARAGE_RACE_ROAD } from './config.js?v=3d5';
 
 /**
  * Tiny Glade-inspired 2.5D Three.js Town Structures, Walls, Props & Lights
@@ -304,6 +304,12 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
   const unitCylGeo = new THREE.CylinderGeometry(1, 1, 1, 12);
 
   function makeBox(w, h, d, mat, x = 0, y = 0, z = 0) {
+    if (!mat || !mat.map) {
+      const m = new THREE.Mesh(unitBoxGeo, mat);
+      m.position.set(x, y, z);
+      m.scale.set(w, h, d);
+      return m;
+    }
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     m.position.set(x, y, z);
     return m;
@@ -841,8 +847,18 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     const toRemove = [];
     const targetSet = new Set(targetGeos);
 
+    const hasNoBatchAncestor = (node) => {
+      let cur = node;
+      while (cur && cur !== root) {
+        if (cur.userData && cur.userData.noBatch) return true;
+        cur = cur.parent;
+      }
+      return false;
+    };
+
     root.traverse((obj) => {
       if (!obj.isMesh || !targetSet.has(obj.geometry)) return;
+      if (hasNoBatchAncestor(obj)) return;
       const key = `${obj.geometry.uuid}:${obj.material.uuid}`;
       let b = buckets.get(key);
       if (!b) {
@@ -859,9 +875,11 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     }
 
     for (const b of buckets.values()) {
+      if (b.mats.length < 2) continue;
       const inst = new THREE.InstancedMesh(b.geo, b.mat, b.mats.length);
-      inst.castShadow = true;
-      inst.receiveShadow = true;
+      const isTinyDecor = b.geo === ivyLeafGeo || b.geo === blossomGeo;
+      inst.castShadow = !isTinyDecor;
+      inst.receiveShadow = !isTinyDecor;
       for (let i = 0; i < b.mats.length; i++) {
         inst.setMatrixAt(i, b.mats[i]);
       }
@@ -1266,8 +1284,10 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
         // East edge split cleanly around Workshop Exit road gap (z: 135..153)
         [maxX, minZ, maxX, 135],
         [maxX, 153, maxX, eastSeaLimit],
-        // South edge along Giant Camp before curving beach
-        [44, swZ, 182, swZ],
+        // South edge along Giant Camp stopping cleanly before the West river sea mouth!
+        [44, swZ, 177, swZ],
+        // Custom user-drawn fences around 50-plot Farm & Hayvan Kulübesi / bridge_nw_lagoon
+        ...CUSTOM_FENCES.map((f) => [f.ax, f.az, f.bx, f.bz]),
       ];
 
       const postPositions = [];
@@ -2786,14 +2806,8 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     addClimbingIvy(kennel, { x: kw * 0.5 + 0.18, y: 0.18, z: kd * 0.5 - 0.1, width: 1.3, height: 2.9, side: 1, blossoms: true });
     g.add(kennel);
 
-    // --- B. LARGE OPEN-GATED WALKABLE GRASSY COMPANION PARK (world x: 87..121, z: 30..54 -> local x: -9..+25, z: -2..+22) ---
-    // NO dirt rectangle slab — lush town meadow grass shows right through!
-    const pxMin = -9.0;
-    const pxMax = 25.0;
-    const pzMin = -2.0;
-    const pzMax = 22.0;
-
-    // Gentle flat natural stepping stones leading from open kennel entrance toward bowls & open front gate
+    // --- Open-Access Companion Meadow (no tight fence — animals roam freely to the river fence!) ---
+    // Gentle flat natural stepping stones leading from open kennel entrance toward bowls & meadow
     const parkSteps = [
       [0.0, 6.2, 1.35, 0.08],
       [1.2, 8.2, 1.15, -0.1],
@@ -2809,51 +2823,11 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       g.add(st);
     }
 
-    // Split-rail timber & stone-pier fence around yard perimeter — leaves WIDE OPEN WALK-IN GATE GAP at local x: -3.5..+7.5 along South z=22!
-    const fencePosts = [
-      [pxMin, pzMin], [pxMin, 5.5], [pxMin, 13.5], [pxMin, pzMax], // West side
-      [pxMin + 2.8, pzMax], [-3.5, pzMax], // South-West (gate left pier at -3.5)
-      [7.5, pzMax], [13.5, pzMax], [19.5, pzMax], [pxMax, pzMax], // South-East (gate right pier at +7.5)
-      [pxMax, 14.0], [pxMax, 6.0], [pxMax, pzMin], // East side
-      [18.5, pzMin], [12.0, pzMin], [6.2, pzMin], // North side behind kennel east corner
-    ];
-    for (const [fx, fz] of fencePosts) {
-      const isGatePier = (fz === pzMax && (fx === -3.5 || fx === 7.5)) || (fx === pxMin && fz === pzMax) || (fx === pxMax && fz === pzMax);
-      if (isGatePier) {
-        g.add(makeBox(0.88, 1.95, 0.88, limestoneB, fx, 0.82, fz));
-        g.add(makeBox(1.06, 0.22, 1.06, sandstoneWarm, fx, 1.88, fz));
-      } else {
-        g.add(makeBox(0.28, 1.48, 0.28, timberMat, fx, 0.62, fz));
-        g.add(makeBox(0.36, 0.1, 0.36, warmWoodMat, fx, 1.38, fz));
-      }
-    }
-    const parkFenceSpans = [
-      [pxMin, pzMin, pxMin, pzMax],   // West
-      [pxMin, pzMax, -3.5, pzMax],    // SW segment
-      [7.5, pzMax, pxMax, pzMax],     // SE segment (wide 11u OPEN gate between -3.5 and +7.5!)
-      [pxMax, pzMax, pxMax, pzMin],   // East
-      [pxMax, pzMin, 6.2, pzMin],     // North-East connecting flush beside sanctuary!
-    ];
-    for (const [ax, az, bx, bz] of parkFenceSpans) {
-      const len = Math.hypot(bx - ax, bz - az);
-      const ang = Math.atan2(bz - az, bx - ax);
-      for (const ry of [0.56, 1.08]) {
-        const rail = makeBox(len, 0.14, 0.1, warmWoodMat, (ax + bx) * 0.5, ry, (az + bz) * 0.5);
-        rail.rotation.y = -ang;
-        g.add(rail);
-      }
-    }
-    // Wide-swung open charming double gate planks + YOLDAŞLAR signpost beside gate pier!
-    const gateL = makeBox(2.2, 0.92, 0.1, lightWoodMat, -4.4, 0.78, pzMax - 1.0);
-    gateL.rotation.y = 1.1;
-    const gateR = makeBox(2.2, 0.92, 0.1, lightWoodMat, 8.4, 0.78, pzMax - 1.0);
-    gateR.rotation.y = -1.1;
-    g.add(gateL, gateR);
-
+    // Rustic YOLDAŞLAR signpost placed cleanly beside the left side of the open kennel approach
     const signTex = makeSanctuarySignTex();
     const sMat = new THREE.MeshStandardMaterial({ color: signTex ? 0xffffff : 0xe8d0a4, map: signTex || null, roughness: 0.7 });
     const sPost = new THREE.Group();
-    sPost.position.set(7.5, 1.98, pzMax);
+    sPost.position.set(-7.6, 0, 5.8);
     sPost.add(makeBox(0.24, 1.85, 0.24, timberMat, 0, 0.9, 0));
     sPost.add(makeBox(2.65, 1.08, 0.16, sMat, 0, 1.45, 0.18));
     g.add(sPost);
@@ -3584,7 +3558,7 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     g.add(mainClearing);
 
     const screenPad = new THREE.Mesh(new THREE.CylinderGeometry(20.5, 21.8, 0.12, 26), earthMat);
-    screenPad.scale.set(1.22, 1, 0.45);
+    screenPad.scale.set(1.8, 1, 0.45);
     screenPad.position.set(scrWX - b.x, 0.02, scrWZ - b.z);
     g.add(screenPad);
 
@@ -3666,9 +3640,9 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       return tg;
     }
 
-    // 4 flapping pastel canvas tents nestled safely outside all 32 seats (x: 32.4..103.6, z: 292..313)
+    // 4 flapping pastel canvas tents nestled safely outside all 32 seats & wider 48u screen
     const tentPlacements = [
-      { wx: 31,  wz: 271, rotY: 0.95,  color: 0xa5ccb6, trim: 0x6f8f7d }, // Sage-mint (NW)
+      { wx: 27,  wz: 277, rotY: 0.95,  color: 0xa5ccb6, trim: 0x6f8f7d }, // Sage-mint (NW)
       { wx: 26,  wz: 317, rotY: 2.35,  color: 0xebb68d, trim: 0x9c6d4e }, // Peach-apricot (SW clear of bounds)
       { wx: 109, wz: 275, rotY: -1.0,  color: 0xc2b2e0, trim: 0x7d6da1 }, // Soft lavender (NE)
       { wx: 114, wz: 306, rotY: -1.9,  color: 0x9ecbe0, trim: 0x5c89a1 }, // Sky-cream (East flank)
@@ -3680,42 +3654,42 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       g.add(tent);
     }
 
-    // --- GIANT 32.0u × 18.0u (16:9) Timber-Framed Outdoor Cinema Screen centered at WORLD (b.screenX, 0, b.screenZ) ---
-    const screenW = 32.0;
-    const screenH = 18.0;
-    const screenCenterY = 2.4 + screenH * 0.5; // 11.4 (bottom 2.4, top 20.4)
+    // --- GIANT 1.5x (48.0u × 27.0u, 16:9) Timber-Framed Outdoor Cinema Screen centered at WORLD (b.screenX, 0, b.screenZ) ---
+    const screenW = 48.0;
+    const screenH = 27.0;
+    const screenCenterY = 2.4 + screenH * 0.5; // 15.9 (bottom 2.4, top 29.4)
 
     const screenGroup = new THREE.Group();
     screenGroup.position.set(scrWX - b.x, 0, scrWZ - b.z);
 
     // Wide sturdy timber stage deck grounded below y=0
-    screenGroup.add(makeBox(36.4, 1.2, 5.6, warmWoodMat, 0, 0.35, -0.35));
-    screenGroup.add(makeBox(37.2, 0.24, 6.0, timberMat, 0, 0.96, -0.35));
-    screenGroup.add(makeBox(35.6, 0.78, 5.0, limestoneC, 0, 0.08, -0.35));
+    screenGroup.add(makeBox(54.0, 1.2, 6.2, warmWoodMat, 0, 0.35, -0.35));
+    screenGroup.add(makeBox(55.0, 0.24, 6.6, timberMat, 0, 0.96, -0.35));
+    screenGroup.add(makeBox(53.0, 0.78, 5.4, limestoneC, 0, 0.08, -0.35));
 
     // Heavy twin log uprights & rear diagonal braces anchored in limestone footings
-    for (const sx of [-16.85, 16.85]) {
-      screenGroup.add(makeBox(2.15, 0.72, 2.15, limestoneC, sx, 1.0, 0));
-      const upright = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.82, 21.6, 12), timberMat);
-      upright.position.set(sx, 11.2, 0);
+    for (const sx of [-25.1, 25.1]) {
+      screenGroup.add(makeBox(2.35, 0.78, 2.35, limestoneC, sx, 1.0, 0));
+      const upright = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.96, 30.8, 12), timberMat);
+      upright.position.set(sx, 15.8, 0);
       screenGroup.add(upright);
-      for (const cy of [3.8, 11.0, 18.4]) {
-        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 0.3, 12), ironMat);
+      for (const cy of [4.5, 15.5, 26.5]) {
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.92, 0.36, 12), ironMat);
         band.position.set(sx, cy, 0);
         screenGroup.add(band);
       }
-      screenGroup.add(makeBox(1.5, 0.62, 1.5, limestoneC, sx, 1.0, -2.9));
-      const brace = makeBox(0.55, 12.6, 0.55, timberMat, sx, 6.4, -1.62);
+      screenGroup.add(makeBox(1.7, 0.72, 1.7, limestoneC, sx, 1.0, -3.4));
+      const brace = makeBox(0.65, 17.5, 0.65, timberMat, sx, 8.8, -1.9);
       brace.rotation.x = 0.28;
       screenGroup.add(brace);
     }
 
-    screenGroup.add(makeBox(35.4, 1.0, 1.1, timberMat, 0, 21.05, 0));
-    screenGroup.add(makeBox(33.8, 0.72, 0.88, timberMat, 0, 2.05, 0));
-    screenGroup.add(makeBox(36.2, 0.34, 2.25, warmWoodMat, 0, 21.62, 0.28));
+    screenGroup.add(makeBox(52.8, 1.2, 1.2, timberMat, 0, 30.15, 0));
+    screenGroup.add(makeBox(50.2, 0.78, 0.92, timberMat, 0, 2.05, 0));
+    screenGroup.add(makeBox(53.8, 0.38, 2.5, warmWoodMat, 0, 30.82, 0.3));
 
-    screenGroup.add(makeBox(screenW + 1.1, screenH + 0.95, 0.46, timberMat, 0, screenCenterY, -0.02));
-    screenGroup.add(makeBox(screenW + 0.36, screenH + 0.28, 0.16, darkStoneMat, 0, screenCenterY, 0.22));
+    screenGroup.add(makeBox(screenW + 1.3, screenH + 1.1, 0.5, timberMat, 0, screenCenterY, -0.02));
+    screenGroup.add(makeBox(screenW + 0.44, screenH + 0.34, 0.16, darkStoneMat, 0, screenCenterY, 0.22));
 
     if (typeof document !== 'undefined') {
       cinemaScreenCanvas = document.createElement('canvas');
@@ -3740,32 +3714,33 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     });
     cinemaScreenMesh = new THREE.Mesh(new THREE.PlaneGeometry(screenW, screenH), cinemaScreenMat);
     cinemaScreenMesh.name = 'cinema_screen_plane';
+    cinemaScreenMesh.userData.noBatch = true;
     cinemaScreenMesh.position.set(0, screenCenterY, 0.36);
     screenGroup.add(cinemaScreenMesh);
 
     const socketMat = new THREE.MeshStandardMaterial({ color: 0xf0e8d4, roughness: 0.45 });
-    for (let i = 0; i <= 16; i++) {
-      const lx = -16.1 + (i / 16) * 32.2;
-      const ly = 20.68;
-      const lz = 0.66;
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.15, 7, 6), socketMat);
+    for (let i = 0; i <= 24; i++) {
+      const lx = -24.1 + (i / 24) * 48.2;
+      const ly = 29.75;
+      const lz = 0.72;
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.18, 7, 6), socketMat);
       bulb.position.set(lx, ly, lz);
       screenGroup.add(bulb);
-      smallBulbAnchors.push({ x: scrWX + lx, y: ly, z: scrWZ + lz, color: 0xffd57c, size: 0.17, haloScale: 1.25, haloOp: 0.72 });
+      smallBulbAnchors.push({ x: scrWX + lx, y: ly, z: scrWZ + lz, color: 0xffd57c, size: 0.2, haloScale: 1.45, haloOp: 0.72 });
     }
-    for (const sx of [-16.45, 16.45]) {
-      for (let j = 0; j < 6; j++) {
-        const ly = 3.8 + j * 3.1;
-        const lz = 0.66;
-        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 7, 6), socketMat);
+    for (const sx of [-24.6, 24.6]) {
+      for (let j = 0; j < 8; j++) {
+        const ly = 3.8 + j * 3.5;
+        const lz = 0.72;
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.17, 7, 6), socketMat);
         bulb.position.set(sx, ly, lz);
         screenGroup.add(bulb);
-        smallBulbAnchors.push({ x: scrWX + sx, y: ly, z: scrWZ + lz, color: 0xffd57c, size: 0.16, haloScale: 1.1, haloOp: 0.66 });
+        smallBulbAnchors.push({ x: scrWX + sx, y: ly, z: scrWZ + lz, color: 0xffd57c, size: 0.19, haloScale: 1.3, haloOp: 0.66 });
       }
     }
 
-    for (const sx of [-17.1, 17.1]) {
-      screenGroup.add(makeBox(0.5, 1.45, 0.5, timberMat, sx, 1.72, 1.95));
+    for (const sx of [-25.3, 25.3]) {
+      screenGroup.add(makeBox(0.56, 1.55, 0.56, timberMat, sx, 1.75, 2.0));
     }
 
     g.add(screenGroup);
@@ -3954,7 +3929,7 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
 
     // --- Festoon String Lights Draped Between Timber Poles Framing the Spacious 32-Seat Cinema Meadow ---
     const poleCoords = [
-      [-26, -31], [-40, -6], [-41, 22], [-18, 28], [18, 28], [41, 22], [40, -6], [26, -31],
+      [-31, -29], [-40, -6], [-41, 22], [-18, 28], [18, 28], [41, 22], [40, -6], [31, -29],
     ];
     for (const [px, pz] of poleCoords) {
       g.add(makeBox(0.75, 0.38, 0.75, limestoneC, px, 0.14, pz));
@@ -4002,7 +3977,7 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
 
     // Small firewood rack beside West flank
     const woodRack = new THREE.Group();
-    woodRack.position.set(-25.5, 0, -14.5);
+    woodRack.position.set(-32.5, 0, -14.5);
     woodRack.rotation.y = 0.4;
     for (let row = 0; row < 3; row++) {
       for (let i = 0; i < 4; i++) {
@@ -5620,10 +5595,22 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     ];
   }
 
-  // Execute all 3 layer builds
+  // Execute all 3 layer builds, then batch static unit-box/ivy/blossom geometry into InstancedMeshes!
   buildLayer07();
   buildLayer08();
   buildLayer09();
+
+  // Protect animated/dynamic hierarchies before instancing static architectural boxes & ivy
+  for (const obj of [wheelRotor, wheelClapper, clockHourHand, clockMinuteHand, swingingLanternPivot, garageCarGroup, cinemaScreenMesh]) {
+    if (obj) obj.userData.noBatch = true;
+  }
+  for (const an of kennelAnimals) if (an.group) an.group.userData.noBatch = true;
+  for (const sp of ambientSpectators) if (sp.group) sp.group.userData.noBatch = true;
+  for (const tt of djTurntables) tt.userData.noBatch = true;
+  for (const sc of djSpeakerCones) sc.userData.noBatch = true;
+
+  batchInstancedMeshes(layer07_wallsDecor, [unitBoxGeo, ivyLeafGeo, blossomGeo]);
+  batchInstancedMeshes(layer08_buildings, [unitBoxGeo, ivyLeafGeo, blossomGeo]);
 
   // ===========================================================================
   // REAL-TIME UPDATE LOOP & PUBLIC API
@@ -5833,11 +5820,11 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
         const hopCycle = (time * 1.35 + an.phase) % 1;
         const hop = hopCycle < 0.45 ? Math.sin((hopCycle / 0.45) * Math.PI) : 0;
         an.group.position.y = an.baseY + hop * 0.48;
-        an.group.position.x = an.baseX + Math.sin(time * 0.7 + an.phase) * 0.55;
-        an.group.position.z = an.baseZ + Math.cos(time * 0.7 + an.phase) * 0.42;
+        an.group.position.x = an.baseX + Math.sin(time * 0.55 + an.phase) * 2.4;
+        an.group.position.z = an.baseZ + Math.cos(time * 0.48 + an.phase) * 2.1;
         an.group.rotation.y = Math.atan2(
-          Math.cos(time * 0.7 + an.phase) * 0.55,
-          -Math.sin(time * 0.7 + an.phase) * 0.42
+          Math.cos(time * 0.55 + an.phase) * 2.4,
+          -Math.sin(time * 0.48 + an.phase) * 2.1
         );
         an.head.rotation.x = hop * -0.14;
       }
@@ -6093,8 +6080,8 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
   function getCinemaScreenCorners() {
     if (!cinemaScreenMesh) return null;
     cinemaScreenMesh.updateWorldMatrix(true, false);
-    const hw = 32.0 * 0.5;
-    const hh = 18.0 * 0.5;
+    const hw = 48.0 * 0.5;
+    const hh = 27.0 * 0.5;
     return {
       tl: cinemaScreenMesh.localToWorld(new THREE.Vector3(-hw, hh, 0)),
       tr: cinemaScreenMesh.localToWorld(new THREE.Vector3(hw, hh, 0)),

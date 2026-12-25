@@ -1,6 +1,6 @@
 // Layers 01–06: Base Terrain, Sculpted Beach/Seabed, GLSL Ocean, Roads/Plaza/Farm,
 // Split Dry/Wet Waterfall (05A & 05B), and Exact Diagonal Pier + Bobbing Rowboat (06).
-import * as THREE_MOD from '../vendor/three.module.min.js?v=3d4';
+import * as THREE_MOD from '../vendor/three.module.min.js?v=3d5';
 import {
   WORLD_W,
   WORLD_H,
@@ -24,7 +24,7 @@ import {
   distToSegment,
   isRoadOrPlaza,
   isBuildingFootprint,
-} from './config.js?v=3d4';
+} from './config.js?v=3d5';
 import {
   makeWatercolorGrassTex,
   makeSandSeabedTex,
@@ -34,7 +34,7 @@ import {
   makeWoodPlankTex,
   makeSmokePuffTex,
   makeLightGlowTex,
-} from './textures.js?v=3d4';
+} from './textures.js?v=3d5';
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -131,10 +131,7 @@ function computeSeabedY(x, z) {
   return y;
 }
 
-// West river mossy stone ending pool center & radius
-const WEST_RIVER_POOL = { x: 134, z: 206, r: 4.8 };
-
-// Smooth corner-rounded polyline sampler (zero overshoot past BRIDGES!) with arc-length parameterization
+// Sample smooth corner-rounded polyline (zero overshoot past BRIDGES!) with arc-length parameterization
 function sampleRoundedRiverPath(points, fillet = 8.0, segSamples = 12) {
   const n = points.length;
   if (n < 2) return [];
@@ -336,8 +333,7 @@ function buildLayer01BaseTerrain(THREE, grassTex) {
       const lf = lagoonSignedField(x, z);
       lagoonField[idx] = lf;
 
-      const dEndPool = Math.hypot(x - WEST_RIVER_POOL.x, z - WEST_RIVER_POOL.z) - WEST_RIVER_POOL.r;
-      const dRiv = Math.min(distToRiver(x, z).dist, dEndPool);
+      const dRiv = distToRiver(x, z).dist;
       riverField[idx] = dRiv;
 
       // Flatten strictly around town roads, buildings, plaza, pier & beach
@@ -2150,10 +2146,10 @@ function buildLayer05aWaterfallDry(THREE) {
     { x: 207.2, z: 54.0 }, { x: 218.2, z: 78.2 }, { x: 229.0, z: 100.2 },
     { x: 256.0, z: 97.6 }, { x: 286.0, z: 110.2 }, { x: 312.6, z: 129.0 },
     { x: 321.4, z: 168.0 }, { x: 310.6, z: 184.0 }, { x: 304.8, z: 228.0 },
-    // West River banks & ending pool (134, 206)
+    // West River banks extending all the way down to the sea mouth (202, 347)
     { x: 126.4, z: 59.0 }, { x: 119.8, z: 89.0 }, { x: 125.6, z: 104.0 },
     { x: 118.8, z: 136.0 }, { x: 129.0, z: 178.0 },
-    { x: 128.8, z: 203.0 }, { x: 139.2, z: 203.5 }, { x: 136.2, z: 211.2 },
+    { x: 130.5, z: 224.0 }, { x: 148.5, z: 284.0 }, { x: 171.0, z: 318.0 },
   ];
   for (let gi = 0; gi < reedSeeds.length; gi++) {
     const rs = reedSeeds[gi];
@@ -2284,8 +2280,8 @@ function buildLayer05aWaterfallDry(THREE) {
 
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i];
-      // Gentle natural downstream bed slope matching river surface
-      const slopeY = rc.def.id === 'river_east' ? lerp(0.0, -0.36, p.t) : lerp(0.0, -0.08, p.t);
+      // Gentle natural downstream bed slope matching river surface to sea level (-0.36)
+      const slopeY = lerp(0.0, -0.36, p.t);
       const jitter = Math.sin(p.s * 0.31) * 0.04;
       for (let j = 0; j < cLen; j++) {
         const cp = crossProf[j];
@@ -2314,51 +2310,7 @@ function buildLayer05aWaterfallDry(THREE) {
     group.add(rbMesh);
   }
 
-  // Mossy stone ending pool basin at West river terminus (134, 206)
-  const epRings = 5;
-  const epSegs = 28;
-  const epPos = [];
-  const epCol = [];
-  const epIdx = [];
-  for (let ir = 0; ir <= epRings; ir++) {
-    const t = ir / epRings;
-    const rad = lerp(0.1, WEST_RIVER_POOL.r + 2.2, t);
-    const y = t < 0.55 ? lerp(-0.82, -0.45, t / 0.55) : lerp(-0.45, 0.16, (t - 0.55) / 0.45);
-    const colBase = t < 0.55
-      ? [lerp(0.36, 0.58, t / 0.55), lerp(0.49, 0.58, t / 0.55), lerp(0.48, 0.49, t / 0.55)]
-      : [lerp(0.68, 0.42, (t - 0.55) / 0.45), lerp(0.64, 0.61, (t - 0.55) / 0.45), lerp(0.52, 0.32, (t - 0.55) / 0.45)];
-    for (let is = 0; is <= epSegs; is++) {
-      const ang = (is / epSegs) * Math.PI * 2;
-      const wob = 1.0 + Math.sin(ang * 3 + 0.5) * 0.08 + Math.cos(ang * 5 - 0.3) * 0.05;
-      epPos.push(
-        WEST_RIVER_POOL.x + Math.cos(ang) * rad * wob,
-        y,
-        WEST_RIVER_POOL.z + Math.sin(ang) * rad * wob
-      );
-      epCol.push(colBase[0], colBase[1], colBase[2]);
-    }
-  }
-  const epStride = epSegs + 1;
-  for (let ir = 0; ir < epRings; ir++) {
-    for (let is = 0; is < epSegs; is++) {
-      const a = ir * epStride + is;
-      const b = a + 1;
-      const c = a + epStride;
-      const d = c + 1;
-      epIdx.push(a, b, c, b, d, c);
-    }
-  }
-  const epGeo = new THREE.BufferGeometry();
-  epGeo.setAttribute('position', new THREE.Float32BufferAttribute(epPos, 3));
-  epGeo.setAttribute('color', new THREE.Float32BufferAttribute(epCol, 3));
-  epGeo.setIndex(epIdx);
-  epGeo.computeVertexNormals();
-  const epMesh = new THREE.Mesh(epGeo, rockMat);
-  epMesh.name = 'westRiverEndingPoolBasin';
-  epMesh.receiveShadow = true;
-  group.add(epMesh);
-
-  // Scattered riverbank pebbles & mossy edge boulders + west ending pool stone ring
+  // Scattered riverbank pebbles & mossy edge boulders along both meandering rivers down to the sea
   const bankPebbleRng = mulberry32(819273);
   const bankRocks = [];
   for (const rc of riverCurves) {
@@ -2372,7 +2324,7 @@ function buildLayer05aWaterfallDry(THREE) {
         if (lagoonSignedField(bx, bz) < 0.08) continue;
         if (bz > visualCoastZ(bx) - 1.5) continue;
         if (getBridgeAt(bx, bz, 1.35)) continue;
-        const slopeY = rc.def.id === 'river_east' ? lerp(0.0, -0.35, p.t) : lerp(0.0, -0.06, p.t);
+        const slopeY = lerp(0.0, -0.35, p.t);
         const sc = 0.28 + Math.pow(bankPebbleRng(), 1.8) * 0.78;
         bankRocks.push({
           x: bx,
@@ -2386,24 +2338,6 @@ function buildLayer05aWaterfallDry(THREE) {
         });
       }
     }
-  }
-  // Ring of mossy limestone boulders framing the West river stone pool (leave north inflow open!)
-  for (let i = 0; i < 16; i++) {
-    const ang = (i / 16) * Math.PI * 2;
-    if (Math.sin(ang) < -0.68 && Math.abs(Math.cos(ang)) < 0.55) continue; // north river inflow opening
-    const wob = 1.0 + Math.sin(ang * 3 + 0.5) * 0.08;
-    const rad = (WEST_RIVER_POOL.r + 0.55 + bankPebbleRng() * 0.65) * wob;
-    const sc = 0.78 + bankPebbleRng() * 0.65;
-    bankRocks.push({
-      x: WEST_RIVER_POOL.x + Math.cos(ang) * rad,
-      y: 0.04 + sc * 0.18,
-      z: WEST_RIVER_POOL.z + Math.sin(ang) * rad,
-      sx: sc * 1.15,
-      sy: sc * 0.62,
-      sz: sc * 1.0,
-      ry: bankPebbleRng() * Math.PI * 2,
-      colHex: i % 2 === 0 ? 0x9ba68a : 0xc0b9a8,
-    });
   }
   const bankRockInst = new THREE.InstancedMesh(dryCobbleGeo, rockMat, bankRocks.length);
   bankRockInst.name = 'riverBankPebbles';
@@ -2831,17 +2765,12 @@ function buildLayer05bWaterfallWater(THREE, puffTex, glowTex, riverCurves = []) 
     { x: 179.4, z: 52.8, s: 0.74, flower: null },
     { x: 178.5, z: 34.0, s: 0.86, flower: 'ivory' },
     { x: 183.0, z: 35.4, s: 0.72, flower: null },
-    // West river mossy stone ending pool (134, 206)
-    { x: 132.6, z: 207.2, s: 0.76, flower: 'pink' },
-    { x: 135.8, z: 205.2, s: 0.62, flower: null },
-    { x: 134.8, z: 208.4, s: 0.58, flower: 'ivory' },
   ];
 
   const lRng = mulberry32(99331);
   for (let i = 0; i < lilySpecs.length; i++) {
     const sp = lilySpecs[i];
-    const inEndPool = Math.hypot(sp.x - WEST_RIVER_POOL.x, sp.z - WEST_RIVER_POOL.z) < WEST_RIVER_POOL.r - 1.0;
-    if (!inEndPool && !isInsideLagoon(sp.x, sp.z, -1.2)) continue;
+    if (!isInsideLagoon(sp.x, sp.z, -1.2)) continue;
     const item = new THREE.Group();
     const pad = new THREE.Mesh(padGeo, i % 2 === 0 ? padMatA : padMatB);
     pad.scale.set(sp.s, 1.0, sp.s * (0.92 + lRng() * 0.14));
@@ -2867,7 +2796,7 @@ function buildLayer05bWaterfallWater(THREE, puffTex, glowTex, riverCurves = []) 
       item.add(flower);
     }
 
-    const lilyY = inEndPool ? 0.02 : 0.10;
+    const lilyY = 0.10;
     item.position.set(sp.x, lilyY, sp.z);
     lilyGroup.add(item);
     lilyItems.push({ obj: item, baseX: sp.x, baseZ: sp.z, baseY: lilyY, baseRot: item.rotation.y, phase: lRng() * Math.PI * 2 });
@@ -2959,7 +2888,7 @@ function buildLayer05bWaterfallWater(THREE, puffTex, glowTex, riverCurves = []) 
 
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i];
-      const ySurf = rc.def.id === 'river_east' ? lerp(0.055, -0.34, p.t) : lerp(0.055, -0.02, p.t);
+      const ySurf = lerp(0.055, -0.34, p.t);
       const uvV = p.s * 0.14;
       swPos.push(
         p.x - p.nx * wHalf, ySurf, p.z - p.nz * wHalf,
@@ -2984,45 +2913,6 @@ function buildLayer05bWaterfallWater(THREE, puffTex, glowTex, riverCurves = []) 
     streamMesh.renderOrder = 3;
     group.add(streamMesh);
   }
-
-  // Animated ending pool surface at West river terminus (134, 206)
-  const epWaterGeo = new THREE.CircleGeometry(WEST_RIVER_POOL.r + 0.35, 32);
-  epWaterGeo.rotateX(-Math.PI * 0.5);
-  const epWaterMat = new THREE.ShaderMaterial({
-    uniforms: wfUniforms,
-    transparent: true,
-    depthWrite: false,
-    vertexShader: /* glsl */ `
-      varying vec2 vLocal;
-      void main() {
-        vLocal = position.xz;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform float uTime;
-      uniform float uNight;
-      varying vec2 vLocal;
-      void main() {
-        float r = length(vLocal) / ${(WEST_RIVER_POOL.r + 0.35).toFixed(2)};
-        if (r > 1.0) discard;
-        float rip = smoothstep(0.68, 0.96, sin(length(vLocal - vec2(0.0, -3.2)) * 2.1 - uTime * 2.8)) * (1.0 - r * 0.7);
-        vec3 col = mix(vec3(0.11, 0.68, 0.70), vec3(0.45, 0.94, 0.89), smoothstep(0.15, 0.88, r));
-        float rimFoam = smoothstep(0.76, 0.92, r) * (1.0 - smoothstep(0.95, 1.0, r)) * 0.68;
-        float foam = clamp(rimFoam + rip * 0.36, 0.0, 1.0);
-        vec3 nightCol = col * vec3(0.36, 0.58, 0.74) + vec3(0.02, 0.10, 0.14);
-        col = mix(col, nightCol, clamp(uNight, 0.0, 1.0));
-        col = mix(col, mix(vec3(0.95, 1.0, 0.99), vec3(0.55, 0.76, 0.86), uNight * 0.7), foam);
-        float alpha = clamp(max(mix(0.78, 0.48, r), foam * 0.88) * (1.0 - smoothstep(0.88, 1.0, r)), 0.0, 0.88);
-        gl_FragColor = vec4(col, alpha);
-      }
-    `,
-  });
-  const epWaterMesh = new THREE.Mesh(epWaterGeo, epWaterMat);
-  epWaterMesh.name = 'westRiverEndingPoolWater';
-  epWaterMesh.position.set(WEST_RIVER_POOL.x, -0.02, WEST_RIVER_POOL.z);
-  epWaterMesh.renderOrder = 3;
-  group.add(epWaterMesh);
 
   // --- 5. Subtle Drifting Aqua Healing Sparkle Motes (strictly inside the 3-lobed lagoon!) ---
   const MOTE_COUNT = 52;

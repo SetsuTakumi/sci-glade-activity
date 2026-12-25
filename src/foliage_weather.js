@@ -2,7 +2,7 @@
 // Procedural hand-painted alpha leaf-cluster trees, forked curved trunks, blossom oaks,
 // drooping painted pine-bough trees, feathery blossom bushes, lupine flower spires,
 // fallen petals, 20k velvet watercolor grass ribbon carpet, dense border forest & weather.
-import * as THREE_MOD from '../vendor/three.module.min.js?v=3d4';
+import * as THREE_MOD from '../vendor/three.module.min.js?v=3d5';
 import {
   isRoadOrPlaza,
   isBuildingFootprint,
@@ -22,10 +22,10 @@ import {
   WALLS,
   WATERFALL,
   FARM_PLOT,
-} from './config.js?v=3d4';
+} from './config.js?v=3d5';
 
-const CHUNK_COLS = 6;
-const CHUNK_ROWS = 4;
+const CHUNK_COLS = 10;
+const CHUNK_ROWS = 7;
 const CHUNK_COUNT = CHUNK_COLS * CHUNK_ROWS;
 const CHUNK_W = WORLD_W / CHUNK_COLS;
 const CHUNK_H = WORLD_H / CHUNK_ROWS;
@@ -464,10 +464,11 @@ function makeLeafClusterTex(T, withBlossoms = false) {
   }
   const size = 512;
   const c = document.createElement('canvas');
-  c.width = size;
-  c.height = size;
+  c.width = 256;
+  c.height = 256;
   const ctx = c.getContext('2d');
-  ctx.clearRect(0, 0, size, size);
+  ctx.clearRect(0, 0, 256, 256);
+  ctx.scale(0.5, 0.5);
 
   const rng = createRng(withBlossoms ? 0x4b1055a : 0x4eaf1c3);
   const cx = size * 0.5;
@@ -591,8 +592,8 @@ function makeLeafClusterTex(T, withBlossoms = false) {
     }
   }
 
-  dilateAlphaRGB(ctx, size, size, withBlossoms ? 228 : 220, withBlossoms ? 236 : 234, withBlossoms ? 218 : 206, 4);
-  return finalizeAlphaCanvasTex(T, c, 'clamp', 'clamp', 8);
+  dilateAlphaRGB(ctx, 256, 256, withBlossoms ? 228 : 220, withBlossoms ? 236 : 234, withBlossoms ? 218 : 206, 2);
+  return finalizeAlphaCanvasTex(T, c, 'clamp', 'clamp', 4);
 }
 
 function makePineBoughTex(T) {
@@ -601,10 +602,11 @@ function makePineBoughTex(T) {
   }
   const size = 512;
   const c = document.createElement('canvas');
-  c.width = size;
-  c.height = size;
+  c.width = 256;
+  c.height = 256;
   const ctx = c.getContext('2d');
-  ctx.clearRect(0, 0, size, size);
+  ctx.clearRect(0, 0, 256, 256);
+  ctx.scale(0.5, 0.5);
 
   const rng = createRng(0x91e8074);
   const rootX = size * 0.5;
@@ -727,8 +729,8 @@ function makePineBoughTex(T) {
     }
   }
 
-  dilateAlphaRGB(ctx, size, size, 198, 222, 196, 4);
-  return finalizeAlphaCanvasTex(T, c, 'clamp', 'clamp', 8);
+  dilateAlphaRGB(ctx, 256, 256, 198, 222, 196, 2);
+  return finalizeAlphaCanvasTex(T, c, 'clamp', 'clamp', 4);
 }
 
 function makeStrandSprigTex(T, withBlossoms = false) {
@@ -737,10 +739,11 @@ function makeStrandSprigTex(T, withBlossoms = false) {
   }
   const size = 512;
   const c = document.createElement('canvas');
-  c.width = size;
-  c.height = size;
+  c.width = 256;
+  c.height = 256;
   const ctx = c.getContext('2d');
-  ctx.clearRect(0, 0, size, size);
+  ctx.clearRect(0, 0, 256, 256);
+  ctx.scale(0.5, 0.5);
 
   const rng = createRng(withBlossoms ? 0x8b44c91 : 0x8a54f21);
   const cx = size * 0.5;
@@ -856,8 +859,8 @@ function makeStrandSprigTex(T, withBlossoms = false) {
     }
   }
 
-  dilateAlphaRGB(ctx, size, size, 212, 232, 192, 4);
-  return finalizeAlphaCanvasTex(T, c, 'clamp', 'clamp', 8);
+  dilateAlphaRGB(ctx, 256, 256, 212, 232, 192, 2);
+  return finalizeAlphaCanvasTex(T, c, 'clamp', 'clamp', 4);
 }
 
 // ---------------------------------------------------------------------------
@@ -872,8 +875,12 @@ function isGarageRaceRoad(x, z, pad = 0) {
 }
 
 function isCabinPaddock(x, z, pad = 0) {
-  // Open companion meadow around cabin.paddock (x: 87..121, z: 30..54)
-  return x >= 87 - pad && x <= 121 + pad && z >= 30 - pad && z <= 54 + pad;
+  // Open grassy companion meadow around Hayvan Kulübesi: exclude only bowls, cat boulder & stepping stone spots!
+  if (Math.hypot(x - 104.6, z - 42.6) < 2.6 + pad) return true; // water bowl
+  if (Math.hypot(x - 100.5, z - 43.4) < 2.5 + pad) return true; // food/meat bowl
+  if (Math.hypot(x - 91.8, z - 40.2) < 2.2 + pad) return true;  // cat lounging rock
+  if (Math.hypot(x - 96.0, z - 38.2) < 2.0 + pad) return true;  // open arch threshold
+  return false;
 }
 
 function isHomesteadFarmLane(x, z, pad = 0) {
@@ -893,15 +900,15 @@ function isInsidePlayableMeadow(x, z) {
 function isAllowedGrassSpot(x, z) {
   if (!isInsidePlayableMeadow(x, z)) return false;
   if (isGarageRaceRoad(x, z, 0.2)) return false;
-  if (isInsideRiver(x, z, 1.8)) return false;
-  if (isInsideLagoon(x, z, 3.2)) return false;
-  if (isCabinPaddock(x, z, 0.4)) return false;
-  if (isHomesteadFarmLane(x, z, 0.4)) return false;
+  if (isInsideRiver(x, z, 1.5)) return false;
+  if (isInsideLagoon(x, z, 2.8)) return false;
+  if (isCabinPaddock(x, z, 0.0)) return false;
+  if (isHomesteadFarmLane(x, z, 0.2)) return false;
   return (
-    !isRoadOrPlaza(x, z, 1.4) &&
-    !isBuildingFootprint(x, z, 2.0) &&
-    !isWallFootprint(x, z, 1.2) &&
-    !isBeachOrSea(x, z, 6.5)
+    !isRoadOrPlaza(x, z, 0.85) &&
+    !isBuildingFootprint(x, z, 1.45) &&
+    !isWallFootprint(x, z, 0.85) &&
+    !isBeachOrSea(x, z, 5.8)
   );
 }
 
@@ -1909,102 +1916,143 @@ function createWildflowerBlossomClumpGeo(T) {
 }
 
 // ---------------------------------------------------------------------------
-// Pure 3D Multi-Blade Curved Grass Tuft (6 Blades, 5 Verts / 3 Tris Each = 18 Tris/Tuft!)
-// ZERO alpha cutout borders — blends seamlessly with meadow ground #66964b -> #b7dc72 / #cde888!
+// Minecraft "Grassier Grass" Multi-Archetype 3D Meadow Tufts (4 Distinct Species!)
+// ZERO alpha cutouts — slender tapered 1-tri/2-tri blades blend seamlessly at 60 FPS!
 // ---------------------------------------------------------------------------
-function createIndividual3DGrassTuftGeo(T) {
-  const rng = createRng(0x64a5512);
-  const BLADES = 6;
-  const VERTS_PER_BLADE = 5;
-  const TRIS_PER_BLADE = 3;
-
-  const pos = new Float32Array(BLADES * VERTS_PER_BLADE * 3);
-  const norm = new Float32Array(BLADES * VERTS_PER_BLADE * 3);
-  const col = new Float32Array(BLADES * VERTS_PER_BLADE * 3);
-  const idx = new Uint16Array(BLADES * TRIS_PER_BLADE * 3);
-
-  const cRoot = new T.Color('#66964b');
-  const cMidA = new T.Color('#8ec25f');
-  const cMidB = new T.Color('#9cd068');
-  const cTipA = new T.Color('#b7dc72');
-  const cTipB = new T.Color('#cde888');
+function makeGrassArchetypeGeo(T, seed, kind) {
+  const rng = createRng(seed);
+  const cRoot = new T.Color('#5a8c44');
+  const cMidA = new T.Color('#7fb554');
+  const cMidB = new T.Color('#95cb60');
+  const cTipA = new T.Color('#b4da6e');
+  const cTipB = new T.Color('#d2ea82');
+  const cDryTip = new T.Color('#cbd874');
   const tmpC = new T.Color();
   const GOLDEN = 2.39996323;
 
-  // Varied organic tuft silhouette: 2 taller, 2 mid, 2 shorter curling wisps
-  const heights = [1.02, 0.90, 0.78, 0.70, 0.56, 0.48];
+  const posList = [];
+  const normList = [];
+  const colList = [];
+  const idxList = [];
+  let vCursor = 0;
 
-  for (let b = 0; b < BLADES; b++) {
-    const az = b * GOLDEN + (rng() - 0.5) * 0.42;
-    const rad = 0.08 + rng() * 0.30;
-    const bx = Math.cos(az) * rad;
-    const bz = Math.sin(az) * rad;
+  const pushVert = (x, y, z, cObj) => {
+    posList.push(x, y, z);
+    normList.push(0, 1, 0);
+    colList.push(cObj.r, cObj.g, cObj.b);
+    return vCursor++;
+  };
 
-    const h = heights[b] * (0.88 + rng() * 0.24);
-    const hwBase = 0.072 + rng() * 0.026;
-    const hwMid = hwBase * 0.62;
-    const arch = h * (0.24 + rng() * 0.26);
-    const sideCurl = (rng() - 0.5) * h * 0.22;
-
-    const yaw = az + (rng() - 0.5) * 0.65;
+  const addThinBlade = (bx, bz, h, hw, arch, yaw, sideCurl, twoSeg, dryMix = 0) => {
     const cy = Math.cos(yaw);
     const sy = Math.sin(yaw);
+    const fwdX = cy, fwdZ = sy;
+    const rX = -sy, rZ = cy;
+    const tipMix = clamp(rng(), 0, 1);
+    tmpC.copy(cMidA).lerp(cMidB, tipMix);
+    const midCol = tmpC.clone();
+    tmpC.copy(cTipA).lerp(cTipB, tipMix);
+    if (dryMix > 0) tmpC.lerp(cDryTip, dryMix);
+    const tipCol = tmpC.clone();
 
-    // Local blade frame: width along `right`, outward curve along `fwd`
-    const fwdX = cy;
-    const fwdZ = sy;
-    const rightX = -sy;
-    const rightZ = cy;
+    const v0 = pushVert(bx - rX * hw, -0.02, bz - rZ * hw, cRoot);
+    const v1 = pushVert(bx + rX * hw, -0.02, bz + rZ * hw, cRoot);
+    if (!twoSeg) {
+      const v2 = pushVert(bx + fwdX * arch + rX * sideCurl, h, bz + fwdZ * arch + rZ * sideCurl, tipCol);
+      idxList.push(v0, v1, v2);
+    } else {
+      const hwMid = hw * 0.52;
+      const midOff = arch * 0.36;
+      const v2 = pushVert(bx + fwdX * midOff + rX * (sideCurl * 0.3 - hwMid), h * 0.56, bz + fwdZ * midOff + rZ * (sideCurl * 0.3 - hwMid), midCol);
+      const v3 = pushVert(bx + fwdX * midOff + rX * (sideCurl * 0.3 + hwMid), h * 0.56, bz + fwdZ * midOff + rZ * (sideCurl * 0.3 + hwMid), midCol);
+      const v4 = pushVert(bx + fwdX * arch + rX * sideCurl, h * 0.94, bz + fwdZ * arch + rZ * sideCurl, tipCol);
+      idxList.push(v0, v1, v2, v1, v3, v2, v2, v3, v4);
+    }
+  };
 
-    const midY = h * 0.54;
-    const midOff = arch * 0.34;
-    const tipY = h * (0.94 - (arch / h) * 0.14);
-
-    const vBase = b * VERTS_PER_BLADE;
-    const setVert = (k, wx, wy, wz, cObj) => {
-      const vi = (vBase + k) * 3;
-      pos[vi] = wx;
-      pos[vi + 1] = wy;
-      pos[vi + 2] = wz;
-      // STRICT upward normal (0, 1, 0) so blades merge seamlessly into flat meadow!
-      norm[vi] = 0;
-      norm[vi + 1] = 1;
-      norm[vi + 2] = 0;
-      col[vi] = cObj.r;
-      col[vi + 1] = cObj.g;
-      col[vi + 2] = cObj.b;
-    };
-
-    // Mid and tip hues alternate softly between warm yellow-green #b7dc72 and sunlit mint #cde888
-    const tipMix = (b % 2 === 0 ? 0.25 : 0.75) + (rng() - 0.5) * 0.35;
-    tmpC.copy(cMidA).lerp(cMidB, clamp(tipMix, 0, 1));
-    const midColor = tmpC.clone();
-    tmpC.copy(cTipA).lerp(cTipB, clamp(tipMix, 0, 1));
-    const tipColor = tmpC.clone();
-
-    setVert(0, bx - rightX * hwBase, -0.02, bz - rightZ * hwBase, cRoot);
-    setVert(1, bx + rightX * hwBase, -0.02, bz + rightZ * hwBase, cRoot);
-    setVert(2, bx + fwdX * midOff + rightX * (sideCurl * 0.32 - hwMid), midY, bz + fwdZ * midOff + rightZ * (sideCurl * 0.32 - hwMid), midColor);
-    setVert(3, bx + fwdX * midOff + rightX * (sideCurl * 0.32 + hwMid), midY, bz + fwdZ * midOff + rightZ * (sideCurl * 0.32 + hwMid), midColor);
-    setVert(4, bx + fwdX * arch + rightX * sideCurl, tipY, bz + fwdZ * arch + rightZ * sideCurl, tipColor);
-
-    const iBase = b * TRIS_PER_BLADE * 3;
-    idx[iBase] = vBase;
-    idx[iBase + 1] = vBase + 1;
-    idx[iBase + 2] = vBase + 2;
-    idx[iBase + 3] = vBase + 1;
-    idx[iBase + 4] = vBase + 3;
-    idx[iBase + 5] = vBase + 2;
-    idx[iBase + 6] = vBase + 2;
-    idx[iBase + 7] = vBase + 3;
-    idx[iBase + 8] = vBase + 4;
+  if (kind === 'short') {
+    // 9 slender short ground-hugging carpet blades eliminating bare gaps
+    for (let b = 0; b < 9; b++) {
+      const az = b * GOLDEN + (rng() - 0.5) * 0.55;
+      const rad = 0.08 + rng() * 0.44;
+      addThinBlade(
+        Math.cos(az) * rad, Math.sin(az) * rad,
+        0.25 + rng() * 0.31,
+        0.022 + rng() * 0.014,
+        0.10 + rng() * 0.16,
+        az + (rng() - 0.5) * 0.9,
+        (rng() - 0.5) * 0.12,
+        false, 0
+      );
+    }
+  } else if (kind === 'med') {
+    // 8 thin arching feathery mid-height meadow blades
+    for (let b = 0; b < 8; b++) {
+      const az = b * GOLDEN + (rng() - 0.5) * 0.48;
+      const rad = 0.06 + rng() * 0.36;
+      addThinBlade(
+        Math.cos(az) * rad, Math.sin(az) * rad,
+        0.62 + rng() * 0.53,
+        0.026 + rng() * 0.016,
+        0.20 + rng() * 0.28,
+        az + (rng() - 0.5) * 0.75,
+        (rng() - 0.5) * 0.18,
+        b < 4, rng() < 0.25 ? 0.35 : 0
+      );
+    }
+  } else if (kind === 'tall') {
+    // 7 asymmetric wild fescue blades + tall wispy golden-lime stalks (Grassier Grass!)
+    for (let b = 0; b < 7; b++) {
+      const az = b * GOLDEN + (rng() - 0.5) * 0.45;
+      const rad = 0.05 + rng() * 0.32;
+      const isHero = b < 3;
+      addThinBlade(
+        Math.cos(az) * rad, Math.sin(az) * rad,
+        isHero ? (1.28 + rng() * 0.64) : (0.86 + rng() * 0.42),
+        isHero ? (0.025 + rng() * 0.014) : (0.028 + rng() * 0.012),
+        isHero ? (0.34 + rng() * 0.36) : (0.20 + rng() * 0.24),
+        az + (rng() - 0.5) * 0.6,
+        (rng() - 0.5) * 0.24,
+        true, isHero ? 0.55 : 0.18
+      );
+    }
+  } else {
+    // 'clover': 5 thin micro-blades + 3 low angled broad clover/meadow leaflets
+    for (let b = 0; b < 5; b++) {
+      const az = b * GOLDEN + (rng() - 0.5) * 0.6;
+      const rad = 0.08 + rng() * 0.36;
+      addThinBlade(
+        Math.cos(az) * rad, Math.sin(az) * rad,
+        0.22 + rng() * 0.36,
+        0.024 + rng() * 0.012,
+        0.10 + rng() * 0.14,
+        az + (rng() - 0.5) * 0.8,
+        (rng() - 0.5) * 0.1,
+        false, 0
+      );
+    }
+    const cloverCol = new T.Color('#6ba650');
+    const cloverTip = new T.Color('#a4d46c');
+    for (let l = 0; l < 3; l++) {
+      const ang = (l / 3) * Math.PI * 2 + rng() * 0.5;
+      const cx = Math.cos(ang) * (0.18 + rng() * 0.14);
+      const cz = Math.sin(ang) * (0.18 + rng() * 0.14);
+      const cy = 0.20 + rng() * 0.12;
+      const rX = -Math.sin(ang), rZ = Math.cos(ang);
+      const fX = Math.cos(ang), fZ = Math.sin(ang);
+      const v0 = pushVert(cx, cy - 0.03, cz, cloverCol);
+      const v1 = pushVert(cx + rX * 0.13 + fX * 0.08, cy + 0.05, cz + rZ * 0.13 + fZ * 0.08, cloverTip);
+      const v2 = pushVert(cx - rX * 0.13 + fX * 0.08, cy + 0.05, cz - rZ * 0.13 + fZ * 0.08, cloverTip);
+      const v3 = pushVert(cx + fX * 0.24, cy + 0.02, cz + fZ * 0.24, cloverTip);
+      idxList.push(v0, v1, v3, v0, v3, v2);
+    }
   }
 
   const g = new T.BufferGeometry();
-  g.setAttribute('position', new T.BufferAttribute(pos, 3));
-  g.setAttribute('normal', new T.BufferAttribute(norm, 3));
-  g.setAttribute('color', new T.BufferAttribute(col, 3));
-  g.setIndex(new T.BufferAttribute(idx, 1));
+  g.setAttribute('position', new T.BufferAttribute(new Float32Array(posList), 3));
+  g.setAttribute('normal', new T.BufferAttribute(new Float32Array(normList), 3));
+  g.setAttribute('color', new T.BufferAttribute(new Float32Array(colList), 3));
+  g.setIndex(new T.BufferAttribute(new Uint16Array(idxList), 1));
   g.computeBoundingSphere();
   return g;
 }
@@ -2631,50 +2679,47 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
   const trunkMat = new T.MeshLambertMaterial({ vertexColors: true });
   const boulderMat = new T.MeshLambertMaterial({ vertexColors: true });
 
-  const enableA2C = (mat) => {
-    if ('alphaToCoverage' in mat) mat.alphaToCoverage = true;
-    return mat;
-  };
+  const enableA2C = (mat) => mat;
 
   const oakLeafMat = enableA2C(new T.MeshLambertMaterial({
     map: leafClusterTex,
-    alphaTest: 0.38,
+    alphaTest: 0.42,
     side: T.DoubleSide,
     vertexColors: true,
   }));
-  applyLeafCanopyWindShader(oakLeafMat, sharedUniforms, 'sci_glade_leaf_oak_v4', 2.2, 5.4, 1.0, false, sharedUniforms.uCanopySunSage);
+  applyLeafCanopyWindShader(oakLeafMat, sharedUniforms, 'sci_glade_leaf_oak_v5', 2.2, 5.4, 1.0, false, sharedUniforms.uCanopySunSage);
 
   const blossomLeafMat = enableA2C(new T.MeshLambertMaterial({
     map: leafClusterBlossomTex,
-    alphaTest: 0.38,
+    alphaTest: 0.42,
     side: T.DoubleSide,
     vertexColors: true,
   }));
-  applyLeafCanopyWindShader(blossomLeafMat, sharedUniforms, 'sci_glade_leaf_blossom_v4', 2.2, 5.4, 1.04, false, sharedUniforms.uCanopySunBlossom);
+  applyLeafCanopyWindShader(blossomLeafMat, sharedUniforms, 'sci_glade_leaf_blossom_v5', 2.2, 5.4, 1.04, false, sharedUniforms.uCanopySunBlossom);
 
   const pineBoughMat = enableA2C(new T.MeshLambertMaterial({
     map: pineBoughTex,
-    alphaTest: 0.38,
+    alphaTest: 0.42,
     side: T.DoubleSide,
     vertexColors: true,
   }));
-  applyLeafCanopyWindShader(pineBoughMat, sharedUniforms, 'sci_glade_pine_bough_v4', 1.8, 6.4, 0.82, false, sharedUniforms.uCanopySunSage);
+  applyLeafCanopyWindShader(pineBoughMat, sharedUniforms, 'sci_glade_pine_bough_v5', 1.8, 6.4, 0.82, false, sharedUniforms.uCanopySunSage);
 
   const strandBushMat = enableA2C(new T.MeshLambertMaterial({
     map: strandSprigTex,
-    alphaTest: 0.36,
+    alphaTest: 0.42,
     side: T.DoubleSide,
     vertexColors: true,
   }));
-  applyLeafCanopyWindShader(strandBushMat, sharedUniforms, 'sci_glade_strand_bush_v5', 0.05, 1.48, 0.56, true, sharedUniforms.uCanopySunSage);
+  applyLeafCanopyWindShader(strandBushMat, sharedUniforms, 'sci_glade_strand_bush_v6', 0.05, 1.48, 0.56, true, sharedUniforms.uCanopySunSage);
 
   const strandBushBlossomMat = enableA2C(new T.MeshLambertMaterial({
     map: strandSprigBlossomTex,
-    alphaTest: 0.36,
+    alphaTest: 0.42,
     side: T.DoubleSide,
     vertexColors: true,
   }));
-  applyLeafCanopyWindShader(strandBushBlossomMat, sharedUniforms, 'sci_glade_strand_bush_blossom_v5', 0.05, 1.48, 0.56, true, sharedUniforms.uCanopySunBlossom);
+  applyLeafCanopyWindShader(strandBushBlossomMat, sharedUniforms, 'sci_glade_strand_bush_blossom_v6', 0.05, 1.48, 0.56, true, sharedUniforms.uCanopySunBlossom);
 
   // Luminous pastel instance tints (multiply near-white leaf textures & exact Photo 4 vertex ramps!)
   const sageOakTints = ['#ffffff', '#f5fdec', '#edf9e6', '#fcfef4'];
@@ -2772,65 +2817,92 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
   // =========================================================================
   const rng10 = createRng(0x10f011a6);
 
-  // 10A. 28,000 Pure 3D Curved Multi-Blade Grass Tufts (6 blades/tuft ≈ 168,000 blades!)
+  // 10A. Minecraft "Grassier Grass" Dense Multi-Species Meadow (~56,000 tufts / 4 varied archetypes!)
   const grassCandidates = [];
-  const grassStep = 1.54;
-  for (let z = 24.2; z <= 331.0; z += grassStep) {
-    for (let x = 24.2; x <= WORLD_W - 24.2; x += grassStep) {
-      const jx = x + (rng10() - 0.5) * 1.38;
-      const jz = z + (rng10() - 0.5) * 1.38;
+  const grassStep = 1.02;
+  for (let z = 23.0; z <= 332.5; z += grassStep) {
+    for (let x = 23.0; x <= WORLD_W - 23.0; x += grassStep) {
+      const jx = x + (rng10() - 0.5) * 0.96;
+      const jz = z + (rng10() - 0.5) * 0.96;
       if (!isAllowedGrassSpot(jx, jz)) continue;
 
-      const patch = fbm2D(jx, jz, 0.030, 701);
+      const patch = fbm2D(jx, jz, 0.032, 701);
+      const heightPatch = fbm2D(jx + 19, jz - 31, 0.055, 913);
       const wallDist = nearWallOrFenceDist(jx, jz);
       const nearWall = wallDist < 4.5;
+      const nearRiver = isInsideRiver(jx, jz, 4.6);
       const nearEdge =
-        isRoadOrPlaza(jx, jz, 3.0) || isBuildingFootprint(jx, jz, 3.4) || isBeachOrSea(jx, jz, 8.8);
-      const score = patch * 0.65 + rng10() * 0.45 + (nearWall ? 0.34 : 0) + (nearEdge ? 0.10 : 0);
-      grassCandidates.push({ x: jx, z: jz, score, patch, nearWall, nearEdge, wallDist });
+        isRoadOrPlaza(jx, jz, 2.2) || isBuildingFootprint(jx, jz, 2.6) || isBeachOrSea(jx, jz, 8.2);
+      const score = patch * 0.55 + rng10() * 0.55 + (nearWall ? 0.38 : 0) + (nearRiver ? 0.25 : 0) + (nearEdge ? 0.08 : 0);
+      grassCandidates.push({ x: jx, z: jz, score, patch, heightPatch, nearWall, nearRiver, nearEdge, wallDist });
     }
   }
 
   grassCandidates.sort((a, b) => b.score - a.score);
-  const TARGET_GRASS = 28000;
+  const TARGET_GRASS = 56000;
   const grassSpots = grassCandidates.slice(0, Math.min(TARGET_GRASS, grassCandidates.length));
 
-  const grassGeo = createIndividual3DGrassTuftGeo(T);
   const grassMat = new T.MeshLambertMaterial({
     vertexColors: true,
     side: T.DoubleSide,
   });
   applyGrassWindShader(grassMat, sharedUniforms);
 
-  const grassTints = ['#ffffff', '#f8fdec', '#f3fae5', '#fffef4', '#eef8e2'];
-  const grassItems = grassSpots.map((sp) => {
-    const baseXZ = 1.02 + rng10() * 0.54;
-    const wallBoost = sp.nearWall ? lerp(1.36, 1.0, clamp(sp.wallDist / 4.5, 0, 1)) : 1.0;
-    const edgeTaper = sp.nearEdge && !sp.nearWall ? 0.76 + rng10() * 0.16 : 1.0;
-    const scaleY = (0.78 + sp.patch * 0.48) * (0.85 + rng10() * 0.30) * wallBoost * edgeTaper;
-    return {
+  const grassTints = ['#ffffff', '#f5fdea', '#edf8e0', '#fffef0', '#e8f5da', '#f7f8da', '#e4f3e2', '#fcfce6'];
+  const grassBuckets = { short: [], med: [], tall: [], clover: [] };
+
+  for (let i = 0; i < grassSpots.length; i++) {
+    const sp = grassSpots[i];
+    const r = rng10();
+    let kind = 'short';
+    if (sp.nearEdge && !sp.nearWall && !sp.nearRiver) {
+      kind = r < 0.72 ? 'short' : r < 0.90 ? 'clover' : 'med';
+    } else if (sp.nearWall || sp.nearRiver || sp.heightPatch > 0.62) {
+      kind = r < 0.44 ? 'tall' : r < 0.78 ? 'med' : 'short';
+    } else if (sp.heightPatch > 0.44) {
+      kind = r < 0.42 ? 'med' : r < 0.72 ? 'short' : r < 0.88 ? 'clover' : 'tall';
+    } else {
+      kind = r < 0.52 ? 'short' : r < 0.74 ? 'clover' : r < 0.92 ? 'med' : 'tall';
+    }
+
+    const baseXZ = 0.88 + rng10() * 0.52;
+    const wallBoost = sp.nearWall ? lerp(1.28, 1.0, clamp(sp.wallDist / 4.5, 0, 1)) : 1.0;
+    const edgeTaper = sp.nearEdge && !sp.nearWall ? (0.48 + rng10() * 0.32) : 1.0;
+    const scaleY = (0.76 + sp.patch * 0.46) * (0.82 + rng10() * 0.36) * wallBoost * edgeTaper;
+
+    grassBuckets[kind].push({
       x: sp.x,
       z: sp.z,
       sx: baseXZ,
       sy: scaleY,
       rotY: rng10() * Math.PI * 2,
       tint: grassTints[Math.floor(rng10() * grassTints.length)],
-    };
-  });
+    });
+  }
 
-  addChunkedInstancedMeshes(T, layer10_foliage, grassItems, grassGeo, grassMat, 'meadow_3d_grass_blades', {
-    castShadow: false,
-    receiveShadow: true,
-    windPad: 1.5,
-    getMatrix(it, d) {
-      d.position.set(it.x, 0.0, it.z);
-      d.rotation.set(0, it.rotY, 0);
-      d.scale.set(it.sx, it.sy, it.sx);
-    },
-    getColor(it, col) {
-      col.set(it.tint);
-    },
-  });
+  const grassGeos = {
+    short:  makeGrassArchetypeGeo(T, 0x64a5501, 'short'),
+    med:    makeGrassArchetypeGeo(T, 0x64a5502, 'med'),
+    tall:   makeGrassArchetypeGeo(T, 0x64a5503, 'tall'),
+    clover: makeGrassArchetypeGeo(T, 0x64a5504, 'clover'),
+  };
+
+  for (const kind of ['short', 'med', 'tall', 'clover']) {
+    if (!grassBuckets[kind].length) continue;
+    addChunkedInstancedMeshes(T, layer10_foliage, grassBuckets[kind], grassGeos[kind], grassMat, `meadow_grass_${kind}`, {
+      castShadow: false,
+      receiveShadow: true,
+      windPad: 1.5,
+      getMatrix(it, d) {
+        d.position.set(it.x, 0.0, it.z);
+        d.rotation.set(0, it.rotY, 0);
+        d.scale.set(it.sx, it.sy, it.sx);
+      },
+      getColor(it, col) {
+        col.set(it.tint);
+      },
+    });
+  }
 
   // 10B. Dense Strand-Clustered Gapless Bushes (3–6 sub-bushes per organic clump, 3 variants, ZERO X-planes!)
   const bushSeeds = [];
@@ -3256,7 +3328,7 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
     const inNorth = z >= -6.0 && z < 24.0 && x >= -8.0 && x <= 526.0;
     const inWest = x >= -8.0 && x < 24.0 && z >= -6.0 && z <= 346.0;
     const inEast = x > 496.0 && x <= 528.0 && z >= -6.0 && z <= 216.0;
-    const inSW = x >= -8.0 && x < 180.0 && z > 328.0 && z <= 350.0;
+    const inSW = x >= -8.0 && x < 176.0 && z > 328.0 && z <= 350.0;
     return inNorth || inWest || inEast || inSW;
   }
 
@@ -3382,7 +3454,7 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
       pineCrown: innerPineCrown,
     },
     'layer11_inner',
-    true,
+    false,
     true
   );
 

@@ -140,17 +140,22 @@ export const RIVERS = [
       [124, 74],
       [122, 116],
       [126, 162],
-      [134, 206],
+      [134, 208],
+      [142, 265],
+      [162, 306],
+      [184, 333],
+      [202, 347],
     ],
   },
 ];
 
-// 4 Arched Stone & Timber Walkable Footbridges where roads cross the meandering rivers
+// 5 Arched Stone & Timber Walkable Footbridges where roads cross the meandering rivers
 export const BRIDGES = [
-  { id: 'bridge_nw_lagoon', x: 124.2, z: 71.0,  angle: 0.08,  len: 9.8, halfW: 4.5, archH: 0.82 },
-  { id: 'bridge_west_smith',x: 125.0, z: 158.0, angle: -0.05, len: 9.5, halfW: 4.4, archH: 0.80 },
-  { id: 'bridge_east_main', x: 317.8, z: 149.0, angle: 0.02,  len: 10.6,halfW: 4.7, archH: 0.86 },
-  { id: 'bridge_east_se',   x: 311.5, z: 204.0, angle: 0.58,  len: 10.4,halfW: 4.5, archH: 0.84 },
+  { id: 'bridge_nw_lagoon', x: 124.2, z: 71.0,  angle: 0.08,  len: 9.8,  halfW: 4.5, archH: 0.82 },
+  { id: 'bridge_west_smith',x: 125.0, z: 158.0, angle: -0.05, len: 9.5,  halfW: 4.4, archH: 0.80 },
+  { id: 'bridge_east_main', x: 317.8, z: 149.0, angle: 0.02,  len: 10.6, halfW: 4.7, archH: 0.86 },
+  { id: 'bridge_east_se',   x: 311.5, z: 204.0, angle: 0.58,  len: 10.4, halfW: 4.5, archH: 0.84 },
+  { id: 'bridge_sw_camp',   x: 142.0, z: 265.6, angle: -0.54, len: 10.4, halfW: 4.6, archH: 0.82 },
 ];
 
 export function distToSegment(px, pz, ax, az, bx, bz) {
@@ -216,7 +221,7 @@ export const BUILDINGS = [
   { id: 'questboard',   name: 'Günlük Görevler',     icon: '📜', x: 238, z: 116, w: 8,  d: 6,  doorX: 238, doorZ: 121,   roof: '#8f6b47', wall: '#e9dcc5', hasInterior: false, actionLabel: 'Görev Tablosu' },
   { id: 'wheel',        name: 'Günlük Çarkıfelek',   icon: '🎡', x: 282, z: 116, w: 7,  d: 6,  doorX: 282, doorZ: 121,   roof: '#d96b6b', wall: '#f7efe0', hasInterior: false, actionLabel: 'Çarkıfeleği Çevir' },
   { id: 'homestead',    name: 'Çiftlik Köşkü & Evim',icon: '🏡', x: 37,  z: 30,  w: 32, d: 22, doorX: 37,  doorZ: 43,    roof: '#b56357', wall: '#f2dfb8', hasInterior: true,  actionLabel: 'Eve Gir' },
-  { id: 'cabin',        name: 'Hayvan Kulübesi',     icon: '🐾', x: 96,  z: 32,  w: 13, d: 11, doorX: 96,  doorZ: 40,    paddock: { x: 104, z: 42, w: 34, d: 24 }, roof: '#9e7452', wall: '#e6d5b8', hasInterior: false, actionLabel: 'Yoldaşlar & Kulübe' },
+  { id: 'cabin',        name: 'Hayvan Kulübesi',     icon: '🐾', x: 96,  z: 32,  w: 13, d: 11, doorX: 96,  doorZ: 40,    roof: '#9e7452', wall: '#e6d5b8', hasInterior: false, actionLabel: 'Yoldaşlar & Kulübe' },
   { id: 'halisaha',     name: 'Halısaha (1v1)',      icon: '⚽', x: 68,  z: 152, w: 38, d: 24, doorX: 90,  doorZ: 152,   roof: '#3e8c52', wall: '#6b7e6d', hasInterior: false, actionLabel: 'Maça Gir (Kafa Topu)' },
   { id: 'blacksmith',   name: 'Demirci',             icon: '🔨', x: 166, z: 156, w: 24, d: 18, doorX: 166, doorZ: 168,   roof: '#5e5b58', wall: '#e3dcd0', hasInterior: true,  actionLabel: 'Atölyeye Gir' },
   { id: 'camp',         name: 'Kamp & Dev Sinema',   icon: '🏕️', x: 68,  z: 294, w: 98, d: 76, screenX: 68, screenZ: 264, fireX: 68, fireZ: 285, doorX: 68, doorZ: 289, roof: '#c78a4e', wall: '#efe2cb', hasInterior: false, actionLabel: 'Kamp & YouTube Sinema' },
@@ -253,7 +258,7 @@ export const ROADS = [
   // Walkable lane between Homestead & 50-plot Farm down to Halısaha!
   { ax: 37,  az: 46,  bx: 74,  bz: 54,  halfW: 4.2 },
   { ax: 74,  az: 54,  bx: 74,  bz: 136, halfW: 4.5 },
-  { ax: 44,  az: 82,  bx: 68,  bz: 142, halfW: 4.4 },
+  { ax: 74,  az: 136, bx: 90,  bz: 152, halfW: 4.5 },
   // Plaza to Blacksmith (SW)
   { ax: 234, az: 154, bx: 166, bz: 168, halfW: 4.8 },
   // Blacksmith to Halısaha (over bridge_west_smith at x=125, z=158)
@@ -381,6 +386,15 @@ export const WALLS = [
   { id: 'ne_rock',      x: 472, z: 54,   w: 18, d: 12, h: 4.2, style: 'rock' },
 ];
 
+// Custom rustic timber fences matching the exact user-drawn layout around Farm & Hayvan Kulübesi
+export const CUSTOM_FENCES = [
+  // L-fence along bottom (South) & right (East) edges of the 50-plot Farm
+  { id: 'farm_south_fence',    ax: 17.5, az: 81.4, bx: 68.6,  bz: 81.4 },
+  { id: 'farm_east_fence',     ax: 68.6, az: 81.4, bx: 68.6,  bz: 56.0 },
+  // Horizontal fence from NW corner post of bridge_nw_lagoon straight left toward main dirt road
+  { id: 'kennel_bridge_fence', ax: 81.0, az: 68.4, bx: 119.8, bz: 66.6 },
+];
+
 export function isRoadOrPlaza(x, z, pad = 0) {
   if (Math.hypot(x - PLAZA.x, z - PLAZA.z) <= PLAZA.r + pad) return true;
   for (const r of ROADS) {
@@ -403,16 +417,6 @@ export function isRoadOrPlaza(x, z, pad = 0) {
 
 export function isBuildingFootprint(x, z, pad = 0) {
   for (const b of BUILDINGS) {
-    if (b.id === 'cabin' && b.paddock) {
-      if (
-        x >= b.paddock.x - b.paddock.w * 0.5 - pad &&
-        x <= b.paddock.x + b.paddock.w * 0.5 + pad &&
-        z >= b.paddock.z - b.paddock.d * 0.5 - pad &&
-        z <= b.paddock.z + b.paddock.d * 0.5 + pad
-      ) {
-        return true;
-      }
-    }
     if (
       x >= b.x - b.w * 0.5 - pad &&
       x <= b.x + b.w * 0.5 + pad &&
@@ -446,6 +450,9 @@ export function isWallFootprint(x, z, pad = 0) {
     ) {
       return true;
     }
+  }
+  for (const f of CUSTOM_FENCES) {
+    if (distToSegment(x, z, f.ax, f.az, f.bx, f.bz) <= 0.45 + pad) return true;
   }
   return false;
 }
@@ -537,7 +544,7 @@ export function isBlockedForPlayer(x, z, radius = 1.6) {
       continue;
     }
     if (b.id === 'camp') {
-      if (x > 50 && x < 86 && z > 260 && z < 268) return true;
+      if (x > 41 && x < 95 && z > 260 && z < 268) return true;
       if (Math.hypot(x - 68, z - 285) < 2.6 + radius * 0.6) return true;
       continue;
     }
@@ -575,6 +582,9 @@ export function isBlockedForPlayer(x, z, radius = 1.6) {
     }
   }
 
+  for (const f of CUSTOM_FENCES) {
+    if (distToSegment(x, z, f.ax, f.az, f.bx, f.bz) <= 0.55 + radius * 0.65) return true;
+  }
   if (isWallFootprint(x, z, radius * 0.8)) return true;
   return false;
 }

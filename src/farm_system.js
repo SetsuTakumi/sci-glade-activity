@@ -1,5 +1,5 @@
-import * as THREE_DEFAULT from '../vendor/three.module.min.js?v=3d4';
-import { FARM_PLOT } from './config.js?v=3d4';
+import * as THREE_DEFAULT from '../vendor/three.module.min.js?v=3d5';
+import { FARM_PLOT } from './config.js?v=3d5';
 
 export const SEEDS = [
   { id: 'havuc',     name: 'Havuç',     ico: '🥕', price: 150, sell: 420,  growSec: 16 },
@@ -185,19 +185,31 @@ export function buildInteractiveFarm(THREE = THREE_DEFAULT, callbacks = {}) {
   const bedD = 2.98;
 
   const pebbleGeo = new THREE.CylinderGeometry(0.45, 0.5, 0.07, 7);
+  const pebbleMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92 });
+  const pebbleCount = (rows - 1) * 14;
+  const pebbleInst = new THREE.InstancedMesh(pebbleGeo, pebbleMat, pebbleCount);
+  pebbleInst.receiveShadow = true;
+  const pDummy = new THREE.Object3D();
+  const pColor = new THREE.Color();
+  let pIdx = 0;
   for (let r = 0; r < rows - 1; r++) {
     const aisleZ = FARM_PLOT.z - usableD * 0.5 + (r + 1) * stepZ;
     for (let s = 0; s < 14; s++) {
       const px = FARM_PLOT.x - usableW * 0.46 + (s / 13) * usableW * 0.92 + randRange(-0.25, 0.25);
       const pz = aisleZ + randRange(-0.18, 0.18);
-      const st = new THREE.Mesh(pebbleGeo, s % 3 === 0 ? pathPlankMat : stoneMat);
-      st.scale.set(randRange(0.75, 1.25), 1, randRange(0.55, 0.85));
-      st.position.set(px, 0.07, pz);
-      st.rotation.y = rand() * Math.PI;
-      st.receiveShadow = true;
-      group.add(st);
+      pDummy.position.set(px, 0.07, pz);
+      pDummy.rotation.set(0, rand() * Math.PI, 0);
+      pDummy.scale.set(randRange(0.75, 1.25), 1, randRange(0.55, 0.85));
+      pDummy.updateMatrix();
+      pebbleInst.setMatrixAt(pIdx, pDummy.matrix);
+      pColor.setHex(s % 3 === 0 ? 0x9c7f5a : 0x9b9488);
+      pebbleInst.setColorAt(pIdx, pColor);
+      pIdx++;
     }
   }
+  pebbleInst.instanceMatrix.needsUpdate = true;
+  if (pebbleInst.instanceColor) pebbleInst.instanceColor.needsUpdate = true;
+  group.add(pebbleInst);
 
   // Small wooden water bucket / barrel & seed crate tucked cleanly by farm NW corner
   function addCornerProps() {
@@ -542,7 +554,7 @@ export function buildInteractiveFarm(THREE = THREE_DEFAULT, callbacks = {}) {
       const eEdge = new THREE.Mesh(new THREE.BoxGeometry(wallT, wallH, bedD), edgeWoodMat);
       eEdge.position.set(bedW * 0.5, wallH * 0.5 - 0.04, 0);
       for (const em of [nEdge, sEdge, wEdge, eEdge]) {
-        em.castShadow = true;
+        em.castShadow = false;
         em.receiveShadow = true;
         pg.add(em);
       }
@@ -550,7 +562,7 @@ export function buildInteractiveFarm(THREE = THREE_DEFAULT, callbacks = {}) {
         for (const sz of [-1, 1]) {
           const peg = new THREE.Mesh(new THREE.BoxGeometry(0.22, wallH + 0.14, 0.22), darkWoodMat);
           peg.position.set(sx * bedW * 0.5, (wallH + 0.06) * 0.5, sz * bedD * 0.5);
-          peg.castShadow = true;
+          peg.castShadow = false;
           pg.add(peg);
         }
       }
@@ -568,7 +580,7 @@ export function buildInteractiveFarm(THREE = THREE_DEFAULT, callbacks = {}) {
         ridge.scale.set(1, 0.56, 1.0);
         ridge.position.set(0, 0.24, rz);
         ridge.receiveShadow = true;
-        ridge.castShadow = true;
+        ridge.castShadow = false;
         pg.add(ridge);
         soilParts.push(ridge);
       }
@@ -632,6 +644,7 @@ export function buildInteractiveFarm(THREE = THREE_DEFAULT, callbacks = {}) {
     plot.hitMesh.userData.state = stage === 0 ? 'empty' : stage === 4 ? 'ready' : 'growing';
     plot.hitMesh.userData.seedId = plot.seedId;
 
+    plot.cropAnchor.visible = isPlanted;
     if (isPlanted) {
       plot.cropAnchor.add(createStageGroup(stage, plot.seedId));
     }
