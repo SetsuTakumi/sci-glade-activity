@@ -261,6 +261,7 @@ export const BUILDINGS = [
   { id: 'wheel',        name: 'Günlük Çarkıfelek',   icon: '🎡', x: 282, z: 116, w: 7,  d: 6,  doorX: 282, doorZ: 121,   roof: '#d96b6b', wall: '#f7efe0', hasInterior: false, actionLabel: 'Çarkıfeleği Çevir' },
   { id: 'homestead',    name: 'Çiftlik Köşkü & Evim',icon: '🏡', x: 44,  z: 31,  w: 46, d: 23, doorX: 34,  doorZ: 44,    roof: '#b56357', wall: '#f2dfb8', hasInterior: true,  actionLabel: 'Eve Gir' },
   { id: 'cabin',        name: 'Hayvan Kulübesi',     icon: '🐾', x: 96,  z: 32,  w: 13, d: 11, doorX: 96,  doorZ: 40,    roof: '#9e7452', wall: '#e6d5b8', hasInterior: false, actionLabel: 'Yoldaşlar & Kulübe' },
+  { id: 'ranch',        name: 'Hayvan Çiftliği',     icon: '🐄', x: 42,  z: 176, w: 48, d: 126, doorX: 45, doorZ: 176, altDoorX: 68.5, altDoorZ: 174, roof: '#a8463b', wall: '#eddcc4', hasInterior: false, actionLabel: 'Ahır & Yem Kulesi' },
   { id: 'halisaha',     name: 'Halısaha (1v1)',      icon: '⚽', x: 116, z: 282, w: 38, d: 24, doorX: 116, doorZ: 267,   roof: '#3e8c52', wall: '#6b7e6d', hasInterior: false, actionLabel: 'Maça Gir (Kafa Topu)' },
   { id: 'blacksmith',   name: 'Demirci',             icon: '🔨', x: 166, z: 156, w: 24, d: 18, doorX: 166, doorZ: 168,   roof: '#5e5b58', wall: '#e3dcd0', hasInterior: true,  actionLabel: 'Atölyeye Gir' },
   { id: 'camp',         name: 'Kamp & Dev Sinema',   icon: '🏕️', x: 48,  z: 264, w: 62, d: 52, screenX: 23.5, screenZ: 264, screenRotY: Math.PI * 0.5, fireX: 33.8, fireZ: 264, doorX: 64, doorZ: 264, roof: '#c78a4e', wall: '#efe2cb', hasInterior: false, actionLabel: 'Kamp & YouTube Sinema' },
@@ -320,6 +321,9 @@ export const ROADS = [
   { ax: 116, az: 267, bx: 64,  bz: 264, halfW: 4.8 },
   // West lane down to Dev Sinema & Halısaha
   { ax: 76,  az: 156, bx: 76,  bz: 262, halfW: 4.4 },
+  // Short dirt spurs from West lane into the elongated Hayvan Çiftliği gates
+  { ax: 76,  az: 117.5, bx: 65, bz: 117.5, halfW: 3.4 },
+  { ax: 76,  az: 174.0, bx: 50, bz: 174.0, halfW: 4.4 },
 ];
 
 export function isPlazaWallGap(angle) {
@@ -443,6 +447,7 @@ export const DIRT_APRONS = [
   { x: 356, z: 100, rx: 12.0, rz: 6.0 },  // Market stalls apron
   { x: 444, z: 124, rx: 9.5,  rz: 8.5 },  // Garage pedestrian driveway apron
   { x: 356, z: 226, rx: 9.5,  rz: 5.5 },  // Cafe front stairs apron
+  { x: 48,  z: 180, rx: 14.0, rz: 24.0 }, // Barn yard apron (northern grazing pasture stays lush green!)
 ];
 
 // Low decorative stone walls & open-gated accents (hall_l_wall & hall_r_wall removed!)
@@ -452,14 +457,20 @@ export const WALLS = [
   { id: 'ne_rock',      x: 472, z: 54,   w: 18, d: 12, h: 4.2, style: 'rock' },
 ];
 
-// Custom rustic timber fences matching the exact user-drawn layout around shifted Farm (z=78) & Hayvan Kulübesi
+// Custom rustic timber fences matching the exact user-drawn layout around shifted Farm (z=78), elongated Ranch & Hayvan Kulübesi
 export const CUSTOM_FENCES = [
-  // L-fence along bottom (South) & right (East) edges of the 50-plot Farm
-  { id: 'farm_south_fence',      ax: 17.0,  az: 91.4, bx: 68.8,  bz: 91.4 },
-  { id: 'farm_east_fence',       ax: 68.8,  az: 91.4, bx: 68.8,  bz: 65.5 },
+  // L-fence along bottom (South) & right (East) edges of the 50-plot Farm (5.2u walkthrough gap into pasture!)
+  { id: 'farm_south_fence_l',    ax: 17.0,  az: 91.4,  bx: 41.4,  bz: 91.4 },
+  { id: 'farm_south_fence_r',    ax: 46.6,  az: 91.4,  bx: 68.8,  bz: 91.4 },
+  { id: 'farm_east_fence',       ax: 68.8,  az: 91.4,  bx: 68.8,  bz: 65.5 },
+  // Elongated North-to-South Hayvan Çiftliği enclosure (z: 91.4 .. 220.0) with 2 east gates facing West road
+  { id: 'ranch_east_fence_a',    ax: 68.8,  az: 91.4,  bx: 68.8,  bz: 114.0 },
+  { id: 'ranch_east_fence_b',    ax: 68.8,  az: 121.0, bx: 68.8,  bz: 169.0 },
+  { id: 'ranch_east_fence_c',    ax: 68.8,  az: 179.0, bx: 68.8,  bz: 220.0 },
+  { id: 'ranch_south_fence',     ax: 17.2,  az: 220.0, bx: 68.8,  bz: 220.0 },
   // Purple fence south of the kennel road connecting into the SW post of bridge_nw_lagoon (125.6, 59.4)
-  { id: 'kennel_purple_fence_a', ax: 80.5,  az: 54.0, bx: 113.5, bz: 54.6 },
-  { id: 'kennel_purple_fence_b', ax: 113.5, az: 54.6, bx: 125.6, bz: 59.4 },
+  { id: 'kennel_purple_fence_a', ax: 80.5,  az: 54.0,  bx: 113.5, bz: 54.6 },
+  { id: 'kennel_purple_fence_b', ax: 113.5, az: 54.6,  bx: 125.6, bz: 59.4 },
 ];
 
 export function isRoadOrPlaza(x, z, pad = 0) {
@@ -491,6 +502,15 @@ export function isBuildingFootprint(x, z, pad = 0) {
       for (const [tx, tz] of [[36, 236], [36, 292], [69, 240], [69, 288]]) {
         if (Math.hypot(x - tx, z - tz) <= 2.6 + pad) return true;
       }
+      continue;
+    }
+    if (b.id === 'ranch') {
+      // Keep lush 3D grass across the open northern grazing pasture; exclude only Barn, Silo & low troughs!
+      if (x >= 21.5 - pad && x <= 41.5 + pad && z >= 149.0 - pad && z <= 205.5 + pad) return true;
+      if (Math.hypot(x - 33.0, z - 212.0) <= 5.6 + pad) return true;
+      if (Math.hypot(x - 34, z - 112) <= 3.6 + pad) return true;
+      if (Math.hypot(x - 54, z - 128) <= 3.4 + pad) return true;
+      if (Math.hypot(x - 31, z - 135) <= 3.2 + pad) return true;
       continue;
     }
     if (b.id === 'amphitheater') {
@@ -648,6 +668,16 @@ export function isBlockedForPlayer(x, z, radius = 1.6) {
     if (b.id === 'cabin') {
       // Block only the kennel rear/sides; open grassy companion yard is 100% walkable!
       if (x > b.x - 5.5 && x < b.x + 5.5 && z > b.z - 5.2 && z < b.z + 2.8) return true;
+      continue;
+    }
+    if (b.id === 'ranch') {
+      // Walkable pasture & barn yard; block only solid Barn body, Feed Silo & low pasture troughs
+      if (x > 22.0 - radius * 0.6 && x < 40.2 + radius * 0.6 && z > 150.0 - radius * 0.6 && z < 204.5 + radius * 0.6) {
+        return true;
+      }
+      if (Math.hypot(x - 33.0, z - 212.0) < 4.7 + radius * 0.7) return true;
+      if (Math.hypot(x - 34, z - 112) < 2.2) return true;
+      if (Math.hypot(x - 54, z - 128) < 2.0) return true;
       continue;
     }
     if (b.id === 'halisaha') {

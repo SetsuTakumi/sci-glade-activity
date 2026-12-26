@@ -1,5 +1,5 @@
-import * as THREE_DEFAULT from '../vendor/three.module.min.js?v=3d10';
-import { BUILDINGS, WALLS, CUSTOM_FENCES, PLAZA, PLAZA_WALL_R, isPlazaWallGap, PLAYER_BOUNDS, CAMP_SEATS, coastZ, WATERFALL, GARAGE_RACE_ROAD } from './config.js?v=3d10';
+import * as THREE_DEFAULT from '../vendor/three.module.min.js?v=3d11';
+import { BUILDINGS, WALLS, CUSTOM_FENCES, PLAZA, PLAZA_WALL_R, isPlazaWallGap, PLAYER_BOUNDS, CAMP_SEATS, coastZ, WATERFALL, GARAGE_RACE_ROAD } from './config.js?v=3d11';
 
 /**
  * Tiny Glade-inspired 2.5D Three.js Town Structures, Walls, Props & Lights
@@ -5185,7 +5185,456 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     registerBuildingGroup(b, g);
   }
 
-  // Build all 14 structures + initialize chimney smoke puff pool
+  // 15. RANCH — Elongated North-to-South Hayvan Çiftliği (Open Northern Pasture z:93..147, Long Barn z:150..204, Feed Silo at z:212)
+  function buildRanch(b) {
+    if (!b) return;
+    const g = new THREE.Group();
+    g.name = 'ranch_root';
+    // Build directly in world coordinates (0, 0, 0) so every zone aligns 1:1 with config.js footprints!
+
+    const barnRedMat = new THREE.MeshStandardMaterial({ color: 0xa8463b, roughness: 0.82 });
+    const barnDarkRedMat = new THREE.MeshStandardMaterial({ color: 0x8a372e, roughness: 0.86 });
+    const creamTrimMat = new THREE.MeshStandardMaterial({ color: 0xf5ead4, roughness: 0.78 });
+    const slateRoofMat = new THREE.MeshStandardMaterial({ color: 0x4b464a, roughness: 0.84 });
+    const hayMat = new THREE.MeshStandardMaterial({ color: 0xe3c261, roughness: 0.94 });
+    const siloMetalMat = new THREE.MeshStandardMaterial({ color: 0x9aa4ae, roughness: 0.36, metalness: 0.62 });
+    const siloCopperMat = new THREE.MeshStandardMaterial({ color: 0xb8764c, roughness: 0.34, metalness: 0.66 });
+    const milkSilverMat = new THREE.MeshStandardMaterial({ color: 0xd8dfe8, roughness: 0.25, metalness: 0.82 });
+    const waterBlueMat = new THREE.MeshStandardMaterial({ color: 0x3eaee6, roughness: 0.12, metalness: 0.18, transparent: true, opacity: 0.88 });
+    const burlapMat = new THREE.MeshStandardMaterial({ color: 0xb99765, roughness: 0.94 });
+
+    function makeRanchSignTex(title, sub, bgHex = '#4a3121', borderHex = '#e3b44c') {
+      if (typeof document === 'undefined') return null;
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bgHex;
+      ctx.fillRect(0, 0, 512, 128);
+      ctx.strokeStyle = borderHex;
+      ctx.lineWidth = 8;
+      ctx.strokeRect(8, 8, 496, 112);
+      ctx.fillStyle = '#fff3d6';
+      ctx.font = 'bold 42px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(title, 256, sub ? 50 : 66);
+      if (sub) {
+        ctx.fillStyle = '#f7d894';
+        ctx.font = '600 21px "Segoe UI", system-ui, sans-serif';
+        ctx.fillText(sub, 256, 94);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      if ('colorSpace' in tex && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // --- ZONE A: OPEN SIGHTLINE-SAFE NORTHERN GRAZING PASTURE (z: 93..147, MAX HEIGHT <= 1.4u!) ---
+    // Low rustic split-log Water Trough (`Su Yalağı`) at (34, 112)
+    {
+      const wt = new THREE.Group();
+      wt.position.set(34, 0, 112);
+      wt.add(makeBox(4.8, 0.72, 2.2, timberMat, 0, 0.36, 0));
+      wt.add(makeBox(4.3, 0.14, 1.7, waterBlueMat, 0, 0.66, 0));
+      wt.add(makeBox(5.1, 0.14, 0.24, warmWoodMat, 0, 0.74, 1.05));
+      wt.add(makeBox(5.1, 0.14, 0.24, warmWoodMat, 0, 0.74, -1.05));
+      g.add(wt);
+    }
+    // Low wooden Clover & Hay Manger Troughs (`Açık Yemlik`) at (54, 128) and (31, 135)
+    for (const [tx, tz, ry] of [[54, 128, 0.18], [31, 135, -0.22]]) {
+      const m = new THREE.Group();
+      m.position.set(tx, 0, tz);
+      m.rotation.y = ry;
+      for (const lx of [-1.5, 1.5]) {
+        m.add(makeBox(0.22, 0.9, 1.6, timberMat, lx, 0.45, 0));
+      }
+      m.add(makeBox(3.8, 0.42, 1.5, warmWoodMat, 0, 0.56, 0));
+      m.add(makeBox(3.4, 0.45, 1.2, hayMat, 0, 0.84, 0));
+      g.add(m);
+    }
+    // Low chicken nest coop & grain dish tucked low at (57, 105)
+    {
+      const coop = new THREE.Group();
+      coop.position.set(57, 0, 105);
+      coop.rotation.y = -0.3;
+      coop.add(makeBox(3.4, 1.15, 2.2, warmWoodMat, 0, 0.58, 0));
+      const cRoof = makeBox(3.8, 0.22, 2.6, barnRedMat, 0, 1.24, 0);
+      cRoof.rotation.x = 0.12;
+      coop.add(cRoof);
+      coop.add(makeBox(1.1, 0.16, 1.1, hayMat, -2.4, 0.08, 0.9));
+      const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.55, 0.24, 12), milkSilverMat);
+      dish.position.set(-2.3, 0.12, -0.5);
+      coop.add(dish);
+      g.add(coop);
+    }
+
+    // --- ZONE B: ELONGATED NORTH-TO-SOUTH BARN (`Hayvan Ahırlığı`, x: 31.2, z: 177.0, w: 17.5, d: 54.0) ---
+    const barnX = 31.2;
+    const barnZ = 177.0;
+    const barnW = 17.5;
+    const barnD = 54.0;
+    const barnH = 7.4;
+
+    const barn = new THREE.Group();
+    barn.position.set(barnX, 0, barnZ);
+
+    // Stepped limestone foundation plinth
+    barn.add(makeBox(barnW + 0.9, 0.65, barnD + 0.9, limestoneC, 0, 0.24, 0));
+    barn.add(makeBox(barnW + 0.4, 0.35, barnD + 0.4, capStoneMat, 0, 0.62, 0));
+
+    // Main Barn-Red timber hall body
+    barn.add(makeBox(barnW, barnH, barnD, barnRedMat, 0, 0.72 + barnH * 0.5, 0));
+    // Subtle vertical barn board ribs along East & West walls
+    for (let rz = -barnD * 0.5 + 2.0; rz <= barnD * 0.5 - 2.0; rz += 3.2) {
+      barn.add(makeBox(0.18, barnH, 0.22, barnDarkRedMat, barnW * 0.5 + 0.06, 0.72 + barnH * 0.5, rz));
+      barn.add(makeBox(0.18, barnH, 0.22, barnDarkRedMat, -barnW * 0.5 - 0.06, 0.72 + barnH * 0.5, rz));
+    }
+    // Crisp cream-white corner trim & horizontal fascia belt
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        barn.add(makeBox(0.55, barnH + 0.2, 0.55, creamTrimMat, sx * (barnW * 0.5), 0.72 + barnH * 0.5, sz * (barnD * 0.5)));
+      }
+      barn.add(makeBox(0.28, 0.34, barnD + 0.3, creamTrimMat, sx * (barnW * 0.5 + 0.05), barnH + 0.56, 0));
+    }
+
+    // Elongated N-S Pitched Barn Roof (ridgeAxis: 'z', length 56u)
+    const barnRoof = createPitchedRoof({
+      w: barnW + 0.8,
+      d: barnD + 0.8,
+      h: 5.2,
+      overhang: 1.25,
+      roofMat: slateRoofMat,
+      wallMat: barnRedMat,
+      ridgeAxis: 'z',
+    });
+    barnRoof.position.set(0, 0.72 + barnH, 0);
+    barn.add(barnRoof);
+    // Cream gable bargeboard framing & North hayloft loading beam + pulley hook
+    barn.add(makeBox(0.45, 0.42, barnD + 3.0, creamTrimMat, 0, 0.72 + barnH + 5.25, 0));
+    barn.add(makeBox(0.36, 0.36, 2.4, timberMat, 0, 0.72 + barnH + 3.3, -barnD * 0.5 - 1.1));
+    barn.add(makeBox(3.4, 3.0, 0.24, barnDarkRedMat, 0, 0.72 + barnH + 1.2, -barnD * 0.5 - 0.08));
+    barn.add(makeBox(3.7, 0.22, 0.32, creamTrimMat, 0, 0.72 + barnH + 2.7, -barnD * 0.5 - 0.1));
+    barn.add(makeBox(3.7, 0.22, 0.32, creamTrimMat, 0, 0.72 + barnH - 0.3, -barnD * 0.5 - 0.1));
+
+    // 2 Charming Rooftop Ventilation Cupolas with tiny brass finials along the long ridge!
+    for (const cz of [-13.5, 13.5]) {
+      const cup = new THREE.Group();
+      cup.position.set(0, 0.72 + barnH + 4.9, cz);
+      cup.add(makeBox(2.9, 2.2, 2.9, creamTrimMat, 0, 1.1, 0));
+      cup.add(makeBox(2.4, 1.2, 3.05, barnDarkRedMat, 0, 1.2, 0));
+      cup.add(makeBox(3.05, 1.2, 2.4, barnDarkRedMat, 0, 1.2, 0));
+      const cCap = new THREE.Mesh(new THREE.ConeGeometry(2.45, 1.75, 4), slateRoofMat);
+      cCap.rotation.y = Math.PI * 0.25;
+      cCap.position.y = 3.05;
+      cup.add(cCap);
+      const finial = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.05, 6), brassMat);
+      finial.position.y = 4.35;
+      cup.add(finial);
+      barn.add(cup);
+    }
+
+    // X-Braced Cream-Trimmed Dutch Double Barn Doors on North & East faces
+    const addDutchBarnDoor = (lx, lz, rotY) => {
+      const dg = new THREE.Group();
+      dg.position.set(lx, 0.72, lz);
+      dg.rotation.y = rotY;
+      dg.add(makeBox(4.8, 4.4, 0.24, barnDarkRedMat, 0, 2.2, 0));
+      dg.add(makeBox(5.1, 0.24, 0.32, creamTrimMat, 0, 4.4, 0.04));
+      dg.add(makeBox(0.24, 4.5, 0.32, creamTrimMat, -2.45, 2.25, 0.04));
+      dg.add(makeBox(0.24, 4.5, 0.32, creamTrimMat, 2.45, 2.25, 0.04));
+      dg.add(makeBox(0.18, 4.3, 0.32, creamTrimMat, 0, 2.2, 0.05));
+      for (const sx of [-1.2, 1.2]) {
+        const b1 = makeBox(0.16, 4.1, 0.14, creamTrimMat, sx, 2.15, 0.12);
+        b1.rotation.z = 0.52;
+        const b2 = makeBox(0.16, 4.1, 0.14, creamTrimMat, sx, 2.15, 0.12);
+        b2.rotation.z = -0.52;
+        dg.add(b1, b2);
+      }
+      barn.add(dg);
+    };
+    addDutchBarnDoor(0, -barnD * 0.5 - 0.12, Math.PI);
+    addDutchBarnDoor(barnW * 0.5 + 0.12, -1.0, Math.PI * 0.5);
+
+    // Warm hayloft & side barn windows
+    for (const wz of [-20, -10, 10, 20]) {
+      addWindow(barn, { x: barnW * 0.5 + 0.14, y: 5.4, z: wz, rotY: Math.PI * 0.5, w: 1.9, h: 1.5, glowColor: 0xffd584 });
+      addWindow(barn, { x: -barnW * 0.5 - 0.14, y: 4.5, z: wz, rotY: -Math.PI * 0.5, w: 1.9, h: 1.5, glowColor: 0xffd584 });
+    }
+
+    // --- East-Facing Open Covered Stall Veranda (`Sundurma`, x: 40.0..44.8, z: 153..201) ---
+    const porchD = barnD - 6.0;
+    const vRoof = makeBox(5.8, 0.28, porchD, slateRoofMat, barnW * 0.5 + 2.65, 4.25, 0);
+    vRoof.rotation.z = -0.20;
+    barn.add(vRoof);
+    // Veranda wooden stall deck & 5 open animal stall bays
+    barn.add(makeBox(5.2, 0.16, porchD - 0.4, warmWoodMat, barnW * 0.5 + 2.55, 0.08, 0));
+    const postCount = 7;
+    for (let i = 0; i < postCount; i++) {
+      const pz = -porchD * 0.5 + 1.0 + (i / (postCount - 1)) * (porchD - 2.0);
+      barn.add(makeBox(0.32, 3.85, 0.32, timberMat, barnW * 0.5 + 5.1, 1.92, pz));
+      barn.add(makeBox(0.56, 0.36, 0.56, limestoneB, barnW * 0.5 + 5.1, 0.2, pz));
+      if (i > 0 && i < postCount - 1) {
+        // Low wooden stall divider rail
+        barn.add(makeBox(4.8, 1.1, 0.18, warmWoodMat, barnW * 0.5 + 2.5, 0.68, pz));
+      }
+      if (i < postCount - 1) {
+        // Golden hay bed inside each open stall
+        const midZ = pz + (porchD - 2.0) / (postCount - 1) * 0.5;
+        barn.add(makeBox(3.4, 0.22, 4.8, hayMat, barnW * 0.5 + 2.2, 0.22, midZ));
+      }
+    }
+    // 3 Metallic Silver Milk Churns (`Süt Güğümleri`) standing neatly outside center stall
+    for (const [mx, mz] of [[barnW * 0.5 + 5.8, -5.2], [barnW * 0.5 + 6.4, -4.3], [barnW * 0.5 + 5.6, -3.5]]) {
+      const churn = new THREE.Group();
+      churn.position.set(mx, 0, mz);
+      const cb = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.95, 10), milkSilverMat);
+      cb.position.y = 0.48;
+      const cn = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.32, 0.25, 10), milkSilverMat);
+      cn.position.y = 1.06;
+      const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.08, 10), brassMat);
+      lid.position.y = 1.2;
+      churn.add(cb, cn, lid);
+      barn.add(churn);
+    }
+    // Stacked hay bales neatly tucked at South end of veranda
+    barn.add(makeBox(2.0, 1.15, 1.4, hayMat, barnW * 0.5 + 2.8, 0.65, 21.0));
+    barn.add(makeBox(2.0, 1.15, 1.4, hayMat, barnW * 0.5 + 2.8, 0.65, 22.6));
+    barn.add(makeBox(2.0, 1.15, 1.4, hayMat, barnW * 0.5 + 2.8, 1.80, 21.8));
+
+    // Warm wall lanterns glowing under the stall veranda
+    for (const lz of [-18, -1, 16]) {
+      smallBulbAnchors.push({ x: barnX + barnW * 0.5 + 5.1, y: 3.45, z: barnZ + lz, color: 0xffd27a, size: 0.16, haloScale: 1.7, haloOp: 0.8 });
+    }
+    g.add(barn);
+
+    // --- ZONE C: TALL CYLINDRICAL FEED SILO (`Yem Kulesi`, world x: 33.0, z: 212.0) ---
+    {
+      const siloX = 33.0;
+      const siloZ = 212.0;
+      const silo = new THREE.Group();
+      silo.position.set(siloX, 0, siloZ);
+
+      // Stepped circular limestone base
+      const sBase = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.85, 0.85, 20), limestoneC);
+      sBase.position.y = 0.35;
+      silo.add(sBase);
+
+      // Main cylindrical tower (r: 3.95, h: 13.8)
+      const sBody = new THREE.Mesh(new THREE.CylinderGeometry(3.95, 4.02, 13.8, 22), siloMetalMat);
+      sBody.position.y = 7.4;
+      silo.add(sBody);
+
+      // 6 dark wrought-iron tension hoops wrapping the silo tower
+      for (let i = 0; i < 6; i++) {
+        const hoop = new THREE.Mesh(new THREE.TorusGeometry(4.02, 0.11, 7, 26), ironMat);
+        hoop.rotation.x = Math.PI * 0.5;
+        hoop.position.y = 2.0 + i * 2.15;
+        silo.add(hoop);
+      }
+
+      // Gleaming copper-domed conical silo roof cap + finial
+      const sRoof = new THREE.Mesh(new THREE.ConeGeometry(4.35, 3.6, 22), siloCopperMat);
+      sRoof.position.y = 16.05;
+      silo.add(sRoof);
+      const sFinial = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 1.15, 8), brassMat);
+      sFinial.position.y = 18.2;
+      silo.add(sFinial);
+
+      // Overhead enclosed wooden grain chute bridge connecting Silo into Barn south gable!
+      const chute = makeBox(2.2, 2.0, 9.6, warmWoodMat, -0.6, 10.6, -5.6);
+      chute.rotation.x = 0.12;
+      silo.add(chute);
+      silo.add(makeBox(2.5, 0.24, 9.8, slateRoofMat, -0.6, 11.7, -5.6));
+
+      // Exterior iron climbing ladder running up the East face (+X)
+      for (const lz of [-0.45, 0.45]) {
+        silo.add(makeBox(0.12, 13.2, 0.12, ironMat, 4.28, 7.2, lz));
+      }
+      for (let ry = 1.4; ry <= 13.4; ry += 0.92) {
+        silo.add(makeBox(0.1, 0.1, 0.95, ironMat, 4.28, ry, 0));
+      }
+
+      // Painted "YEM KULESİ" signboard mounted on East face
+      const siloTex = makeRanchSignTex('YEM KULESİ', '🌾 KARMA SİLO', '#3b281c', '#eab308');
+      if (siloTex) {
+        const sSign = new THREE.Mesh(
+          new THREE.PlaneGeometry(4.6, 1.18),
+          new THREE.MeshBasicMaterial({ map: siloTex, side: THREE.DoubleSide })
+        );
+        sSign.position.set(4.18, 9.2, 0);
+        sSign.rotation.y = Math.PI * 0.5;
+        silo.add(sSign);
+      }
+
+      // Bottom grain dispenser hopper & 4 plump tied burlap grain sacks
+      silo.add(makeBox(2.2, 2.6, 2.0, timberMat, 4.25, 1.6, 0));
+      silo.add(makeBox(2.4, 0.35, 2.2, ironMat, 4.25, 2.95, 0));
+      for (const [sx, sz, sry] of [[5.6, 1.1, 0.3], [5.8, -0.4, -0.2], [5.2, -1.6, 0.6], [6.4, 0.3, 0.1]]) {
+        const sack = new THREE.Mesh(new THREE.SphereGeometry(0.62, 9, 7), burlapMat);
+        sack.scale.set(0.95, 1.15, 0.85);
+        sack.position.set(sx, 0.62, sz);
+        sack.rotation.y = sry;
+        silo.add(sack);
+      }
+      g.add(silo);
+    }
+
+    // --- ZONE D: EAST MAIN RANCH ARCHWAY GATE (world x: 68.8, z: 174.0) ---
+    {
+      const gate = new THREE.Group();
+      gate.position.set(68.8, 0, 174.0);
+      for (const gz of [-5.0, 5.0]) {
+        gate.add(makeBox(0.75, 5.8, 0.75, timberMat, 0, 2.9, gz));
+        gate.add(makeBox(1.1, 0.55, 1.1, limestoneB, 0, 0.25, gz));
+      }
+      gate.add(makeBox(0.85, 0.65, 11.4, timberMat, 0, 5.85, 0));
+      const gTex = makeRanchSignTex('🐄 HAYVAN ÇİFTLİĞİ', 'AHIR • OTLAK • YEM KULESİ', '#4d2b1c', '#f2c868');
+      if (gTex) {
+        const gFace = new THREE.Mesh(
+          new THREE.PlaneGeometry(8.2, 1.85),
+          new THREE.MeshBasicMaterial({ map: gTex, side: THREE.DoubleSide })
+        );
+        gFace.position.set(0.45, 5.85, 0);
+        gFace.rotation.y = Math.PI * 0.5;
+        gate.add(gFace);
+      }
+      smallBulbAnchors.push({ x: 69.2, y: 4.9, z: 169.4, color: 0xffd27a, size: 0.16, haloScale: 1.5, haloOp: 0.78 });
+      smallBulbAnchors.push({ x: 69.2, y: 4.9, z: 178.6, color: 0xffd27a, size: 0.16, haloScale: 1.5, haloOp: 0.78 });
+      g.add(gate);
+    }
+
+    // --- ZONE E: ANIMATED 3D GRAZING LIVESTOCK (Cows, Sheep & Chickens — dynamic, noBatch/noFreeze!) ---
+    const markDyn = (obj) => {
+      obj.userData.noBatch = true;
+      obj.userData.noFreeze = true;
+      obj.traverse((ch) => { ch.userData.noBatch = true; ch.userData.noFreeze = true; });
+      return obj;
+    };
+
+    const cowWhite = new THREE.MeshStandardMaterial({ color: 0xf7f3ea, roughness: 0.85 });
+    const cowBrown = new THREE.MeshStandardMaterial({ color: 0x5c3c28, roughness: 0.88 });
+    const muzzlePink = new THREE.MeshStandardMaterial({ color: 0xeeb0a6, roughness: 0.72 });
+    const hoofDark = new THREE.MeshStandardMaterial({ color: 0x2a2422, roughness: 0.8 });
+
+    const spawnCow = (wx, wz, rotY, phase, patchMat = cowBrown) => {
+      const cow = new THREE.Group();
+      cow.position.set(wx, 0, wz);
+      cow.rotation.y = rotY;
+      cow.add(makeBox(1.55, 1.38, 2.75, cowWhite, 0, 1.52, 0));
+      cow.add(makeBox(1.62, 0.78, 1.05, patchMat, 0.02, 1.66, 0.25));
+      cow.add(makeBox(1.6, 0.62, 0.82, patchMat, -0.02, 1.35, -0.82));
+      for (const [lx, lz] of [[-0.52, 0.96], [0.52, 0.96], [-0.52, -0.96], [0.52, -0.96]]) {
+        cow.add(makeBox(0.32, 0.92, 0.34, cowWhite, lx, 0.46, lz));
+        cow.add(makeBox(0.34, 0.16, 0.36, hoofDark, lx, 0.08, lz));
+      }
+      const udder = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), muzzlePink);
+      udder.position.set(0, 0.82, -0.68);
+      cow.add(udder);
+      const head = new THREE.Group();
+      head.position.set(0, 1.85, 1.42);
+      head.add(makeBox(0.88, 0.84, 0.95, cowWhite, 0, 0.12, 0.36));
+      head.add(makeBox(0.76, 0.42, 0.42, muzzlePink, 0, -0.08, 0.88));
+      for (const ex of [-0.36, 0.36]) {
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.34, 6), creamTrimMat);
+        horn.position.set(ex, 0.62, 0.24);
+        horn.rotation.x = -0.35;
+        head.add(horn);
+      }
+      const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 0.2, 8), brassMat);
+      bell.position.set(0, -0.34, 0.18);
+      head.add(bell);
+      cow.add(head);
+      const tail = new THREE.Group();
+      tail.position.set(0, 1.92, -1.38);
+      tail.add(makeBox(0.1, 1.0, 0.1, cowBrown, 0, -0.45, -0.08));
+      cow.add(tail);
+      enableShadows(cow);
+      markDyn(cow);
+      g.add(cow);
+      kennelAnimals.push({ kind: 'cow', wx, wz, group: cow, head, tail, phase });
+    };
+
+    const sheepWool = new THREE.MeshStandardMaterial({ color: 0xf4eee0, roughness: 0.96 });
+    const sheepFace = new THREE.MeshStandardMaterial({ color: 0x3b3532, roughness: 0.84 });
+    const spawnSheep = (wx, wz, rotY, phase) => {
+      const sh = new THREE.Group();
+      sh.position.set(wx, 0, wz);
+      sh.rotation.y = rotY;
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.86, 10, 8), sheepWool);
+      body.scale.set(0.96, 0.86, 1.24);
+      body.position.set(0, 1.02, 0);
+      sh.add(body);
+      for (const [lx, lz] of [[-0.4, 0.56], [0.4, 0.56], [-0.4, -0.56], [0.4, -0.56]]) {
+        sh.add(makeBox(0.22, 0.62, 0.22, sheepFace, lx, 0.31, lz));
+      }
+      const head = new THREE.Group();
+      head.position.set(0, 1.22, 1.0);
+      head.add(makeBox(0.54, 0.52, 0.62, sheepFace, 0, 0.04, 0.2));
+      for (const ex of [-0.34, 0.34]) {
+        const ear = makeBox(0.26, 0.12, 0.14, sheepFace, ex, 0.14, 0.08);
+        ear.rotation.z = ex < 0 ? 0.35 : -0.35;
+        head.add(ear);
+      }
+      sh.add(head);
+      enableShadows(sh);
+      markDyn(sh);
+      g.add(sh);
+      kennelAnimals.push({ kind: 'sheep', wx, wz, group: sh, head, phase });
+    };
+
+    const chickWhite = new THREE.MeshStandardMaterial({ color: 0xfbf7ee, roughness: 0.86 });
+    const chickBrown = new THREE.MeshStandardMaterial({ color: 0xb97a49, roughness: 0.88 });
+    const combRed = new THREE.MeshStandardMaterial({ color: 0xd93838, roughness: 0.5 });
+    const beakGold = new THREE.MeshStandardMaterial({ color: 0xf0ad38, roughness: 0.5 });
+    const spawnChicken = (wx, wz, rotY, phase, brown = false) => {
+      const ck = new THREE.Group();
+      ck.position.set(wx, 0, wz);
+      ck.rotation.y = rotY;
+      const mat = brown ? chickBrown : chickWhite;
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.38, 8, 7), mat);
+      body.scale.set(0.88, 0.82, 1.18);
+      body.position.set(0, 0.44, 0);
+      ck.add(body);
+      for (const lx of [-0.14, 0.14]) {
+        ck.add(makeBox(0.06, 0.26, 0.06, beakGold, lx, 0.13, 0.04));
+      }
+      const head = new THREE.Group();
+      head.position.set(0, 0.68, 0.36);
+      head.add(new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), mat));
+      const beak = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.16, 5), beakGold);
+      beak.rotation.x = Math.PI * 0.5;
+      beak.position.set(0, -0.02, 0.24);
+      head.add(beak);
+      head.add(makeBox(0.08, 0.16, 0.24, combRed, 0, 0.2, 0.04));
+      ck.add(head);
+      enableShadows(ck);
+      markDyn(ck);
+      g.add(ck);
+      kennelAnimals.push({ kind: 'chicken', wx, wz, group: ck, head, phase });
+    };
+
+    // Place cows & sheep across the open northern pasture + barn veranda (ZERO tall structures near Farm!)
+    spawnCow(29, 104, 0.72, 0.2, cowBrown);
+    spawnCow(48, 116, -1.2, 1.4, new THREE.MeshStandardMaterial({ color: 0xa66a3f, roughness: 0.86 }));
+    spawnCow(38, 130, 2.2,  2.7, cowBrown);
+    spawnCow(46, 164, 1.55, 4.1, cowBrown);
+
+    spawnSheep(26, 121, 0.4,  0.5);
+    spawnSheep(43, 102, 2.1,  1.8);
+    spawnSheep(56, 120, -0.9, 3.0);
+    spawnSheep(51, 141, 1.1,  4.3);
+    spawnSheep(34, 144, -2.2, 5.2);
+
+    spawnChicken(56, 107, 0.8,  0.3, false);
+    spawnChicken(58, 109, -1.4, 1.1, true);
+    spawnChicken(55, 111, 2.5,  2.2, false);
+    spawnChicken(47, 185, 0.2,  3.5, true);
+    spawnChicken(49, 187, -2.1, 4.8, false);
+
+    enableShadows(g);
+    registerBuildingGroup(b, g);
+  }
+
+  // Build all 15 structures + initialize chimney smoke puff pool
   function buildLayer08() {
     buildTownhall(findBuilding('townhall'));
     buildFountain(findBuilding('fountain'));
@@ -5193,6 +5642,7 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     buildQuestboard(findBuilding('questboard'));
     buildHomestead(findBuilding('homestead'));
     buildCabin(findBuilding('cabin'));
+    buildRanch(findBuilding('ranch'));
     buildBlacksmith(findBuilding('blacksmith'));
     buildHalisaha(findBuilding('halisaha'));
     buildCamp(findBuilding('camp'));
@@ -6040,6 +6490,17 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
         an.tail.rotation.y = Math.sin(time * 1.8 + an.phase) * 0.35;
         const breathe = 1 + Math.sin(time * 2.1 + an.phase) * 0.035;
         an.group.scale.set(1, breathe, 1);
+      } else if (an.kind === 'cow') {
+        an.head.rotation.x = 0.24 + Math.sin(time * 0.9 + an.phase) * 0.22;
+        an.head.rotation.y = Math.sin(time * 0.55 + an.phase) * 0.16;
+        if (an.tail) an.tail.rotation.z = Math.sin(time * 2.8 + an.phase) * 0.34;
+      } else if (an.kind === 'sheep') {
+        an.head.rotation.x = 0.22 + Math.sin(time * 1.15 + an.phase) * 0.24;
+        an.head.rotation.y = Math.cos(time * 0.6 + an.phase) * 0.18;
+      } else if (an.kind === 'chicken') {
+        const peck = (time * 1.9 + an.phase) % 1;
+        an.head.rotation.x = peck < 0.28 ? Math.sin((peck / 0.28) * Math.PI) * 0.72 : 0;
+        an.group.rotation.y += Math.sin(time * 0.7 + an.phase) * 0.002;
       } else if (an.kind === 'bunny') {
         const hopCycle = (time * 1.35 + an.phase) % 1;
         const hop = hopCycle < 0.45 ? Math.sin((hopCycle / 0.45) * Math.PI) : 0;

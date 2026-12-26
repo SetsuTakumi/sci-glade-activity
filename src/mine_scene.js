@@ -1,6 +1,6 @@
 // Layered 2.5D Underground Mine Scene for SCI Glade
 // Exports buildMineScene(THREE, textures) matching MINE_LAYER_DEFS in planets_combat_config.js
-import * as THREE_MOD from '../vendor/three.module.min.js?v=3d10';
+import * as THREE_MOD from '../vendor/three.module.min.js?v=3d11';
 import {
   MINE_W,
   MINE_H,
@@ -8,7 +8,7 @@ import {
   MINE_LADDER,
   MINE_LAYER_DEFS,
   ORES,
-} from './planets_combat_config.js?v=3d10';
+} from './planets_combat_config.js?v=3d11';
 
 const DEFAULT_ZONE = {
   id: 'earth',

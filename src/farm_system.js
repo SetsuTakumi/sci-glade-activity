@@ -1,5 +1,5 @@
-import * as THREE_DEFAULT from '../vendor/three.module.min.js?v=3d10';
-import { FARM_PLOT } from './config.js?v=3d10';
+import * as THREE_DEFAULT from '../vendor/three.module.min.js?v=3d11';
+import { FARM_PLOT } from './config.js?v=3d11';
 
 export const SEEDS = [
   { id: 'havuc',     name: 'Havuç',     ico: '🥕', price: 150, sell: 420,  growSec: 16 },

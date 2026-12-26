@@ -1,7 +1,7 @@
 // 1 Dedicated Roaming NPC per Venue + Phone-Call Summon ("Çok beklettim mi?") for SCI Glade 2.5D
 // Zero extra/generic filler NPCs anywhere in town.
-import { BUILDINGS, ROADS, PLAZA, getTownWalkHeight } from './config.js?v=3d10';
-import { buildCustomizableCharacter } from './character.js?v=3d10';
+import { BUILDINGS, ROADS, PLAZA, getTownWalkHeight } from './config.js?v=3d11';
+import { buildCustomizableCharacter } from './character.js?v=3d11';
 
 export const VENUE_NPCS = [
   {
@@ -130,6 +130,24 @@ export const VENUE_NPCS = [
     },
     initialState: 'on_duty',
   },
+  {
+    id: 'ranch',
+    name: 'Çiftçi Hasan',
+    roleLabel: '🐄 Hayvan Çiftliği',
+    indoor: false,
+    homeX: 48.5,
+    homeZ: 171.5,
+    counterPos: { x: 17, z: 4.0 },
+    counterWaitPos: { x: 17, z: 8.0 },
+    appearance: {
+      gender: 'male', skinColor: '#d9a47f', faceShape: 'oval',
+      eyeStyle: 'normal', eyeColor: '#4e3524', noseStyle: 'roman', mouthStyle: 'goatee',
+      hairStyle: 'modern_short', hairColor: '#5c402c',
+      topStyle: 'flannel', topColor: '#b84b3e', bottomStyle: 'cargo', bottomColor: '#2c4a75',
+      shoeStyle: 'boots', shoeColor: '#4a311f',
+    },
+    initialState: 'on_duty',
+  },
 ];
 
 // Connected road-junction patrol graph so roaming NPCs stay on roads/plaza/bridges (zero river/building clipping!)
@@ -147,6 +165,7 @@ const PATROL_NODES = [
   { x: 356,     z: 224,       next: [6, 12] },        // 10: Sahil Kafesi
   { x: 196,     z: 158,       next: [7] },            // 11: Blacksmith east lane
   { x: 328,     z: 242,       next: [10] },           // 12: Pier entrance
+  { x: 76,      z: 174,       next: [7, 8] },         // 13: Hayvan Çiftliği gate
 ];
 
 // Attach crisp 3D profession-tailored hats, aprons, sashes & held tools to each venue NPC!
@@ -293,6 +312,28 @@ export function attachNpcProfessionProps(THREE, charObj, venueId) {
     if (handLeftSlot) {
       addCyl(handLeftSlot, 0.09, 0.09, 0.72, 10, std(0xf5ecd6, 0.8), 0, 0.12, 0.18, 0.55, 0, 0.4);
       addCyl(handLeftSlot, 0.10, 0.10, 0.10, 8, std(0xdc2626, 0.5), 0, 0.12, 0.18, 0.55, 0, 0.4);
+    }
+  } else if (venueId === 'ranch') {
+    // Wide Rancher Straw Hat + Denim Overalls Bib + Red Bandana + 3D Hay Pitchfork
+    if (headSlot) {
+      const straw = std(0xdfbe72, 0.9);
+      const band = std(0x9b2c2c, 0.65);
+      addCyl(headSlot, 1.02, 1.12, 0.08, 18, straw, 0, 0.44, 0);
+      addCyl(headSlot, 0.48, 0.62, 0.36, 16, straw, 0, 0.64, 0);
+      addCyl(headSlot, 0.62, 0.64, 0.10, 16, band, 0, 0.52, 0);
+    }
+    if (torsoSlot) {
+      addBox(torsoSlot, 0.88, 1.24, 0.10, std(0x284d7a, 0.82), 0, -0.34, 0.42);
+      addBox(torsoSlot, 0.42, 0.18, 0.12, std(0xc93b3b, 0.62), 0, 0.34, 0.42);
+    }
+    if (handRightSlot) {
+      const wood = std(0x7c5332, 0.85);
+      const iron = std(0x64748b, 0.3, 0.82);
+      addCyl(handRightSlot, 0.05, 0.06, 2.0, 8, wood, 0, 0.45, 0.14);
+      addBox(handRightSlot, 0.48, 0.08, 0.08, iron, 0, 1.44, 0.14);
+      for (const px of [-0.2, 0, 0.2]) {
+        addBox(handRightSlot, 0.06, 0.44, 0.06, iron, px, 1.66, 0.14);
+      }
     }
   } else if (venueId === 'cabin') {
     // Ranger Straw Hat + Leaf Plume + Crossbody Treat Satchel + Wooden Lantern Staff

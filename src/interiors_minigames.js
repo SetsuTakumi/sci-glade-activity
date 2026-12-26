@@ -1,5 +1,5 @@
 // Self-contained Layered 2.5D Interiors & Interactive Minigames Overlay Module for SCI Glade
-import { BUILDINGS } from './config.js?v=3d10';
+import { BUILDINGS } from './config.js?v=3d11';
 
 const STYLE_TAG_ID = 'sci-glade-interiors-minigames-css';
 
@@ -797,6 +797,19 @@ export function createInteriorsAndMinigames({
       owned: ['dog', 'cat'],
       activeId: 'dog',
       happiness: 90,
+    },
+    ranch: {
+      siloLv: 1,
+      feed: 35,
+      cows: 2,
+      sheep: 3,
+      chickens: 4,
+      goats: 1,
+      readyMilk: 2,
+      readyWool: 2,
+      readyEggs: 4,
+      readyCheese: 1,
+      lastTick: Date.now(),
     },
     boatTier: 0, // 0: Sandal, 1: Yelkenli, 2: Sürat Teknesi
     oresOwned: {},
@@ -3684,6 +3697,132 @@ export function createInteriorsAndMinigames({
     drawAnvil();
   }
 
+  function renderRanch() {
+    const r = state.ranch;
+    const maxFeed = r.siloLv * 60;
+    const now = Date.now();
+    const mins = Math.min(30, Math.floor((now - (r.lastTick || now)) / 60000));
+    if (mins > 0 && r.feed > 0) {
+      r.readyMilk += Math.min(r.cows, Math.floor(mins * 0.5));
+      r.readyWool += Math.min(r.sheep, Math.floor(mins * 0.4));
+      r.readyEggs += Math.min(r.chickens * 2, mins);
+      r.readyCheese += Math.min(r.goats, Math.floor(mins * 0.3));
+      r.lastTick = now;
+    }
+
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'display:flex;flex-direction:column;gap:12px;';
+    bodyEl.appendChild(wrap);
+
+    function drawRanch() {
+      const cap = r.siloLv * 60;
+      const pct = Math.min(100, Math.round((r.feed / cap) * 100));
+      const siloUpgradeCost = r.siloLv * 480;
+      const totalValue =
+        r.readyMilk * 95 +
+        r.readyWool * 85 +
+        r.readyEggs * 45 +
+        r.readyCheese * 130;
+
+      wrap.innerHTML = '';
+
+      // Top Card: Yem Kulesi (Feed Silo)
+      const siloCard = document.createElement('div');
+      siloCard.className = 'sci-im-card';
+      siloCard.innerHTML = `
+        <h4>
+          <span>🌾 Yem Kulesi (Silo)</span>
+          <span class="sci-im-badge">Sv. ${r.siloLv}/5 · ${r.feed}/${cap} Yem</span>
+        </h4>
+        <div style="width:100%;height:12px;border-radius:999px;background:rgba(15,23,42,0.55);overflow:hidden;border:1px solid rgba(255,255,255,0.14);margin:6px 0 10px;">
+          <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#ca8a04,#facc15);transition:width 0.2s;"></div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="sci-im-btn" data-silo-refill>🌾 Karma Yem Doldur (+30 Yem · 120 ₺)</button>
+          <button class="sci-im-btn accent-emerald" data-silo-feed-all>🐂 Tüm Hayvanları Yemle (10 Yem)</button>
+          <button class="sci-im-btn secondary" data-silo-upgrade ${r.siloLv >= 5 ? 'disabled' : ''}>
+            ${r.siloLv >= 5 ? 'MAKS Sv. 5 ✓' : `⬆️ Siloyu Yükselt (${siloUpgradeCost} ₺)`}
+          </button>
+        </div>
+      `;
+      siloCard.querySelector('[data-silo-refill]').addEventListener('click', () => {
+        if (r.feed >= cap) { onToast('🌾 Yem kulesi zaten ağzına kadar dolu!'); return; }
+        if (!adjustCoins(-120, '🌾 Yem kulesine +30 karma yem dolduruldu!')) return;
+        r.feed = Math.min(cap, r.feed + 30);
+        drawRanch();
+      });
+      siloCard.querySelector('[data-silo-feed-all]').addEventListener('click', () => {
+        if (r.feed < 10) { onToast('🌾 Yeterli yem yok! Önce yem kulesini doldur.'); return; }
+        r.feed -= 10;
+        r.readyMilk += r.cows;
+        r.readyWool += r.sheep;
+        r.readyEggs += r.chickens;
+        r.readyCheese += r.goats;
+        r.lastTick = Date.now();
+        onToast('🐄 Hayvanlar yemlendi! Yeni süt, yün, yumurta ve peynir hazır!');
+        drawRanch();
+      });
+      siloCard.querySelector('[data-silo-upgrade]').addEventListener('click', () => {
+        if (r.siloLv >= 5) return;
+        if (!adjustCoins(-siloUpgradeCost, `⬆️ Yem Kulesi Sv.${r.siloLv + 1} oldu! Kapasite: ${(r.siloLv + 1) * 60}`)) return;
+        r.siloLv += 1;
+        r.feed = Math.min(r.siloLv * 60, r.feed + 25);
+        drawRanch();
+      });
+      wrap.appendChild(siloCard);
+
+      // Harvest All Banner
+      const harvestBtn = document.createElement('button');
+      harvestBtn.className = 'sci-im-btn accent-emerald';
+      harvestBtn.style.cssText = 'width:100%;padding:11px;font-size:13.5px;';
+      harvestBtn.disabled = totalValue === 0;
+      harvestBtn.textContent = totalValue > 0
+        ? `💰 Tüm Çiftlik Ürünlerini Topla & Sat (+${totalValue.toLocaleString('tr-TR')} ₺)`
+        : '⏳ Toplanacak ürün yok — Hayvanları yemle!';
+      harvestBtn.addEventListener('click', () => {
+        if (totalValue <= 0) return;
+        adjustCoins(totalValue, `🐄 Çiftlik ürünleri satıldı! +${totalValue.toLocaleString('tr-TR')} ₺`);
+        r.readyMilk = 0; r.readyWool = 0; r.readyEggs = 0; r.readyCheese = 0;
+        drawRanch();
+      });
+      wrap.appendChild(harvestBtn);
+
+      // Animals Grid
+      const grid = document.createElement('div');
+      grid.className = 'sci-im-grid-2';
+      const specs = [
+        { key: 'cows',     prodKey: 'readyMilk',   title: '🐄 Süt İneği',     prod: '🥛 Taze Süt',       price: 450, unit: 95 },
+        { key: 'sheep',    prodKey: 'readyWool',   title: '🐑 Merinos Koyunu',prod: '🧶 Kaliteli Yün',   price: 360, unit: 85 },
+        { key: 'chickens', prodKey: 'readyEggs',   title: '🐔 Köy Tavuğu',    prod: '🥚 Organik Yumurta',price: 180, unit: 45 },
+        { key: 'goats',    prodKey: 'readyCheese', title: '🐐 Dağ Keçisi',    prod: '🧀 Çiftlik Peyniri',price: 520, unit: 130 },
+      ];
+      for (const s of specs) {
+        const c = document.createElement('div');
+        c.className = 'sci-im-card';
+        c.innerHTML = `
+          <h4><span>${s.title}</span><span class="sci-im-badge">${r[s.key]} Adet</span></h4>
+          <div style="font-size:12px;opacity:0.85;margin-bottom:9px;">
+            Hazır: <strong>${r[s.prodKey]}x ${s.prod}</strong> (${r[s.prodKey] * s.unit} ₺)
+          </div>
+        `;
+        const buyBtn = document.createElement('button');
+        buyBtn.className = 'sci-im-btn secondary';
+        buyBtn.style.width = '100%';
+        buyBtn.textContent = `➕ Yeni Al (${s.price} ₺)`;
+        buyBtn.addEventListener('click', () => {
+          if (!adjustCoins(-s.price, `${s.title} ahıra eklendi!`)) return;
+          r[s.key] += 1;
+          drawRanch();
+        });
+        c.appendChild(buyBtn);
+        grid.appendChild(c);
+      }
+      wrap.appendChild(grid);
+    }
+
+    drawRanch();
+  }
+
   function renderFountain() {
     const card = document.createElement('div');
     card.className = 'sci-im-card';
@@ -4041,6 +4180,9 @@ export function createInteriorsAndMinigames({
       case 'cabin':
         renderCabin();
         break;
+      case 'ranch':
+        renderRanch();
+        break;
       case 'cafe':
         renderCafe();
         break;
@@ -4069,6 +4211,7 @@ export function createInteriorsAndMinigames({
       quests: state.quests,
       blacksmith: state.blacksmith,
       pets: state.pets,
+      ranch: state.ranch,
       boatTier: state.boatTier,
       oresOwned: state.oresOwned,
       marketOwned: state.marketOwned,
@@ -4083,6 +4226,7 @@ export function createInteriorsAndMinigames({
     if (Array.isArray(patch.quests)) state.quests = patch.quests;
     if (patch.blacksmith) Object.assign(state.blacksmith, patch.blacksmith);
     if (patch.pets) Object.assign(state.pets, patch.pets);
+    if (patch.ranch) Object.assign(state.ranch, patch.ranch);
     if (typeof patch.boatTier === 'number') state.boatTier = patch.boatTier;
     if (patch.oresOwned) state.oresOwned = { ...patch.oresOwned };
     if (patch.marketOwned) state.marketOwned = { ...patch.marketOwned };

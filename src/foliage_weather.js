@@ -2,7 +2,7 @@
 // Procedural hand-painted alpha leaf-cluster trees, forked curved trunks, blossom oaks,
 // drooping painted pine-bough trees, feathery blossom bushes, lupine flower spires,
 // fallen petals, 20k velvet watercolor grass ribbon carpet, dense border forest & weather.
-import * as THREE_MOD from '../vendor/three.module.min.js?v=3d10';
+import * as THREE_MOD from '../vendor/three.module.min.js?v=3d11';
 import {
   isRoadOrPlaza,
   isBuildingFootprint,
@@ -23,7 +23,7 @@ import {
   CUSTOM_FENCES,
   WATERFALL,
   FARM_PLOT,
-} from './config.js?v=3d10';
+} from './config.js?v=3d11';
 
 const CHUNK_COLS = 10;
 const CHUNK_ROWS = 7;
@@ -943,6 +943,7 @@ function isValidBushSpot(x, z) {
   if (isInsideLagoon(x, z, 3.6)) return false;
   if (isCabinPaddock(x, z, 1.2)) return false;
   if (isHomesteadFarmLane(x, z, 1.2)) return false;
+  if (x >= 18.2 && x <= 69.2 && z >= 91.0 && z <= 220.5) return false; // Keep grazing pasture clear for animals
   if (!isAllowedGrassSpot(x, z)) return false;
   if (isRoadOrPlaza(x, z, 2.2) || isBuildingFootprint(x, z, 2.4) || isBeachOrSea(x, z, 8.2)) {
     return false;
@@ -992,8 +993,9 @@ function isValidInteriorTreeSpot(x, z) {
   }
   // Keep relocated cinema (48, 264) & Halısaha (116, 282) beach sightlines completely clear
   if (x > 18 && x < 142 && z > 230 && z < 322) return false;
-  // Keep top-left homestead, cabin paddock & shifted farm compound clear of stray canopy occlusion
+  // Keep top-left homestead, cabin paddock, shifted farm & elongated Hayvan Çiftliği clear of stray canopy occlusion
   if (x < 126 && z < 102) return false;
+  if (x < 75 && z >= 88 && z <= 226) return false;
   return true;
 }
 

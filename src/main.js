@@ -1,4 +1,4 @@
-import * as THREE from '../vendor/three.module.min.js?v=3d10';
+import * as THREE from '../vendor/three.module.min.js?v=3d11';
 import {
   WORLD_W,
   WORLD_H,
@@ -19,7 +19,7 @@ import {
   isBlockedForPlayer,
   isTownBoatBlocked,
   isOnPier,
-} from './config.js?v=3d10';
+} from './config.js?v=3d11';
 import {
   EXP_W,
   EXP_H,
@@ -35,20 +35,20 @@ import {
   PICKAXE_DEFS,
   ORES,
   getZoneById,
-} from './planets_combat_config.js?v=3d10';
-import * as textures from './textures.js?v=3d10';
-import { buildTerrainAndWater } from './terrain_water.js?v=3d10';
-import { buildStructuresAndLights } from './buildings.js?v=3d10';
-import { buildFoliageAndWeather } from './foliage_weather.js?v=3d10';
-import { buildInteractiveFarm } from './farm_system.js?v=3d10';
-import { buildCustomizableCharacter, CHARACTER_CATALOG } from './character.js?v=3d10';
-import { buildExpeditionScene } from './expedition_scene.js?v=3d10';
-import { buildMineScene } from './mine_scene.js?v=3d10';
-import { buildInteriorScene } from './interior_scene.js?v=3d10';
-import { createLoLCombat } from './lol_combat.js?v=3d10';
-import { createInteriorsAndMinigames } from './interiors_minigames.js?v=3d10';
-import { createNpcSystem, attachNpcProfessionProps } from './npc_system.js?v=3d10';
-import { createLiveBridge } from './live_bridge.js?v=3d10';
+} from './planets_combat_config.js?v=3d11';
+import * as textures from './textures.js?v=3d11';
+import { buildTerrainAndWater } from './terrain_water.js?v=3d11';
+import { buildStructuresAndLights } from './buildings.js?v=3d11';
+import { buildFoliageAndWeather } from './foliage_weather.js?v=3d11';
+import { buildInteractiveFarm } from './farm_system.js?v=3d11';
+import { buildCustomizableCharacter, CHARACTER_CATALOG } from './character.js?v=3d11';
+import { buildExpeditionScene } from './expedition_scene.js?v=3d11';
+import { buildMineScene } from './mine_scene.js?v=3d11';
+import { buildInteriorScene } from './interior_scene.js?v=3d11';
+import { createLoLCombat } from './lol_combat.js?v=3d11';
+import { createInteriorsAndMinigames } from './interiors_minigames.js?v=3d11';
+import { createNpcSystem, attachNpcProfessionProps } from './npc_system.js?v=3d11';
+import { createLiveBridge } from './live_bridge.js?v=3d11';
 
 const SAVE_KEY = 'sci_glade_3d_state_v1';
 
@@ -1874,16 +1874,17 @@ function updateInteractionPrompt() {
             const d = Math.min(dMain, dAlt);
             if (d < bestDist) { bestDist = d; best = b; bestUsedAlt = dAlt < dMain; }
           }
-          const cabinNpc = best && best.id === 'cabin' ? npcSystem.getNpcStatus('cabin') : null;
+          const npcId = best && (best.id === 'cabin' || best.id === 'ranch') ? best.id : null;
+          const venueNpc = npcId ? npcSystem.getNpcStatus(npcId) : null;
           activeInteract = best ? {
-            text: cabinNpc && cabinNpc.state === 'roaming'
-              ? `📞 ${cabinNpc.name} Geziyor — Telefon Et`
+            text: venueNpc && venueNpc.state === 'roaming'
+              ? `📞 ${venueNpc.name} Geziyor — Telefon Et`
               : bestUsedAlt && best.id === 'garage'
                 ? '🚗 Araba Garajı — Araç Kapısından Gir'
                 : `${best.icon} ${best.name} — ${best.actionLabel}`,
             action: () => {
               if (best.hasInterior) enterInterior(best.id, bestUsedAlt);
-              else if (best.id === 'cabin') openVenueWithNpcCheck('cabin', () => ui.openBuilding('cabin'));
+              else if (npcId) openVenueWithNpcCheck(npcId, () => ui.openBuilding(npcId));
               else ui.openBuilding(best.id);
             },
           } : null;
