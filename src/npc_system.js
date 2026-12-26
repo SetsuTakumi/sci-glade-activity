@@ -1,7 +1,7 @@
 // 1 Dedicated Roaming NPC per Venue + Phone-Call Summon ("Çok beklettim mi?") for SCI Glade 2.5D
 // Zero extra/generic filler NPCs anywhere in town.
-import { BUILDINGS, ROADS, PLAZA, getTownWalkHeight } from './config.js?v=3d9';
-import { buildCustomizableCharacter } from './character.js?v=3d9';
+import { BUILDINGS, ROADS, PLAZA, getTownWalkHeight } from './config.js?v=3d10';
+import { buildCustomizableCharacter } from './character.js?v=3d10';
 
 export const VENUE_NPCS = [
   {
@@ -149,6 +149,169 @@ const PATROL_NODES = [
   { x: 328,     z: 242,       next: [10] },           // 12: Pier entrance
 ];
 
+// Attach crisp 3D profession-tailored hats, aprons, sashes & held tools to each venue NPC!
+export function attachNpcProfessionProps(THREE, charObj, venueId) {
+  if (!charObj || !charObj.slots) return;
+  const { headSlot, torsoSlot, handRightSlot, handLeftSlot } = charObj.slots;
+  const std = (color, roughness = 0.55, metalness = 0.1) =>
+    new THREE.MeshStandardMaterial({ color, roughness, metalness });
+  const glow = (color) => new THREE.MeshBasicMaterial({ color });
+  const addBox = (parent, w, h, d, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    m.rotation.set(rx, ry, rz);
+    parent.add(m);
+    return m;
+  };
+  const addCyl = (parent, rt, rb, h, seg, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat);
+    m.position.set(x, y, z);
+    m.rotation.set(rx, ry, rz);
+    parent.add(m);
+    return m;
+  };
+
+  if (venueId === 'blacksmith') {
+    // Leather forge apron + headband/goggles + 3D Forged Iron Hammer
+    if (torsoSlot) {
+      const leather = std(0x4a2f1d, 0.85);
+      const brass = std(0xd9a84e, 0.35, 0.7);
+      addBox(torsoSlot, 0.92, 1.38, 0.12, leather, 0, -0.35, 0.44);
+      addBox(torsoSlot, 1.02, 0.14, 0.68, leather, 0, -0.28, 0.12);
+      addBox(torsoSlot, 0.24, 0.2, 0.14, brass, 0, -0.28, 0.48);
+    }
+    if (headSlot) {
+      const band = std(0x5c3621, 0.8);
+      const lens = std(0x2d3748, 0.25, 0.6);
+      addCyl(headSlot, 0.62, 0.62, 0.16, 14, band, 0, 0.22, 0);
+      addCyl(headSlot, 0.14, 0.14, 0.12, 10, lens, -0.2, 0.25, 0.56, Math.PI * 0.5);
+      addCyl(headSlot, 0.14, 0.14, 0.12, 10, lens, 0.2, 0.25, 0.56, Math.PI * 0.5);
+    }
+    if (handRightSlot) {
+      const hWood = std(0x6e4729, 0.8);
+      const hIron = std(0x3f464e, 0.35, 0.82);
+      addCyl(handRightSlot, 0.06, 0.07, 1.35, 8, hWood, 0, 0.36, 0.15, 0.25);
+      addBox(handRightSlot, 0.36, 0.34, 0.62, hIron, 0, 0.96, 0.30, 0.25);
+    }
+  } else if (venueId === 'market') {
+    // Wide woven straw sun-hat + crimson ribbon + merchant apron + 3D Fruit Basket
+    if (headSlot) {
+      const straw = std(0xe5c47b, 0.9);
+      const ribbon = std(0xc93b4b, 0.6);
+      addCyl(headSlot, 1.05, 1.12, 0.08, 18, straw, 0, 0.44, 0);
+      addCyl(headSlot, 0.46, 0.60, 0.36, 16, straw, 0, 0.64, 0);
+      addCyl(headSlot, 0.60, 0.62, 0.10, 16, ribbon, 0, 0.52, 0);
+    }
+    if (torsoSlot) {
+      addBox(torsoSlot, 0.88, 1.12, 0.10, std(0xf2e4c9, 0.82), 0, -0.45, 0.42);
+      addBox(torsoSlot, 0.30, 0.28, 0.16, std(0x8c5a32, 0.78), 0.34, -0.42, 0.46);
+    }
+    if (handLeftSlot) {
+      const wicker = std(0xb07d48, 0.88);
+      addCyl(handLeftSlot, 0.38, 0.26, 0.36, 12, wicker, 0, 0.02, 0.28);
+      const apple = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), std(0xd93838, 0.4));
+      apple.position.set(-0.12, 0.22, 0.24);
+      const orange = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), std(0xf28c28, 0.45));
+      orange.position.set(0.12, 0.22, 0.30);
+      const pear = new THREE.Mesh(new THREE.SphereGeometry(0.10, 8, 6), std(0x7cb846, 0.45));
+      pear.position.set(0, 0.26, 0.36);
+      handLeftSlot.add(apple, orange, pear);
+    }
+  } else if (venueId === 'cafe') {
+    // Barista flat-cap + striped apron + bow-tie + 3D Silver Tray with Coffee Cup
+    if (headSlot) {
+      const cap = std(0x3a2a24, 0.72);
+      addCyl(headSlot, 0.56, 0.62, 0.26, 14, cap, 0, 0.52, -0.02);
+      addBox(headSlot, 0.78, 0.08, 0.42, cap, 0, 0.42, 0.44);
+    }
+    if (torsoSlot) {
+      addBox(torsoSlot, 0.86, 1.15, 0.10, std(0x3f2e25, 0.8), 0, -0.45, 0.42);
+      addBox(torsoSlot, 0.24, 0.12, 0.08, std(0xa83232, 0.6), 0, 0.34, 0.42);
+    }
+    if (handRightSlot) {
+      const silver = std(0xdce3eb, 0.22, 0.85);
+      addCyl(handRightSlot, 0.48, 0.44, 0.05, 16, silver, 0, 0.16, 0.32);
+      addCyl(handRightSlot, 0.14, 0.11, 0.20, 10, std(0xfaf7f2, 0.3), -0.06, 0.28, 0.32);
+    }
+  } else if (venueId === 'arcade') {
+    // Glowing Neon Visor + Cyber Headphones + 3D Retro Gamepad
+    if (headSlot) {
+      const cyan = glow(0x22d3ee);
+      const pink = glow(0xf472b6);
+      const band = std(0x1f2937, 0.35, 0.6);
+      const arc = new THREE.Mesh(new THREE.TorusGeometry(0.64, 0.06, 8, 18, Math.PI), band);
+      arc.position.set(0, 0.28, 0);
+      headSlot.add(arc);
+      addCyl(headSlot, 0.18, 0.18, 0.16, 10, pink, -0.64, 0.16, 0, 0, 0, Math.PI * 0.5);
+      addCyl(headSlot, 0.18, 0.18, 0.16, 10, cyan, 0.64, 0.16, 0, 0, 0, Math.PI * 0.5);
+      addBox(headSlot, 0.94, 0.18, 0.24, new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.72 }), 0, 0.08, 0.50);
+    }
+    if (torsoSlot) {
+      addBox(torsoSlot, 0.28, 0.28, 0.08, glow(0xfacc15), 0.24, 0.14, 0.44);
+    }
+    if (handRightSlot) {
+      addBox(handRightSlot, 0.46, 0.22, 0.14, std(0x1e1b4b, 0.4), 0, 0.08, 0.24);
+      addBox(handRightSlot, 0.09, 0.09, 0.06, glow(0xf43f5e), 0.13, 0.10, 0.31);
+      addBox(handRightSlot, 0.09, 0.09, 0.06, glow(0x22d3ee), -0.13, 0.10, 0.31);
+    }
+  } else if (venueId === 'garage') {
+    // Blue Mechanic Cap + Forehead Safety Goggles + Tool Bib + 3D Chrome Wrench
+    if (headSlot) {
+      const blue = std(0x1d4ed8, 0.7);
+      addCyl(headSlot, 0.56, 0.60, 0.30, 14, blue, 0, 0.50, -0.02);
+      addBox(headSlot, 0.76, 0.08, 0.46, blue, 0, 0.38, 0.44);
+      const lens = std(0xfbbf24, 0.2, 0.5);
+      addCyl(headSlot, 0.12, 0.12, 0.10, 10, lens, -0.18, 0.46, 0.52, Math.PI * 0.5);
+      addCyl(headSlot, 0.12, 0.12, 0.10, 10, lens, 0.18, 0.46, 0.52, Math.PI * 0.5);
+    }
+    if (torsoSlot) {
+      addBox(torsoSlot, 0.90, 1.24, 0.10, std(0x1e3a5f, 0.78), 0, -0.34, 0.42);
+      addBox(torsoSlot, 0.36, 0.24, 0.14, std(0x3b82f6, 0.7), 0, 0.08, 0.45);
+    }
+    if (handRightSlot) {
+      const chrome = std(0xdce3eb, 0.22, 0.88);
+      addBox(handRightSlot, 0.14, 1.18, 0.08, chrome, 0, 0.32, 0.12, 0.2);
+      const jaw = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.06, 6, 12, Math.PI * 1.4), chrome);
+      jaw.position.set(0, 0.92, 0.22);
+      jaw.rotation.z = 0.8;
+      handRightSlot.add(jaw);
+    }
+  } else if (venueId === 'townhall') {
+    // Tall Ceremonial Mayor Top Hat + Gold/Crimson Sash + Rolled Charter Scroll
+    if (headSlot) {
+      const silk = std(0x18181b, 0.4);
+      const gold = std(0xf59e0b, 0.3, 0.8);
+      addCyl(headSlot, 0.86, 0.86, 0.08, 16, silk, 0, 0.42, 0);
+      addCyl(headSlot, 0.56, 0.52, 0.86, 16, silk, 0, 0.88, 0);
+      addCyl(headSlot, 0.55, 0.55, 0.14, 16, gold, 0, 0.52, 0);
+    }
+    if (torsoSlot) {
+      const sash = addBox(torsoSlot, 0.24, 1.38, 0.10, std(0xb91c1c, 0.55), 0, -0.04, 0.42, 0, 0, 0.56);
+      sash.scale.set(1, 1, 1);
+      addCyl(torsoSlot, 0.16, 0.16, 0.08, 12, std(0xfbbf24, 0.25, 0.85), -0.18, 0.06, 0.48, Math.PI * 0.5);
+    }
+    if (handLeftSlot) {
+      addCyl(handLeftSlot, 0.09, 0.09, 0.72, 10, std(0xf5ecd6, 0.8), 0, 0.12, 0.18, 0.55, 0, 0.4);
+      addCyl(handLeftSlot, 0.10, 0.10, 0.10, 8, std(0xdc2626, 0.5), 0, 0.12, 0.18, 0.55, 0, 0.4);
+    }
+  } else if (venueId === 'cabin') {
+    // Ranger Straw Hat + Leaf Plume + Crossbody Treat Satchel + Wooden Lantern Staff
+    if (headSlot) {
+      const straw = std(0xd4b06a, 0.88);
+      addCyl(headSlot, 0.88, 0.96, 0.08, 16, straw, 0, 0.42, 0);
+      addCyl(headSlot, 0.44, 0.56, 0.34, 14, straw, 0, 0.62, 0);
+      addBox(headSlot, 0.12, 0.44, 0.06, std(0x4ade80, 0.5), 0.42, 0.74, -0.05, 0, 0, -0.42);
+    }
+    if (torsoSlot) {
+      addBox(torsoSlot, 0.36, 0.32, 0.18, std(0x7c4f2b, 0.8), -0.34, -0.36, 0.44);
+    }
+    if (handRightSlot) {
+      addCyl(handRightSlot, 0.05, 0.06, 2.0, 8, std(0x6e4729, 0.85), 0, 0.55, 0.12);
+      addBox(handRightSlot, 0.24, 0.30, 0.24, glow(0xffe082), 0, 1.56, 0.12);
+    }
+  }
+}
+
 export function createNpcSystem(THREE, parentGroup, onToast = () => {}) {
   const npcMap = new Map();
   const labelLayer = typeof document !== 'undefined' ? document.createElement('div') : null;
@@ -175,6 +338,7 @@ export function createNpcSystem(THREE, parentGroup, onToast = () => {}) {
 
   for (const def of VENUE_NPCS) {
     const ch = buildCustomizableCharacter(THREE, def.appearance);
+    attachNpcProfessionProps(THREE, ch, def.id);
     const mesh = ch.group;
     mesh.scale.setScalar(1.0);
     mesh.position.set(def.homeX, getTownWalkHeight(def.homeX, def.homeZ), def.homeZ);

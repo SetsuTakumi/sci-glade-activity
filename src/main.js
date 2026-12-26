@@ -1,4 +1,4 @@
-import * as THREE from '../vendor/three.module.min.js?v=3d9';
+import * as THREE from '../vendor/three.module.min.js?v=3d10';
 import {
   WORLD_W,
   WORLD_H,
@@ -11,11 +11,15 @@ import {
   BUILDINGS,
   CAMP_SEATS,
   LAYER_DEFS,
+  coastZ,
+  ROADS,
+  PLAZA,
+  RIVERS,
   getTownWalkHeight,
   isBlockedForPlayer,
   isTownBoatBlocked,
   isOnPier,
-} from './config.js?v=3d9';
+} from './config.js?v=3d10';
 import {
   EXP_W,
   EXP_H,
@@ -31,20 +35,20 @@ import {
   PICKAXE_DEFS,
   ORES,
   getZoneById,
-} from './planets_combat_config.js?v=3d9';
-import * as textures from './textures.js?v=3d9';
-import { buildTerrainAndWater } from './terrain_water.js?v=3d9';
-import { buildStructuresAndLights } from './buildings.js?v=3d9';
-import { buildFoliageAndWeather } from './foliage_weather.js?v=3d9';
-import { buildInteractiveFarm } from './farm_system.js?v=3d9';
-import { buildCustomizableCharacter, CHARACTER_CATALOG } from './character.js?v=3d9';
-import { buildExpeditionScene } from './expedition_scene.js?v=3d9';
-import { buildMineScene } from './mine_scene.js?v=3d9';
-import { buildInteriorScene } from './interior_scene.js?v=3d9';
-import { createLoLCombat } from './lol_combat.js?v=3d9';
-import { createInteriorsAndMinigames } from './interiors_minigames.js?v=3d9';
-import { createNpcSystem } from './npc_system.js?v=3d9';
-import { createLiveBridge } from './live_bridge.js?v=3d9';
+} from './planets_combat_config.js?v=3d10';
+import * as textures from './textures.js?v=3d10';
+import { buildTerrainAndWater } from './terrain_water.js?v=3d10';
+import { buildStructuresAndLights } from './buildings.js?v=3d10';
+import { buildFoliageAndWeather } from './foliage_weather.js?v=3d10';
+import { buildInteractiveFarm } from './farm_system.js?v=3d10';
+import { buildCustomizableCharacter, CHARACTER_CATALOG } from './character.js?v=3d10';
+import { buildExpeditionScene } from './expedition_scene.js?v=3d10';
+import { buildMineScene } from './mine_scene.js?v=3d10';
+import { buildInteriorScene } from './interior_scene.js?v=3d10';
+import { createLoLCombat } from './lol_combat.js?v=3d10';
+import { createInteriorsAndMinigames } from './interiors_minigames.js?v=3d10';
+import { createNpcSystem, attachNpcProfessionProps } from './npc_system.js?v=3d10';
+import { createLiveBridge } from './live_bridge.js?v=3d10';
 
 const SAVE_KEY = 'sci_glade_3d_state_v1';
 
@@ -53,6 +57,14 @@ const loadingEl = document.getElementById('loading');
 const toastEl = document.getElementById('toast');
 const coinEl = document.getElementById('coin-val');
 const townHpValEl = document.getElementById('town-hp-val');
+const townHpFillEl = document.getElementById('town-hp-fill');
+const seasonIcoEl = document.getElementById('season-ico');
+const seasonValEl = document.getElementById('season-val');
+const clockValEl = document.getElementById('clock-val');
+const minimapCardEl = document.getElementById('minimap-card');
+const minimapCanvasEl = document.getElementById('minimap-canvas');
+const minimapCtx = minimapCanvasEl ? minimapCanvasEl.getContext('2d') : null;
+const minimapLocEl = document.getElementById('minimap-loc');
 const mpStatusPillEl = document.getElementById('mp-status-pill');
 const btnAdminPanelEl = document.getElementById('btn-admin-panel');
 const btnExitInteriorEl = document.getElementById('btn-exit-interior');
@@ -464,6 +476,7 @@ function setupInteriorNpc(buildingId) {
     return;
   }
   const ch = buildCustomizableCharacter(THREE, st.appearance);
+  attachNpcProfessionProps(THREE, ch, buildingId);
   ch.group.scale.setScalar(1.0);
   const walkingIn = st.state === 'summoned';
   if (walkingIn) {
@@ -632,9 +645,11 @@ let chaseTarget = null;
 
 function updateHpUi() {
   const v = Math.max(0, Math.round(playerHp));
+  const pct = Math.max(0, Math.min(100, (v / playerMaxHp) * 100));
   hpTextEl.textContent = `${v} / ${playerMaxHp}`;
-  hpFillEl.style.width = `${Math.max(0, Math.min(100, (v / playerMaxHp) * 100))}%`;
-  townHpValEl.textContent = String(v);
+  hpFillEl.style.width = `${pct}%`;
+  townHpValEl.textContent = `${v}/${playerMaxHp}`;
+  if (townHpFillEl) townHpFillEl.style.width = `${pct}%`;
   healHpValEl.textContent = `${v} / ${playerMaxHp}`;
 }
 
@@ -802,6 +817,7 @@ const liveBridge = createLiveBridge(THREE, {
     const allowed = Boolean(isAdmin);
     document.body.classList.toggle('is-admin-user', allowed);
     if (!allowed) {
+      document.body.classList.remove('dev-ui-open');
       adminFlags.freeBuyMode = false;
       adminFlags.godMode = false;
       adminFlags.zeroQCd = false;
@@ -932,6 +948,7 @@ document.getElementById('btn-step-build').addEventListener('click', () => {
 });
 
 function rebuildJumpBar() {
+  if (!jumpBarEl) return;
   jumpBarEl.innerHTML = '';
   if (currentSceneName === 'town') {
     const jumps = [
@@ -1043,7 +1060,7 @@ function switchScene(targetName, opts = {}) {
   if (targetName === 'town') {
     player.x = 260; player.z = 164; zoom = 1.0;
     camTarget.set(player.x, 0, player.z);
-    controlsHintEl.innerHTML = '<strong>Sağ Tık / WASD:</strong> Yürü · <strong>Sol Tık:</strong> Tarla Ek/Hasat<br><strong>E:</strong> Etkileşim / Banka Otur / Sandal / Göl';
+    if (controlsHintEl) controlsHintEl.innerHTML = '<strong>Sağ Tık / WASD:</strong> Yürü · <strong>Sol Tık:</strong> Tarla Ek/Hasat<br><strong>E:</strong> Etkileşim / Banka Otur / Sandal / Göl';
   } else if (targetName === 'expedition') {
     expedition.setPlanet(zone);
     player.x = opts.fromMine ? 200 : 198;
@@ -1053,16 +1070,22 @@ function switchScene(targetName, opts = {}) {
     lolCombat.spawnMobsForZone(zone, { count: 5, isMine: false, floorDepth: 1 });
     statZoneLabelEl.textContent = 'DALGA'; statZoneValEl.textContent = 'HAZIR';
     zoom = 1.0; camTarget.set(player.x, 0, player.z);
-    controlsHintEl.innerHTML = '<strong>Sağ Tık:</strong> Hareket · <strong>S:</strong> Dur · <strong>Sol Tık [1]:</strong> Hızlı Silah<br><strong>E:</strong> Kılıç · <strong>[2]:</strong> Kazma · <strong>F:</strong> Etkileşim';
+    if (controlsHintEl) controlsHintEl.innerHTML = '<strong>Sağ Tık:</strong> Hareket · <strong>S:</strong> Dur · <strong>Sol Tık [1]:</strong> Hızlı Silah<br><strong>E:</strong> Kılıç · <strong>[2]:</strong> Kazma · <strong>F:</strong> Etkileşim';
     showToast(`${zone.ico} ${zone.planet} · ${zone.name} (${zone.mult.toFixed(1)}x)`);
   } else if (targetName === 'interior') {
     const bId = opts.buildingId || 'homestead';
     activeInteriorId = bId;
     interior.configureInterior(bId, { garageStyle: ui.getState().garage });
     setupInteriorNpc(bId);
-    player.x = interior.EXIT_POS.x;
-    player.z = interior.EXIT_POS.z - 2.2;
-    player.facing = Math.PI;
+    if (bId === 'garage' && opts.usedAltDoor) {
+      player.x = 25.0;
+      player.z = 18.2;
+      player.facing = -Math.PI * 0.5;
+    } else {
+      player.x = interior.EXIT_POS.x;
+      player.z = interior.EXIT_POS.z - 2.2;
+      player.facing = Math.PI;
+    }
     camTarget.set(interior.INT_W * 0.5, 1.5, interior.INT_H * 0.48);
     scene.background.setHex(0x161920);
     scene.fog.color.setHex(0x161920);
@@ -1073,7 +1096,7 @@ function switchScene(targetName, opts = {}) {
     sunLight.color.setHex(0xffe9c8);
     sunLight.intensity = 1.15;
     const bMeta = BUILDINGS.find((b) => b.id === bId);
-    controlsHintEl.innerHTML = '<strong>Sağ Tık / WASD:</strong> İçeride Gez · <strong>E:</strong> Masa / Eşya / Çıkış';
+    if (controlsHintEl) controlsHintEl.innerHTML = '<strong>Sağ Tık / WASD:</strong> İçeride Gez · <strong>E:</strong> Masa / Eşya / Çıkış';
     showToast(`${bMeta?.icon || '🏠'} ${bMeta?.name || bId} içine girdin!`);
     return;
   } else {
@@ -1085,7 +1108,7 @@ function switchScene(targetName, opts = {}) {
     lolCombat.spawnMobsForZone(zone, { count: 4 + (mineFloor % 3), isMine: true, floorDepth: mineFloor });
     statZoneLabelEl.textContent = 'MADEN'; statZoneValEl.textContent = `KAT ${mineFloor}`;
     zoom = 0.96; camTarget.set(player.x, 0, player.z);
-    controlsHintEl.innerHTML = '<strong>Sağ Tık:</strong> Hareket · <strong>Sol Tık [1]:</strong> Hızlı Silah · <strong>E:</strong> Kılıç<br><strong>[2]:</strong> Kazma (Maden) · <strong>F:</strong> Çıkış / Alt Kat';
+    if (controlsHintEl) controlsHintEl.innerHTML = '<strong>Sağ Tık:</strong> Hareket · <strong>Sol Tık [1]:</strong> Hızlı Silah · <strong>E:</strong> Kılıç<br><strong>[2]:</strong> Kazma (Maden) · <strong>F:</strong> Çıkış / Alt Kat';
     showToast(`⛏️ ${zone.planet} Madeni — Kat ${mineFloor}`);
   }
   applyAtmosphere();
@@ -1116,10 +1139,14 @@ planetSelectEl.addEventListener('change', () => {
   }
 });
 
-function enterInterior(buildingId) {
+function enterInterior(buildingId, usedAltDoor = false) {
   const b = BUILDINGS.find((item) => item.id === buildingId);
-  interiorReturnPos = b ? { x: b.doorX, z: b.doorZ } : { x: player.x, z: player.z };
-  switchScene('interior', { buildingId });
+  if (b && usedAltDoor && b.altDoorX !== undefined) {
+    interiorReturnPos = { x: b.altDoorX, z: b.altDoorZ + 2.2 };
+  } else {
+    interiorReturnPos = b ? { x: b.doorX, z: b.doorZ } : { x: player.x, z: player.z };
+  }
+  switchScene('interior', { buildingId, usedAltDoor });
 }
 function exitInterior() {
   const ret = { ...interiorReturnPos };
@@ -1163,6 +1190,7 @@ const ui = createInteriorsAndMinigames({
   },
   getCombatGear: () => ({ swordLevel, gunLevel, pickaxeLevel }),
   onFetchLeaderboard: (scope) => liveBridge.fetchLeaderboard(scope),
+  liveBridge,
   characterCatalog: CHARACTER_CATALOG,
 });
 
@@ -1217,6 +1245,215 @@ document.getElementById('btn-character-studio').addEventListener('click', () => 
     persistLocalState();
   });
 });
+
+// ==================== NORMAL USER SETTINGS MODAL (+ 1-BUTTON ADMIN TOGGLE) ====================
+const settingsBackdropEl = document.getElementById('settings-backdrop');
+const setRngSensEl = document.getElementById('set-rng-sens');
+const setSensValEl = document.getElementById('set-sens-val');
+const setRngCamSpeedEl = document.getElementById('set-rng-cam-speed');
+const setCamSpeedValEl = document.getElementById('set-cam-speed-val');
+const setChkLabelsEl = document.getElementById('set-chk-labels');
+const setChkMinimapEl = document.getElementById('set-chk-minimap');
+const btnToggleDevUiEl = document.getElementById('btn-toggle-dev-ui');
+let settingsOpen = false;
+
+function openSettingsModal() {
+  if (ui.isOpen()) ui.closeAll();
+  characterStudioOpen = false;
+  if (adminOpen) closeAdminPanel();
+  setRngSensEl.value = String(mouseSens);
+  setSensValEl.textContent = `${mouseSens.toFixed(2)}x`;
+  setRngCamSpeedEl.value = String(camFollowSpeed);
+  setCamSpeedValEl.textContent = `${camFollowSpeed.toFixed(1)}x`;
+  setChkLabelsEl.checked = labelsCheckbox ? labelsCheckbox.checked : true;
+  setChkMinimapEl.checked = !minimapCardEl?.classList.contains('hidden');
+  btnToggleDevUiEl.textContent = document.body.classList.contains('dev-ui-open')
+    ? '🔒 Admin & Katman Araçlarını Gizle'
+    : '🛠️ Admin & Katman Araçlarını Göster';
+  settingsOpen = true;
+  settingsBackdropEl?.classList.add('open');
+}
+function closeSettingsModal() {
+  settingsOpen = false;
+  settingsBackdropEl?.classList.remove('open');
+}
+document.getElementById('btn-settings')?.addEventListener('click', () => (settingsOpen ? closeSettingsModal() : openSettingsModal()));
+document.getElementById('btn-close-settings')?.addEventListener('click', closeSettingsModal);
+settingsBackdropEl?.addEventListener('click', (e) => { if (e.target === settingsBackdropEl) closeSettingsModal(); });
+setRngSensEl?.addEventListener('input', () => {
+  mouseSens = Number(setRngSensEl.value);
+  setSensValEl.textContent = `${mouseSens.toFixed(2)}x`;
+  if (rngSensEl) { rngSensEl.value = String(mouseSens); sensValEl.textContent = `${mouseSens.toFixed(2)}x`; }
+});
+setRngCamSpeedEl?.addEventListener('input', () => {
+  camFollowSpeed = Number(setRngCamSpeedEl.value);
+  setCamSpeedValEl.textContent = `${camFollowSpeed.toFixed(1)}x`;
+  if (rngCamSpeedEl) { rngCamSpeedEl.value = String(camFollowSpeed); camSpeedValEl.textContent = `${camFollowSpeed.toFixed(1)}x`; }
+});
+setChkLabelsEl?.addEventListener('change', () => {
+  if (labelsCheckbox) labelsCheckbox.checked = setChkLabelsEl.checked;
+});
+setChkMinimapEl?.addEventListener('change', () => {
+  minimapCardEl?.classList.toggle('hidden', !setChkMinimapEl.checked);
+});
+btnToggleDevUiEl?.addEventListener('click', () => {
+  if (!liveBridge.getIdentity().isAdmin) return;
+  const on = document.body.classList.toggle('dev-ui-open');
+  btnToggleDevUiEl.textContent = on
+    ? '🔒 Admin & Katman Araçlarını Gizle'
+    : '🛠️ Admin & Katman Araçlarını Göster';
+  showToast(on ? '🛠️ Admin & Katman araçları açıldı!' : '🔒 Normal kullanıcı görünümüne dönüldü.');
+});
+document.getElementById('btn-settings-open-admin')?.addEventListener('click', () => {
+  closeSettingsModal();
+  openAdminPanel();
+});
+
+// ==================== IN-GAME SEASON, CLOCK & LIVE MINIMAP ====================
+const SEASONS = [
+  { name: 'İlkbahar', ico: '🌸' },
+  { name: 'Yaz',      ico: '☀️' },
+  { name: 'Sonbahar', ico: '🍂' },
+  { name: 'Kış',      ico: '❄️' },
+];
+let gameMinutes = 14 * 60 + 30; // Start at pleasant 14:30 afternoon
+let gameDay = 1;
+let lastClockText = '';
+function updateGameClock(dt) {
+  gameMinutes += dt * 0.5; // ~1 game-minute every 2 real seconds
+  if (gameMinutes >= 24 * 60) {
+    gameMinutes -= 24 * 60;
+    gameDay += 1;
+  }
+  const hh = Math.floor(gameMinutes / 60);
+  const mm = Math.floor(gameMinutes % 60);
+  const txt = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  if (txt !== lastClockText) {
+    lastClockText = txt;
+    if (clockValEl) clockValEl.textContent = txt;
+    const s = SEASONS[Math.floor((gameDay - 1) / 3) % 4];
+    if (seasonIcoEl) seasonIcoEl.textContent = s.ico;
+    if (seasonValEl) seasonValEl.textContent = s.name;
+  }
+}
+
+function drawMinimap() {
+  if (!minimapCtx || minimapCardEl?.classList.contains('hidden')) return;
+  const ctx = minimapCtx;
+  const mw = minimapCanvasEl.width;
+  const mh = minimapCanvasEl.height;
+  ctx.clearRect(0, 0, mw, mh);
+
+  if (currentSceneName === 'town') {
+    const sx = mw / WORLD_W;
+    const sz = mh / WORLD_H;
+    // Meadow green base
+    ctx.fillStyle = '#4e7d47';
+    ctx.fillRect(0, 0, mw, mh);
+    // Beach & sea
+    ctx.fillStyle = '#e5cf93';
+    ctx.beginPath();
+    ctx.moveTo(0, mh);
+    for (let x = 0; x <= WORLD_W; x += 20) ctx.lineTo(x * sx, (coastZ(x) - 5) * sz);
+    ctx.lineTo(mw, mh);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#2d9ab8';
+    ctx.beginPath();
+    ctx.moveTo(0, mh);
+    for (let x = 0; x <= WORLD_W; x += 20) ctx.lineTo(x * sx, coastZ(x) * sz);
+    ctx.lineTo(mw, mh);
+    ctx.closePath();
+    ctx.fill();
+    // Rivers
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2;
+    for (const r of RIVERS) {
+      ctx.beginPath();
+      r.points.forEach(([px, pz], i) => (i === 0 ? ctx.moveTo(px * sx, pz * sz) : ctx.lineTo(px * sx, pz * sz)));
+      ctx.stroke();
+    }
+    // Lagoon
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.ellipse(WATERFALL.poolX * sx, WATERFALL.poolZ * sz, 9, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Roads & plaza
+    ctx.strokeStyle = 'rgba(218, 198, 162, 0.72)';
+    ctx.lineWidth = 2;
+    for (const rd of ROADS) {
+      ctx.beginPath();
+      ctx.moveTo(rd.ax * sx, rd.az * sz);
+      ctx.lineTo(rd.bx * sx, rd.bz * sz);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(232, 224, 207, 0.85)';
+    ctx.beginPath();
+    ctx.arc(PLAZA.x * sx, PLAZA.z * sz, PLAZA.r * sx, 0, Math.PI * 2);
+    ctx.fill();
+    // Buildings
+    for (const b of BUILDINGS) {
+      if (b.id === 'fountain') continue;
+      ctx.fillStyle = b.roof || '#8f6b47';
+      ctx.fillRect((b.x - b.w * 0.4) * sx, (b.z - b.d * 0.4) * sz, Math.max(3, b.w * 0.8 * sx), Math.max(3, b.d * 0.8 * sz));
+    }
+    // Player arrow
+    const px = player.x * sx;
+    const pz = player.z * sz;
+    ctx.save();
+    ctx.translate(px, pz);
+    ctx.rotate(-player.facing + Math.PI);
+    ctx.fillStyle = '#fde047';
+    ctx.strokeStyle = '#18181b';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(0, -5);
+    ctx.lineTo(3.8, 4);
+    ctx.lineTo(0, 2.2);
+    ctx.lineTo(-3.8, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    if (minimapLocEl) {
+      let locName = 'Ana Kasaba';
+      let minD = 32;
+      for (const b of BUILDINGS) {
+        const d = Math.hypot(player.x - b.x, player.z - b.z);
+        if (d < minD) { minD = d; locName = `${b.icon} ${b.name}`; }
+      }
+      minimapLocEl.textContent = player.inBoat ? '🚣 Açık Deniz' : locName;
+    }
+  } else if (currentSceneName === 'interior' && interior) {
+    ctx.fillStyle = '#25211f';
+    ctx.fillRect(0, 0, mw, mh);
+    ctx.strokeStyle = 'rgba(246, 201, 112, 0.5)';
+    ctx.strokeRect(10, 10, mw - 20, mh - 20);
+    const px = 10 + (player.x / interior.INT_W) * (mw - 20);
+    const pz = 10 + (player.z / interior.INT_H) * (mh - 20);
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath();
+    ctx.arc(px, pz, 4, 0, Math.PI * 2);
+    ctx.fill();
+    if (minimapLocEl) {
+      const bm = BUILDINGS.find((b) => b.id === activeInteriorId);
+      minimapLocEl.textContent = `${bm?.icon || '🏠'} ${bm?.name || 'İç Mekan'}`;
+    }
+  } else {
+    const bw = currentSceneName === 'expedition' ? EXP_W : MINE_W;
+    const bh = currentSceneName === 'expedition' ? EXP_H : MINE_H;
+    ctx.fillStyle = currentSceneName === 'expedition' ? '#1c2a3a' : '#1f1c1e';
+    ctx.fillRect(0, 0, mw, mh);
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath();
+    ctx.arc((player.x / bw) * mw, (player.z / bh) * mh, 4, 0, Math.PI * 2);
+    ctx.fill();
+    if (minimapLocEl) {
+      const z = getZoneById(currentZoneId);
+      minimapLocEl.textContent = currentSceneName === 'expedition' ? `${z.ico} ${z.planet}` : `⛏️ Maden Kat ${mineFloor}`;
+    }
+  }
+}
 
 // ==================== OWNER-EXCLUSIVE ADMIN PANEL ====================
 const adminBackdropEl = document.getElementById('admin-backdrop');
@@ -1629,19 +1866,23 @@ function updateInteractionPrompt() {
             },
           };
         } else {
-          let best = null; let bestDist = INTERACT_RADIUS;
+          let best = null; let bestDist = INTERACT_RADIUS; let bestUsedAlt = false;
           for (const b of BUILDINGS) {
             if (b.id === 'camp' || b.id === 'amphitheater') continue;
-            const d = Math.hypot(player.x - b.doorX, player.z - b.doorZ);
-            if (d < bestDist) { bestDist = d; best = b; }
+            const dMain = Math.hypot(player.x - b.doorX, player.z - b.doorZ);
+            const dAlt = b.altDoorX !== undefined ? Math.hypot(player.x - b.altDoorX, player.z - b.altDoorZ) : Infinity;
+            const d = Math.min(dMain, dAlt);
+            if (d < bestDist) { bestDist = d; best = b; bestUsedAlt = dAlt < dMain; }
           }
           const cabinNpc = best && best.id === 'cabin' ? npcSystem.getNpcStatus('cabin') : null;
           activeInteract = best ? {
             text: cabinNpc && cabinNpc.state === 'roaming'
               ? `📞 ${cabinNpc.name} Geziyor — Telefon Et`
-              : `${best.icon} ${best.name} — ${best.actionLabel}`,
+              : bestUsedAlt && best.id === 'garage'
+                ? '🚗 Araba Garajı — Araç Kapısından Gir'
+                : `${best.icon} ${best.name} — ${best.actionLabel}`,
             action: () => {
-              if (best.hasInterior) enterInterior(best.id);
+              if (best.hasInterior) enterInterior(best.id, bestUsedAlt);
               else if (best.id === 'cabin') openVenueWithNpcCheck('cabin', () => ui.openBuilding('cabin'));
               else ui.openBuilding(best.id);
             },
@@ -1763,7 +2004,8 @@ function animate() {
   simTime += dt;
 
   // Toggle body modal-open class to hide tilt-shift horizon blur when UI overlays are open
-  document.body.classList.toggle('modal-open', Boolean(ui.isOpen() || adminOpen));
+  document.body.classList.toggle('modal-open', Boolean(ui.isOpen() || adminOpen || settingsOpen));
+  updateGameClock(dt);
 
   // Keep Character Studio camera state synced when closed via drawer buttons
   if (characterStudioOpen && !ui.isOpen()) characterStudioOpen = false;
@@ -2069,6 +2311,7 @@ function animate() {
   }
 
   if ((uiTick % 3) === 0) updateInteractionPrompt();
+  if ((uiTick % 4) === 0) drawMinimap();
 
   const beat = musicPlaying ? (0.5 + 0.5 * Math.sin(simTime * 6.8)) : 0;
   const opts = {

@@ -2,7 +2,7 @@
 // Procedural hand-painted alpha leaf-cluster trees, forked curved trunks, blossom oaks,
 // drooping painted pine-bough trees, feathery blossom bushes, lupine flower spires,
 // fallen petals, 20k velvet watercolor grass ribbon carpet, dense border forest & weather.
-import * as THREE_MOD from '../vendor/three.module.min.js?v=3d9';
+import * as THREE_MOD from '../vendor/three.module.min.js?v=3d10';
 import {
   isRoadOrPlaza,
   isBuildingFootprint,
@@ -23,7 +23,7 @@ import {
   CUSTOM_FENCES,
   WATERFALL,
   FARM_PLOT,
-} from './config.js?v=3d9';
+} from './config.js?v=3d10';
 
 const CHUNK_COLS = 10;
 const CHUNK_ROWS = 7;
@@ -893,8 +893,8 @@ function isHomesteadFarmLane(x, z, pad = 0) {
 }
 
 function isInsidePlayableMeadow(x, z) {
-  if (x < 17.2 || x > WORLD_W - 23.2 || z < 17.2 || z > Math.min(334, coastZ(x) - 4.8)) return false;
-  if (x < 74 && z > 303.8) return false; // outside South cinema fence (SW border forest)
+  if (x < 15.2 || x > WORLD_W - 23.2 || z < 15.6 || z > Math.min(334, coastZ(x) - 4.6)) return false;
+  if (x < 74 && z > coastZ(x) - 4.6) return false; // SW beach shoreline
   if (x >= 102 && x <= 190 && z < 23) return false; // northern waterfall rock cliff
   return true;
 }
@@ -906,10 +906,10 @@ function isAllowedGrassSpot(x, z) {
   if (isInsideLagoon(x, z, 2.8)) return false;
   if (isCabinPaddock(x, z, 0.0)) return false;
   return (
-    !isRoadOrPlaza(x, z, 0.85) &&
-    !isBuildingFootprint(x, z, 1.45) &&
-    !isWallFootprint(x, z, 0.85) &&
-    !isBeachOrSea(x, z, 5.8)
+    !isRoadOrPlaza(x, z, 0.48) &&
+    !isBuildingFootprint(x, z, 0.45) &&
+    !isWallFootprint(x, z, 0.55) &&
+    !isBeachOrSea(x, z, 4.6)
   );
 }
 
@@ -1643,105 +1643,134 @@ function createPineBoughCrownGeo(T, pineSkel, seed, detail = 'hero') {
 }
 
 // ---------------------------------------------------------------------------
-// Harmonious Pure-3D Sculpted Tiny Glade Leafy Shrubs (ZERO flat alpha cards!)
-// Overlapping low-poly sculpted 3D foliage cushions with smooth AO + 3D blossoms
+// Harmonious Tiny Glade Leaf-Cluster Shrubs (Exact same foliage texture,
+// cupped puff cards, sphericalized normals & AO shader as our trees!)
 // ---------------------------------------------------------------------------
 function createStrandTuftBushGeo(T, seed, variant = 0, withBlossoms = false) {
   const rng = createRng(seed + variant * 0x1b37 + (withBlossoms ? 0x99 : 0));
   const GOLDEN_ANGLE = 2.39996323;
+  const zAxis = new T.Vector3(0, 0, 1);
   const parts = [];
 
-  const spec =
+  const domes =
     variant === 1
-      ? { lobes: 14, coreRx: 0.96, coreRy: 0.62, coreRz: 0.88, lobeMin: 0.34, lobeMax: 0.56, hTop: 1.24 }
+      ? [
+          { cx: -0.42, cy: 0.44, cz: 0.06, r: 0.62, sy: 0.72 },
+          { cx: 0.42,  cy: 0.40, cz: -0.08, r: 0.58, sy: 0.70 },
+          { cx: 0.0,   cy: 0.58, cz: 0.02, r: 0.68, sy: 0.76 },
+        ]
       : variant === 2
-      ? { lobes: 13, coreRx: 0.72, coreRy: 0.82, coreRz: 0.70, lobeMin: 0.32, lobeMax: 0.52, hTop: 1.48 }
-      : { lobes: 13, coreRx: 0.82, coreRy: 0.70, coreRz: 0.80, lobeMin: 0.32, lobeMax: 0.54, hTop: 1.32 };
+      ? [
+          { cx: 0.0,   cy: 0.68, cz: 0.0, r: 0.68, sy: 0.86 },
+          { cx: 0.34,  cy: 0.44, cz: 0.20, r: 0.50, sy: 0.74 },
+          { cx: -0.32, cy: 0.46, cz: -0.18, r: 0.52, sy: 0.76 },
+        ]
+      : [
+          { cx: 0.0,   cy: 0.52, cz: 0.0, r: 0.72, sy: 0.74 },
+          { cx: -0.36, cy: 0.36, cz: 0.24, r: 0.52, sy: 0.68 },
+          { cx: 0.38,  cy: 0.38, cz: -0.22, r: 0.50, sy: 0.68 },
+        ];
 
-  const cBase = new T.Color('#366b3a');
-  const cMid  = new T.Color('#68aa52');
-  const cTop  = new T.Color('#bde476');
-  const workC = new T.Color();
-  const blossomHexes = [0xfffaf2, 0xf48b74, 0xb99cf8];
+  const cUnder = new T.Color('#4d8254');
+  const cMid   = new T.Color('#82be64');
+  const cTop   = withBlossoms ? new T.Color('#f7fae8') : new T.Color('#d4ec9f');
+  const cMidBlos = new T.Color('#b6d89c');
+  const workC  = new T.Color();
 
-  const paintLobe = (geo, ox, oy, oz) => {
+  const outDir = new T.Vector3();
+  const qAlign = new T.Quaternion();
+  const qRoll  = new T.Quaternion();
+  const tmpLocal = new T.Vector3();
+  const tmpPos = new T.Vector3();
+
+  const shadePuff = (geo, dome, aoBase) => {
     const pos = geo.attributes.position;
     const norm = geo.attributes.normal;
     const colArr = new Float32Array(pos.count * 3);
     const aoArr = new Float32Array(pos.count);
     for (let v = 0; v < pos.count; v++) {
-      const vx = pos.getX(v);
-      const vy = pos.getY(v);
-      const vz = pos.getZ(v);
-      const wx = vx + ox;
-      const wy = Math.max(-0.04, vy + oy);
-      const wz = vz + oz;
-      pos.setXYZ(v, wx, wy, wz);
-      // Smooth upward-biased spherical normal matching 3D trees & meadow lighting!
-      const dl = Math.hypot(wx, wy + 0.32, wz) || 1;
-      const nx = (wx / dl) * 0.58;
-      const ny = ((wy + 0.32) / dl) * 0.58 + 0.42;
-      const nz = (wz / dl) * 0.58;
-      const m = Math.hypot(nx, ny, nz) || 1;
-      norm.setXYZ(v, nx / m, ny / m, nz / m);
-      const ht = clamp(wy / spec.hTop, 0, 1);
-      aoArr[v] = clamp(0.45 + ht * 0.52, 0.42, 1.0);
-      if (ht < 0.45) workC.copy(cBase).lerp(cMid, ht / 0.45);
-      else workC.copy(cMid).lerp(cTop, smoothstep(0.45, 0.96, ht));
-      colArr[v * 3] = workC.r;
-      colArr[v * 3 + 1] = workC.g;
-      colArr[v * 3 + 2] = workC.b;
+      const wx = pos.getX(v);
+      const wy = pos.getY(v);
+      const wz = pos.getZ(v);
+      const dx = wx - dome.cx;
+      const dy = (wy - dome.cy) / Math.max(0.25, dome.sy);
+      const dz = wz - dome.cz;
+      const dl = Math.hypot(dx, dy, dz) || 1;
+      const nx = (dx / dl) * 0.58;
+      const ny = (dy / dl) * 0.58 + 0.42;
+      const nz = (dz / dl) * 0.58;
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      norm.setXYZ(v, nx / nl, ny / nl, nz / nl);
+
+      const hNorm = clamp(wy / 1.35, 0, 1);
+      const ao = clamp(aoBase + hNorm * 0.28, 0.46, 1.0);
+      aoArr[v] = ao;
+      const litT = clamp(hNorm * 0.58 + (ny / nl) * 0.34 - 0.08, 0, 1);
+      if (withBlossoms) {
+        if (litT < 0.38) workC.copy(cUnder).lerp(cMid, litT / 0.38);
+        else if (litT < 0.66) workC.copy(cMid).lerp(cMidBlos, (litT - 0.38) / 0.28);
+        else workC.copy(cMidBlos).lerp(cTop, (litT - 0.66) / 0.34);
+      } else {
+        if (litT < 0.46) workC.copy(cUnder).lerp(cMid, litT / 0.46);
+        else workC.copy(cMid).lerp(cTop, (litT - 0.46) / 0.54);
+      }
+      const lift = lerp(0.84, 1.0, ao);
+      colArr[v * 3] = workC.r * lift;
+      colArr[v * 3 + 1] = workC.g * lift;
+      colArr[v * 3 + 2] = workC.b * lift;
     }
     geo.setAttribute('color', new T.BufferAttribute(colArr, 3));
     geo.setAttribute('aPuffAO', new T.BufferAttribute(aoArr, 1));
-    parts.push(geo);
   };
 
-  // Core sculpted cushion
-  const core = new T.IcosahedronGeometry(0.68, 1);
-  core.scale(spec.coreRx * 1.15, spec.coreRy * 1.05, spec.coreRz * 1.15);
-  paintLobe(core, 0, spec.coreRy * 0.52, 0);
+  for (let di = 0; di < domes.length; di++) {
+    const dome = domes[di];
+    // Soft inset opaque leaf cushion core (never faceted!)
+    const core = new T.SphereGeometry(dome.r * 0.62, 7, 5);
+    core.scale(1.0, dome.sy, 1.0);
+    core.translate(dome.cx, dome.cy, dome.cz);
+    const uvAttr = core.attributes.uv;
+    for (let u = 0; u < uvAttr.count; u++) {
+      uvAttr.setXY(u, 0.36 + uvAttr.getX(u) * 0.28, 0.36 + uvAttr.getY(u) * 0.28);
+    }
+    shadePuff(core, dome, 0.54);
+    parts.push(core);
 
-  // Overlapping sculpted 3D foliage tufts & leafy crown lobes
-  const seedPhase = rng() * Math.PI * 2;
-  for (let i = 0; i < spec.lobes; i++) {
-    const f = (i + 0.5) / spec.lobes;
-    const yUnit = clamp(lerp(0.92, 0.08, f) + (rng() - 0.5) * 0.14, 0.06, 0.96);
-    const rRing = Math.sqrt(Math.max(0.0, 1.0 - yUnit * yUnit));
-    const az = i * GOLDEN_ANGLE + seedPhase + (rng() - 0.5) * 0.35;
-    const r = lerp(spec.lobeMin, spec.lobeMax, rng());
-    const lobe = new T.IcosahedronGeometry(r, 0);
-    lobe.rotateX(rng() * Math.PI);
-    lobe.rotateY(rng() * Math.PI);
-    lobe.scale(0.9 + rng() * 0.38, 0.72 + rng() * 0.32, 0.9 + rng() * 0.38);
-    const ox = Math.cos(az) * rRing * spec.coreRx * (0.62 + rng() * 0.28);
-    const oy = Math.max(0.18, yUnit * spec.coreRy * 1.18 + 0.06);
-    const oz = Math.sin(az) * rRing * spec.coreRz * (0.62 + rng() * 0.28);
-    paintLobe(lobe, ox, oy, oz);
-
-    // Optional true 3D blossom buds nestled on sunlit outer tufts
-    if (withBlossoms && i % 2 === 0 && oy > 0.38) {
-      const bud = new T.OctahedronGeometry(0.09 + rng() * 0.045, 0);
-      const bCol = new T.Color(blossomHexes[(i + variant) % blossomHexes.length]);
-      const bp = bud.attributes.position;
-      const bc = new Float32Array(bp.count * 3);
-      const ba = new Float32Array(bp.count);
-      const bx = ox * 1.18;
-      const by = oy + r * 0.72;
-      const bz = oz * 1.18;
-      bud.translate(bx, by, bz);
-      for (let v = 0; v < bp.count; v++) {
-        bc[v * 3] = bCol.r; bc[v * 3 + 1] = bCol.g; bc[v * 3 + 2] = bCol.b;
-        ba[v] = 0.98;
+    // Outward-cupped scalloped leaf-cluster puff cards matching tree crowns identically!
+    const cardCount = di === 0 ? 8 : 6;
+    const phase = di * 1.41 + rng() * Math.PI * 2;
+    for (let ci = 0; ci < cardCount; ci++) {
+      const f = (ci + 0.5) / cardCount;
+      const yUnit = clamp(lerp(0.92, -0.22, f) + (rng() - 0.5) * 0.14, -0.35, 0.98);
+      const rRing = Math.sqrt(Math.max(0.0, 1.0 - yUnit * yUnit));
+      const az = ci * GOLDEN_ANGLE + phase + (rng() - 0.5) * 0.26;
+      outDir.set(Math.cos(az) * rRing, yUnit, Math.sin(az) * rRing).normalize();
+      const shellR = dome.r * (0.70 + rng() * 0.14);
+      tmpPos.set(
+        dome.cx + outDir.x * shellR,
+        Math.max(0.18, dome.cy + outDir.y * shellR * dome.sy),
+        dome.cz + outDir.z * shellR
+      );
+      const w = dome.r * (1.26 + rng() * 0.24);
+      const h = w * (0.90 + rng() * 0.18);
+      const card = createCuppedLeafCard(T, w, h, w * 0.16, 1);
+      qAlign.setFromUnitVectors(zAxis, outDir);
+      qRoll.setFromAxisAngle(zAxis, rng() * Math.PI * 2);
+      qAlign.multiply(qRoll);
+      const posAttr = card.attributes.position;
+      for (let v = 0; v < posAttr.count; v++) {
+        tmpLocal.set(posAttr.getX(v), posAttr.getY(v), posAttr.getZ(v));
+        tmpLocal.applyQuaternion(qAlign).add(tmpPos);
+        tmpLocal.y = Math.max(0.01, tmpLocal.y);
+        posAttr.setXYZ(v, tmpLocal.x, tmpLocal.y, tmpLocal.z);
       }
-      bud.setAttribute('color', new T.BufferAttribute(bc, 3));
-      bud.setAttribute('aPuffAO', new T.BufferAttribute(ba, 1));
-      parts.push(bud);
+      shadePuff(card, dome, 0.78);
+      parts.push(card);
     }
   }
 
   return mergeIndexedGeometries(T, parts, {
-    withUv: false,
+    withUv: true,
     extraAttrDefs: [{ name: 'aPuffAO', itemSize: 1 }],
   });
 }
@@ -2123,9 +2152,9 @@ function distOutsidePlayableRect(x, z) {
   let d = 0;
   // North flank (z < 24)
   if (z < 24) d = Math.max(d, 24 - z);
-  // West flank (x < 24) down to SW sandy beach
-  if (x < 24 && z < 306) {
-    const wFade = 1.0 - smoothstep(284, 306, z);
+  // West flank (x < 24) sloping smoothly down before SW beach
+  if (x < 24 && z < 296) {
+    const wFade = 1.0 - smoothstep(268, 296, z);
     d = Math.max(d, (24 - x) * wFade);
   }
   // East flank (x > 496) strictly down to shoreline z <= 216
@@ -2341,9 +2370,9 @@ function buildBackdropHills(T) {
     [118, -88, 58, 78, 46],  [192, -96, 64, 88, 52], [268, -104, 68, 92, 54],
     [348, -94, 60, 82, 50],  [428, -92, 56, 74, 46], [508, -86, 52, 66, 44],
     [584, -76, 48, 58, 42],  [10, -108, 66, 94, 54],
-    // West flank crags (x = -42 .. -72, z = -20 .. 340)
+    // West flank crags (kept north of SW beach so no grey cliff triangle clips the shoreline!)
     [-46, 12, 34, 42, 36],  [-58, 86, 38, 46, 40],  [-52, 166, 36, 44, 38],
-    [-64, 248, 38, 42, 40], [-50, 324, 34, 36, 38],
+    [-68, 222, 36, 40, 34],
     // East flank crags (x = 538 .. 575, z = -20 .. 195 — clear of East garage race road z=124..164!)
     [544, 8, 34, 44, 36],   [562, 60, 38, 46, 36],  [552, 102, 32, 36, 20],
     [556, 184, 30, 32, 18], [575, 195, 28, 28, 18],
@@ -2747,18 +2776,22 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
   }));
   applyLeafCanopyWindShader(pineBoughMat, sharedUniforms, 'sci_glade_pine_bough_v5', 1.8, 6.4, 0.82, false, sharedUniforms.uCanopySunSage);
 
-  // Pure-3D harmonious bush material (vertex-colored Lambert sharing canopy wind shader — zero alpha cards!)
+  // Harmonious Tiny Glade leaf-cluster bush materials (EXACT same watercolor leaf textures & shader as our trees!)
   const strandBushMat = new T.MeshLambertMaterial({
+    map: leafClusterTex,
+    alphaTest: 0.42,
     vertexColors: true,
-    side: T.FrontSide,
+    side: T.DoubleSide,
   });
-  applyLeafCanopyWindShader(strandBushMat, sharedUniforms, 'sci_glade_3d_bush_v9', 0.05, 1.48, 0.56, true, sharedUniforms.uCanopySunSage);
+  applyLeafCanopyWindShader(strandBushMat, sharedUniforms, 'sci_glade_leaf_bush_v10', 0.05, 1.48, 0.56, true, sharedUniforms.uCanopySunSage);
 
   const strandBushBlossomMat = new T.MeshLambertMaterial({
+    map: leafClusterBlossomTex,
+    alphaTest: 0.42,
     vertexColors: true,
-    side: T.FrontSide,
+    side: T.DoubleSide,
   });
-  applyLeafCanopyWindShader(strandBushBlossomMat, sharedUniforms, 'sci_glade_3d_bush_blossom_v9', 0.05, 1.48, 0.56, true, sharedUniforms.uCanopySunBlossom);
+  applyLeafCanopyWindShader(strandBushBlossomMat, sharedUniforms, 'sci_glade_leaf_bush_blossom_v10', 0.05, 1.48, 0.56, true, sharedUniforms.uCanopySunBlossom);
 
   // Luminous pastel instance tints (multiply near-white leaf textures & exact Photo 4 vertex ramps!)
   const sageOakTints = ['#ffffff', '#f5fdec', '#edf9e6', '#fcfef4'];
@@ -2859,9 +2892,9 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
 
   // 10A. Minecraft "Grassier Grass" High-Contrast Dense Multi-Species Meadow flush to all fences & cinema corners!
   const grassCandidates = [];
-  const grassStep = 0.90;
-  for (let z = 17.2; z <= 328.0; z += grassStep) {
-    for (let x = 17.2; x <= WORLD_W - 23.2; x += grassStep) {
+  const grassStep = 0.85;
+  for (let z = 15.6; z <= 328.0; z += grassStep) {
+    for (let x = 15.2; x <= WORLD_W - 23.2; x += grassStep) {
       const jx = x + (rng10() - 0.5) * 0.86;
       const jz = z + (rng10() - 0.5) * 0.86;
       if (!isAllowedGrassSpot(jx, jz)) continue;
@@ -2879,7 +2912,7 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
   }
 
   grassCandidates.sort((a, b) => b.score - a.score);
-  const TARGET_GRASS = 72000;
+  const TARGET_GRASS = 84000;
   const grassSpots = grassCandidates.slice(0, Math.min(TARGET_GRASS, grassCandidates.length));
 
   const grassMat = new T.MeshLambertMaterial({
@@ -3391,10 +3424,11 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
     if (isWallFootprint(x, z, 1.5) || isRoadOrPlaza(x, z, 2.0) || isBuildingFootprint(x, z, 2.4)) {
       return false;
     }
+    if (z >= coastZ(x) - 4.8) return false;
 
-    // STRICT FENCE RULE: ZERO border trees INSIDE the perimeter fence; West forest connects directly to SW coastal palms!
+    // STRICT FENCE RULE: ZERO border trees INSIDE the perimeter fence; West forest connects directly down to SW beach!
     const inNorth = z >= -24.0 && z <= 14.6 && x >= -24.0 && x <= 536.0;
-    const inWest  = x >= -24.0 && x <= 14.6 && z >= -24.0 && z <= 300.0;
+    const inWest  = x >= -24.0 && x <= 14.6 && z >= -24.0 && z <= coastZ(x) - 4.8;
     const inEast  = x >= 499.6 && x <= 536.0 && z >= -24.0 && z <= 214.0;
     return inNorth || inWest || inEast;
   }
@@ -3405,7 +3439,7 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
     if (isInsideRiver(x, z, 2.2)) return false;
     if (isInsideLagoon(x, z, 4.0)) return false;
     if (x > 480 && z > 212) return false;
-    if (z > coastZ(x) - 10.0) return false;
+    if (z > coastZ(x) - 7.5) return false;
 
     const outsideInner =
       z < -22.0 ||
@@ -3492,15 +3526,14 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
     }
   }
 
-  // Guarantee lush 1,240+ density along all flanks!
+  // Guarantee lush 1,240+ density along N/W/E flanks (ZERO trees in southern sea!)
   for (let attempt = 0; attempt < 2400 && totalBorder() < 1260; attempt++) {
-    const band = attempt % 4;
+    const band = attempt % 3;
     let bx = 0;
     let bz = 0;
-    if (band === 0) { bx = -58 + rng11() * 636; bz = -58 + rng11() * 82; }
-    else if (band === 1) { bx = -56 + rng11() * 80; bz = 20 + rng11() * 324; }
-    else if (band === 2) { bx = 496 + rng11() * 82; bz = 20 + rng11() * 194; }
-    else { bx = 0 + rng11() * 178; bz = 328 + rng11() * 20; }
+    if (band === 0) { bx = -58 + rng11() * 636; bz = -58 + rng11() * 72; }
+    else if (band === 1) { bx = -56 + rng11() * 70; bz = 20 + rng11() * 282; }
+    else { bx = 496 + rng11() * 82; bz = 20 + rng11() * 190; }
     if (!isInnerForestBelt(bx, bz) && !isOuterForestBelt(bx, bz)) continue;
     if (borderHash.hasNeighborWithin(bx, bz, 3.8)) continue;
     borderHash.add(bx, bz);
@@ -3547,13 +3580,12 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
   const shrubHash = createSpatialHash(4.5);
   let borderShrubCount = 0;
   for (let i = 0; i < 2400 && borderShrubCount < 420; i++) {
-    const band = i % 4;
+    const band = i % 3;
     let sx = 0;
     let sz = 0;
     if (band === 0) { sx = 4 + rng11() * 512; sz = -4 + rng11() * 18.0; }
-    else if (band === 1) { sx = -4 + rng11() * 18.0; sz = 16 + rng11() * 324; }
-    else if (band === 2) { sx = 500 + rng11() * 20; sz = 16 + rng11() * 196; }
-    else { sx = 12 + rng11() * 162; sz = 336 + rng11() * 14; }
+    else if (band === 1) { sx = -4 + rng11() * 18.0; sz = 16 + rng11() * 284; }
+    else { sx = 500 + rng11() * 20; sz = 16 + rng11() * 194; }
     if (isWaterfallFrameOpen(sx, sz)) continue;
     if (isGarageRaceRoad(sx, sz, 1.0)) continue;
     if (isInsideRiver(sx, sz, 1.8)) continue;
@@ -3561,7 +3593,7 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
     if (isCabinPaddock(sx, sz, 1.2)) continue;
     if (isHomesteadFarmLane(sx, sz, 1.2)) continue;
     if (sx > 494 && sz > 214) continue;
-    if (sx > 180 && sz >= coastZ(sx) - 3.5) continue;
+    if (sz >= coastZ(sx) - 6.0) continue;
     if (isRoadOrPlaza(sx, sz, 1.8) || isBuildingFootprint(sx, sz, 2.2) || isWallFootprint(sx, sz, 1.1)) continue;
     if (shrubHash.hasNeighborWithin(sx, sz, 2.6)) continue;
     shrubHash.add(sx, sz);
@@ -3601,114 +3633,50 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
     }
   }
 
-  // --- 3D Coastal Coconut Palm Trees framing the Golden SW & SE Beach! ---
+  // --- Left-Only Coastal Trees up to the End of Dev Sinema (x: -14 .. 68) in Our Exact Tiny Glade Tree Theme! ---
   {
-    const palmTrunkParts = [];
-    const segs = 8;
-    const hTot = 11.4;
-    const cBarkA = new T.Color('#8c6642');
-    const cBarkB = new T.Color('#ab8156');
-    for (let s = 0; s < segs; s++) {
-      const t0 = s / segs;
-      const t1 = (s + 1) / segs;
-      const rBot = lerp(0.56, 0.25, t0);
-      const rTop = lerp(0.56, 0.25, t1) * 1.06;
-      const segGeo = new T.CylinderGeometry(rTop, rBot, hTot / segs + 0.12, 7);
-      const bx = Math.pow(t0, 1.55) * 1.9;
-      const by = (s + 0.5) * (hTot / segs);
-      segGeo.rotateZ(-0.14 - t0 * 0.18);
-      segGeo.translate(bx, by, 0);
-      const pc = new Float32Array(segGeo.attributes.position.count * 3);
-      const col = s % 2 === 0 ? cBarkA : cBarkB;
-      for (let v = 0; v < segGeo.attributes.position.count; v++) {
-        pc[v * 3] = col.r; pc[v * 3 + 1] = col.g; pc[v * 3 + 2] = col.b;
-      }
-      segGeo.setAttribute('color', new T.BufferAttribute(pc, 3));
-      palmTrunkParts.push(segGeo);
-    }
-    // 3 cute coconuts under the crown
-    const cNut = new T.Color('#5c3d22');
-    for (let c = 0; c < 3; c++) {
-      const a = (c / 3) * Math.PI * 2;
-      const nut = new T.IcosahedronGeometry(0.32, 0);
-      nut.translate(1.9 + Math.cos(a) * 0.45, hTot - 0.35, Math.sin(a) * 0.45);
-      const nc = new Float32Array(nut.attributes.position.count * 3);
-      for (let v = 0; v < nut.attributes.position.count; v++) {
-        nc[v * 3] = cNut.r; nc[v * 3 + 1] = cNut.g; nc[v * 3 + 2] = cNut.b;
-      }
-      nut.setAttribute('color', new T.BufferAttribute(nc, 3));
-      palmTrunkParts.push(nut);
-    }
-    const palmTrunkGeo = mergeIndexedGeometries(T, palmTrunkParts, { withUv: false });
-
-    const palmFrondParts = [];
-    const cFrondBase = new T.Color('#3b803f');
-    const cFrondTip = new T.Color('#86c456');
-    const frondCount = 9;
-    for (let f = 0; f < frondCount; f++) {
-      const az = (f / frondCount) * Math.PI * 2 + (f % 2) * 0.14;
-      const droop = f % 2 === 0 ? 0.56 : 0.28;
-      const fLen = f % 2 === 0 ? 4.8 : 4.1;
-      for (let k = 0; k < 4; k++) {
-        const u = (k + 0.5) / 4;
-        const wSeg = lerp(1.15, 0.38, u);
-        const lSeg = fLen / 4 + 0.14;
-        const leaf = new T.BoxGeometry(wSeg, 0.08, lSeg);
-        leaf.rotateX(0.35 * u * u + droop * u - 0.32);
-        const dist = u * fLen;
-        const yOff = Math.sin(u * Math.PI * 0.72) * 0.85 - droop * u * u * 1.95;
-        leaf.translate(0, yOff, dist);
-        leaf.rotateY(az);
-        leaf.translate(1.9, hTot + 0.08, 0);
-        const fc = new Float32Array(leaf.attributes.position.count * 3);
-        const fa = new Float32Array(leaf.attributes.position.count);
-        const lCol = cFrondBase.clone().lerp(cFrondTip, u);
-        for (let v = 0; v < leaf.attributes.position.count; v++) {
-          fc[v * 3] = lCol.r; fc[v * 3 + 1] = lCol.g; fc[v * 3 + 2] = lCol.b;
-          fa[v] = lerp(0.58, 1.0, u);
-        }
-        leaf.setAttribute('color', new T.BufferAttribute(fc, 3));
-        leaf.setAttribute('aPuffAO', new T.BufferAttribute(fa, 1));
-        palmFrondParts.push(leaf);
-      }
-    }
-    const palmFrondGeo = mergeIndexedGeometries(T, palmFrondParts, {
-      withUv: false,
-      extraAttrDefs: [{ name: 'aPuffAO', itemSize: 1 }],
-    });
-    const palmFrondMat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
-    applyLeafCanopyWindShader(palmFrondMat, sharedUniforms, 'sci_glade_palm_frond_v9', 8.5, 4.5, 1.15, false, sharedUniforms.uCanopySunSage);
-
-    const palmSpots = [];
-    for (let px = 20; px <= 488; px += 12.5) {
-      const jx = px + (rng11() - 0.5) * 4.5;
+    const leftCoastTrees = [];
+    for (let px = -12; px <= 68; px += 9.2) {
+      const jx = px + (rng11() - 0.5) * 3.0;
+      if (jx > 68) continue;
       const cz = coastZ(jx);
-      const jz = cz - (3.8 + rng11() * 5.2);
-      if (isRoadOrPlaza(jx, jz, 3.8)) continue;
-      if (isInsideRiver(jx, jz, 4.2)) continue;
-      if (isBuildingFootprint(jx, jz, 3.5)) continue;
-      if (Math.hypot(jx - 326, jz - 244) < 11) continue; // Keep Pier entrance open
-      const s = 0.85 + rng11() * 0.42;
-      palmSpots.push({ x: jx, z: jz, s, rotY: rng11() * Math.PI * 2 });
-    }
-    if (palmSpots.length > 0) {
-      const pTrunks = new T.InstancedMesh(palmTrunkGeo, trunkMat, palmSpots.length);
-      const pCrowns = new T.InstancedMesh(palmFrondGeo, palmFrondMat, palmSpots.length);
-      pTrunks.castShadow = true;
-      pCrowns.castShadow = true;
-      pTrunks.name = 'coastal_palm_trunks';
-      pCrowns.name = 'coastal_palm_fronds';
-      palmSpots.forEach((ps, i) => {
-        dummy.position.set(ps.x, -0.05, ps.z);
-        dummy.rotation.set(0, ps.rotY, 0);
-        dummy.scale.set(ps.s, ps.s * (0.94 + (i % 3) * 0.08), ps.s);
-        dummy.updateMatrix();
-        pTrunks.setMatrixAt(i, dummy.matrix);
-        pCrowns.setMatrixAt(i, dummy.matrix);
+      const jz = cz - (4.6 + rng11() * 3.8);
+      if (isRoadOrPlaza(jx, jz, 3.2)) continue;
+      if (isInsideRiver(jx, jz, 4.0)) continue;
+      if (isBuildingFootprint(jx, jz, 2.2)) continue;
+      const kind = rng11() < 0.32 ? 'blossom' : rng11() < 0.65 ? 'oakOlive' : 'oakSage';
+      const s = 0.80 + rng11() * 0.28;
+      leftCoastTrees.push({
+        x: jx,
+        y: 0,
+        z: jz,
+        kind,
+        sx: s,
+        sy: s * (0.94 + rng11() * 0.14),
+        sz: s,
+        rotY: rng11() * Math.PI * 2,
+        tiltX: -0.04 + (rng11() - 0.5) * 0.04,
+        tiltZ: -0.06 + (rng11() - 0.5) * 0.05,
+        tint: pickTreeTint(kind, rng11),
       });
-      pTrunks.instanceMatrix.needsUpdate = true;
-      pCrowns.instanceMatrix.needsUpdate = true;
-      layer11_borderForest.add(pTrunks, pCrowns);
+    }
+    if (leftCoastTrees.length > 0) {
+      buildTreeInstancedSet(
+        layer11_borderForest,
+        leftCoastTrees,
+        {
+          oakTrunk: heroOakSkelA.trunkGeo,
+          oakTrunkB: heroOakSkelB.trunkGeo,
+          oakCrown: heroOakCrownA,
+          oakCrownB: heroOakCrownB,
+          blossomCrown: heroBlossomCrown,
+          pineTrunk: heroPineSkel.trunkGeo,
+          pineCrown: heroPineCrown,
+        },
+        'layer11_left_coast_trees',
+        true,
+        false
+      );
     }
   }
 
@@ -3722,7 +3690,7 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
     if (isInsideLagoon(x, z, 3.8)) return;
     if (isCabinPaddock(x, z, 1.0)) return;
     if (isHomesteadFarmLane(x, z, 1.0)) return;
-    if (x > 180 && z >= coastZ(x) - 3.0) return;
+    if (z >= coastZ(x) - 6.0) return;
     if (isRoadOrPlaza(x, z, 2.2) || isBuildingFootprint(x, z, 2.0)) return;
     for (let i = 0; i < borderBoulders.length; i++) {
       if (Math.hypot(x - borderBoulders[i].x, z - borderBoulders[i].z) < 2.9) return;
@@ -3750,13 +3718,12 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
   for (let i = 0; i < wfFlanks.length; i++) addBoulder(wfFlanks[i][0], wfFlanks[i][1], 1.3, 2.1);
 
   for (let i = 0; i < 300 && borderBoulders.length < 104; i++) {
-    const band = i % 4;
+    const band = i % 3;
     let bx = 0;
     let bz = 0;
     if (band === 0) { bx = 8 + rng11() * 504; bz = 14 + rng11() * 11.5; }
-    else if (band === 1) { bx = 14 + rng11() * 11.5; bz = 18 + rng11() * 320; }
-    else if (band === 2) { bx = 496 + rng11() * 12; bz = 18 + rng11() * 194; }
-    else { bx = 14 + rng11() * 162; bz = 324 + rng11() * 14; }
+    else if (band === 1) { bx = 14 + rng11() * 11.5; bz = 18 + rng11() * 280; }
+    else { bx = 496 + rng11() * 12; bz = 18 + rng11() * 192; }
     if (isWaterfallFrameOpen(bx, bz)) continue;
     addBoulder(bx, bz, 0.85, 1.82);
   }

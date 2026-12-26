@@ -33,6 +33,13 @@ export function createLiveBridge(THREE, {
   let syncedWallet = false;
   let ws = null;
   let selfId = null;
+  let raceLobby = null;
+  const raceListeners = new Set();
+  function emitRaceEvent(evt) {
+    for (const fn of raceListeners) {
+      try { fn(evt); } catch {}
+    }
+  }
   let lastMoveSent = 0;
   let authInFlight = false;
   let retriedExpiredToken = false;
@@ -308,6 +315,17 @@ export function createLiveBridge(THREE, {
         removeRemote(msg.id);
       } else if (msg.type === 'balance' && typeof msg.balance === 'number') {
         onBalanceSync(msg.balance);
+      } else if (msg.type === 'race_lobby_state') {
+        raceLobby = msg.lobby || null;
+        emitRaceEvent({ type: 'race_lobby_state', lobby: raceLobby });
+      } else if (msg.type === 'race_invite_toast') {
+        onToast(`🏁 ${msg.hostName || 'Bir arkadaşın'} 6 Şeritli Otoban Yarışı açtı! Garajdan katıl!`);
+        emitRaceEvent(msg);
+      } else if (msg.type === 'race_started') {
+        raceLobby = msg.lobby || null;
+        emitRaceEvent({ type: 'race_started', lobby: raceLobby });
+      } else if (msg.type === 'race_peer_state' || msg.type === 'race_player_finished') {
+        emitRaceEvent(msg);
       }
     };
     socket.onclose = () => {
@@ -423,10 +441,26 @@ export function createLiveBridge(THREE, {
     }
   }
 
+  function sendRace(type, payload = {}) {
+    if (!ws || ws.readyState !== 1) return false;
+    ws.send(JSON.stringify({ type, ...payload }));
+    return true;
+  }
+
+  function onRaceEvent(fn) {
+    if (typeof fn !== 'function') return () => {};
+    raceListeners.add(fn);
+    return () => raceListeners.delete(fn);
+  }
+
   return {
     init,
     sendMove,
     sendBalanceDelta,
+    sendRace,
+    onRaceEvent,
+    getRaceLobby: () => raceLobby,
+    getLocalPlayerId: () => selfId,
     adminSetWalletBalance,
     fetchLeaderboard,
     updateRemotes,

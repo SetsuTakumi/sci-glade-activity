@@ -77,11 +77,10 @@
     body.night-mode #dof-horizon-blur,
     body.modal-open #dof-horizon-blur { display: none; }
     .admin-only-ui { display: none !important; }
-    body.is-admin-user:not(.cinema-focus) .admin-only-ui.admin-flex { display: flex !important; }
-    body.is-admin-user:not(.cinema-focus) .admin-only-ui.admin-inline-flex { display: inline-flex !important; }
-    body.is-admin-user:not(.cinema-focus) .admin-only-ui.admin-block { display: block !important; }
-    body.is-admin-user.in-interior .layer-panel.admin-only-ui,
-    body.is-admin-user:not(.in-town) .jump-bar.admin-only-ui { display: none !important; }
+    body.is-admin-user.dev-ui-open:not(.cinema-focus) .admin-only-ui.admin-flex { display: flex !important; }
+    body.is-admin-user.dev-ui-open:not(.cinema-focus) .admin-only-ui.admin-inline-flex { display: inline-flex !important; }
+    body.is-admin-user.dev-ui-open:not(.cinema-focus) .admin-only-ui.admin-block { display: block !important; }
+    body.is-admin-user.dev-ui-open.in-interior .layer-panel.admin-only-ui { display: none !important; }
     #labels-layer, #combat-overlay {
       position: fixed; inset: 0; pointer-events: none; z-index: 15; overflow: hidden;
     }
@@ -108,12 +107,69 @@
       transform: translate(-4px, -4px);
       filter: drop-shadow(0 2px 4px rgba(0,0,0,0.85));
     }
-    /* Top-left HUD & scene tabs */
-    .hud-top {
+    /* Top-left Minimap & Normal User Status HUD */
+    .hud-top-wrap {
       position: fixed; top: 12px; left: 12px; z-index: 22;
-      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-      max-width: calc(100vw - 290px);
+      display: flex; align-items: flex-start; gap: 10px;
+      pointer-events: none;
     }
+    .hud-top-wrap > * { pointer-events: auto; }
+    .minimap-card {
+      width: 158px;
+      background: rgba(16, 22, 20, 0.86);
+      backdrop-filter: blur(10px);
+      border: 1.5px solid rgba(246, 201, 112, 0.34);
+      border-radius: 13px;
+      overflow: hidden;
+      box-shadow: 0 8px 22px rgba(0,0,0,0.38);
+      display: flex; flex-direction: column;
+    }
+    .minimap-card.hidden { display: none !important; }
+    #minimap-canvas { display: block; width: 156px; height: 102px; background: #2c4a34; }
+    .minimap-loc {
+      font-size: 10.5px; font-weight: 700; color: #f7e6bf;
+      text-align: center; padding: 3px 6px;
+      background: rgba(12, 17, 15, 0.92);
+      border-top: 1px solid rgba(255, 236, 196, 0.14);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .hud-top {
+      display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+      max-width: calc(100vw - 210px);
+    }
+    .hud-row {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    }
+    .hud-hp-mini {
+      width: 48px; height: 7px; border-radius: 999px;
+      background: rgba(255,255,255,0.14); overflow: hidden;
+    }
+    .hud-hp-mini-fill {
+      height: 100%; width: 100%;
+      background: linear-gradient(90deg, #ef4444, #22c55e);
+      transition: width 0.15s ease;
+    }
+    .settings-backdrop {
+      position: fixed; inset: 0; z-index: 9500;
+      background: rgba(8, 11, 16, 0.62); backdrop-filter: blur(8px);
+      display: none; align-items: center; justify-content: center; padding: 18px;
+    }
+    .settings-backdrop.open { display: flex; }
+    .settings-modal {
+      width: min(440px, 94vw); max-height: 88vh; overflow-y: auto;
+      background: rgba(16, 21, 27, 0.96);
+      border: 1px solid rgba(246, 201, 112, 0.36);
+      border-radius: 16px; padding: 16px;
+      box-shadow: 0 22px 58px rgba(0,0,0,0.58);
+      display: flex; flex-direction: column; gap: 11px;
+    }
+    .settings-admin-box {
+      display: none;
+      border-top: 1px solid rgba(245, 158, 11, 0.28);
+      padding-top: 10px;
+      flex-direction: column; gap: 8px;
+    }
+    body.is-admin-user .settings-admin-box { display: flex; }
     .pill {
       background: rgba(20, 25, 23, 0.84);
       backdrop-filter: blur(10px);
@@ -353,11 +409,10 @@
       width: 240px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2);
       border-radius: 999px; padding: 5px 11px; color: #f8fafc; font-size: 12px; outline: none;
     }
+    body.cinema-focus .hud-top-wrap,
     body.cinema-focus .hud-top,
     body.cinema-focus .layer-panel,
     body.cinema-focus #labels-layer,
-    body.cinema-focus .controls-hint,
-    body.cinema-focus .jump-bar,
     body.cinema-focus .prompt,
     body.cinema-focus .seed-bar {
       display: none !important;
@@ -400,19 +455,59 @@
     <circle cx="4" cy="3" r="2.2" fill="#ffffff"/>
   </svg>
 
-  <div class="hud-top">
-    <div class="scene-tabs admin-only-ui admin-inline-flex">
-      <button class="scene-tab active" data-scene="town">🏡 Ana Kasaba</button>
-      <button class="scene-tab" data-scene="expedition">🌌 Keşif</button>
-      <button class="scene-tab" data-scene="mine">⛏️ Maden</button>
+  <div class="hud-top-wrap">
+    <div class="minimap-card" id="minimap-card">
+      <canvas id="minimap-canvas" width="156" height="102"></canvas>
+      <div class="minimap-loc" id="minimap-loc">🏡 Ana Kasaba</div>
     </div>
-    <select id="planet-select" class="planet-select admin-only-ui admin-block" title="Gezegen Seç (20 Bölge)"></select>
-    <div class="pill">₺ <strong id="coin-val">12.500</strong></div>
-    <button class="pill pill-btn" id="btn-character-studio">👤 Karakter</button>
-    <button class="pill pill-btn" id="btn-exit-interior" style="display:none;border-color:rgba(248,113,113,0.55);color:#fecaca;">🚪 Kasabaya Çık</button>
-    <div class="pill" id="town-hp-pill">❤️ <strong id="town-hp-val">100</strong></div>
-    <div class="pill" id="mp-status-pill" style="font-size:11px;">⚪ Tek Oyuncu</div>
-    <button class="pill pill-admin admin-only-ui admin-inline-flex" id="btn-admin-panel">👑 Admin</button>
+    <div class="hud-top">
+      <div class="hud-row">
+        <div class="pill" title="Para">💰 <strong id="coin-val">12.500</strong> ₺</div>
+        <div class="pill" title="Mevsim & Saat"><span id="season-ico">🌸</span> <span id="season-val">İlkbahar</span> · <strong id="clock-val">14:30</strong></div>
+        <div class="pill" id="town-hp-pill" title="Can">❤️ <div class="hud-hp-mini"><div class="hud-hp-mini-fill" id="town-hp-fill"></div></div> <strong id="town-hp-val">100/100</strong></div>
+      </div>
+      <div class="hud-row">
+        <button class="pill pill-btn" id="btn-character-studio">👤 Karakter</button>
+        <button class="pill pill-btn" id="btn-settings">⚙️ Ayarlar</button>
+        <button class="pill pill-btn" id="btn-exit-interior" style="display:none;border-color:rgba(248,113,113,0.55);color:#fecaca;">🚪 Kasabaya Çık</button>
+        <button class="pill pill-admin admin-only-ui admin-inline-flex" id="btn-admin-panel">👑 Admin</button>
+      </div>
+      <div class="hud-row">
+        <div class="scene-tabs admin-only-ui admin-inline-flex">
+          <button class="scene-tab active" data-scene="town">🏡 Ana Kasaba</button>
+          <button class="scene-tab" data-scene="expedition">🌌 Keşif</button>
+          <button class="scene-tab" data-scene="mine">⛏️ Maden</button>
+        </div>
+        <select id="planet-select" class="planet-select admin-only-ui admin-block" title="Gezegen Seç (20 Bölge)"></select>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal (Normal User + 1 Single Owner Toggle for Admin/Layers) -->
+  <div class="settings-backdrop" id="settings-backdrop">
+    <div class="settings-modal" role="dialog" aria-label="Ayarlar">
+      <div class="admin-hdr">
+        <h3>⚙️ Ayarlar</h3>
+        <button class="btn" id="btn-close-settings">✕</button>
+      </div>
+      <div class="admin-card">
+        <div class="sens-row">
+          <label><span>🖱️ Mouse Hassasiyeti (Sens)</span><span id="set-sens-val">1.00x</span></label>
+          <input type="range" id="set-rng-sens" min="0.3" max="2.5" step="0.05" value="1.0" />
+        </div>
+        <div class="sens-row">
+          <label><span>🎥 Kamera Takip Hızı</span><span id="set-cam-speed-val">1.0x</span></label>
+          <input type="range" id="set-rng-cam-speed" min="0.4" max="2.0" step="0.1" value="1.0" />
+        </div>
+        <label class="sens-check"><input type="checkbox" id="set-chk-labels" checked /><span>🏷️ Bina & Mekan İsimlerini Göster</span></label>
+        <label class="sens-check"><input type="checkbox" id="set-chk-minimap" checked /><span>🗺️ Minimap Göster</span></label>
+        <div class="pill" id="mp-status-pill" style="font-size:11px;align-self:flex-start;margin-top:2px;">⚪ Tek Oyuncu</div>
+      </div>
+      <div class="settings-admin-box" id="settings-admin-box">
+        <button class="btn btn-accent" id="btn-toggle-dev-ui" style="padding:9px 12px;font-size:12.5px;">🛠️ Admin & Katman Araçlarını Göster</button>
+        <button class="btn admin-only-ui admin-block" id="btn-settings-open-admin" style="padding:8px 12px;font-size:12px;border-color:rgba(245,158,11,0.6);color:#fde68a;">👑 Admin Geliştirici Panelini Aç</button>
+      </div>
+    </div>
   </div>
 
   <div class="layer-panel admin-only-ui admin-flex" id="layer-panel">
@@ -574,14 +669,8 @@
 
   <div class="prompt" id="interact-prompt"><span class="key" id="prompt-key">E</span><span id="prompt-text">Etkileşim</span></div>
 
-  <div class="controls-hint" id="controls-hint">
-    <strong>Sağ Tık / WASD:</strong> Yürü · <strong>Sol Tık:</strong> Tarla Ek/Hasat<br>
-    <strong>E:</strong> Etkileşim / Banka Otur / Sandal / Göl
-  </div>
-
-  <div class="jump-bar admin-only-ui admin-flex" id="jump-bar"></div>
   <div class="toast" id="toast"></div>
 
-  <script type="module" src="./src/main.js?v=3d9"></script>
+  <script type="module" src="./src/main.js?v=3d10"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 // Self-contained Layered 2.5D Interiors & Interactive Minigames Overlay Module for SCI Glade
-import { BUILDINGS } from './config.js?v=3d9';
+import { BUILDINGS } from './config.js?v=3d10';
 
 const STYLE_TAG_ID = 'sci-glade-interiors-minigames-css';
 
@@ -745,6 +745,7 @@ export function createInteriorsAndMinigames({
   onSyncCombatGear = null,
   onFetchLeaderboard = null,
   getCombatGear = null,
+  liveBridge = null,
   characterCatalog = null,
 } = {}) {
   injectStylesOnce();
@@ -1762,20 +1763,52 @@ export function createInteriorsAndMinigames({
       perfCard.appendChild(raceBtn);
     }
 
-    function launchDragRace() {
+    function launchDragRace(opts = {}) {
       if (stopRaceLoop) stopRaceLoop();
+
+      const DIST_TARGET = 3000;
+      const LANE_COUNT = 6; // 0,1,2 = Karşı Şerit (Oncoming x2 Bonus) | 3,4,5 = Bizim Şerit (Forward)
+      const W = 720;
+      const H = 310;
+      const ROAD_TOP = 54;
+      const ROAD_H = 216;
+      const LANE_H = ROAD_H / LANE_COUNT;
+      const TRAFFIC_COLORS = ['#94a3b8', '#475569', '#d97706', '#059669', '#2563eb', '#dc2626', '#7c3aed', '#f8fafc'];
+
+      let seed = Number(opts.seed) || Math.floor(Math.random() * 1_000_000) + 1;
+      function mulberry32(a) {
+        return function () {
+          let t = (a += 0x6d2b79f5);
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+      const rng = mulberry32(seed);
+
       raceArena.innerHTML = `
-        <div class="sci-im-card" style="border-color:rgba(249,115,22,0.5);">
-          <h4>
-            <span>🏁 Gece Drag Yarışı (400m) — Yeşil Bölgede SPACE veya VİTES AT!</span>
-            <span class="sci-im-badge" data-race-status>Hazır! Vites Çubuğunu Yakala</span>
+        <div class="sci-im-card" style="border-color:rgba(249,115,22,0.55);">
+          <h4 style="flex-wrap:wrap;gap:6px;">
+            <span>🏎️ 6 Şeritli Otoban Yarışı (3 Karşı + 3 Bizim Şerit · ${DIST_TARGET}m)</span>
+            <span class="sci-im-badge" data-race-status>W/S veya ↑/↓ Şerit · SPACE Nitro</span>
           </h4>
-          <div class="sci-im-canvas-shell">
-            <canvas width="680" height="175" data-race-canvas></canvas>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px;padding:6px 8px;border-radius:10px;background:rgba(15,23,42,0.62);border:1px solid rgba(148,163,184,0.22);font-size:11.5px;">
+            <div data-race-lobby-info>🟢 Solo + Botlar · Arkadaş çağırmak için lobi aç!</div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;">
+              <button class="sci-im-btn secondary" data-race-lobby-btn style="padding:4px 9px;font-size:11px;">📢 Oda Arkadaşlarını Çağır</button>
+              <button class="sci-im-btn accent-race" data-race-start-mp style="padding:4px 10px;font-size:11px;">🏁 Herkesle Başlat</button>
+            </div>
           </div>
-          <div style="display:flex;gap:10px;margin-top:10px;align-items:center;justify-content:space-between;">
-            <button class="sci-im-btn accent-race" data-shift-btn style="flex:1;padding:10px;">⚡ VİTES AT / NİTRO BAS (SPACE)</button>
-            <button class="sci-im-btn secondary" data-rematch-btn>🔄 Yeni Yarış</button>
+          <div class="sci-im-canvas-shell">
+            <canvas width="${W}" height="${H}" data-race-canvas></canvas>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;">
+            <div style="display:flex;gap:6px;">
+              <button class="sci-im-btn secondary" data-lane-up style="padding:8px 13px;">▲ Şerit</button>
+              <button class="sci-im-btn secondary" data-lane-down style="padding:8px 13px;">▼ Şerit</button>
+            </div>
+            <button class="sci-im-btn accent-race" data-nitro-btn style="flex:1;padding:9px;min-width:140px;">🔥 NİTRO TURBO (SPACE / D)</button>
+            <button class="sci-im-btn secondary" data-rematch-btn style="padding:8px 12px;">🔄 Tekrar</button>
           </div>
         </div>
       `;
@@ -1783,50 +1816,206 @@ export function createInteriorsAndMinigames({
       const rCanvas = raceArena.querySelector('[data-race-canvas]');
       const rCtx = rCanvas.getContext('2d');
       const statusBadge = raceArena.querySelector('[data-race-status]');
-      const shiftBtn = raceArena.querySelector('[data-shift-btn]');
+      const lobbyInfoEl = raceArena.querySelector('[data-race-lobby-info]');
+      const lobbyBtn = raceArena.querySelector('[data-race-lobby-btn]');
+      const startMpBtn = raceArena.querySelector('[data-race-start-mp]');
+      const upBtn = raceArena.querySelector('[data-lane-up]');
+      const downBtn = raceArena.querySelector('[data-lane-down]');
+      const nitroBtn = raceArena.querySelector('[data-nitro-btn]');
       const rematchBtn = raceArena.querySelector('[data-rematch-btn]');
 
-      const upgradeBonus = (getSpeedScore() - 180) * 0.14;
+      const engineLv = state.garage.engineLv || 1;
+      const turboLv = state.garage.turboLv || 1;
+      const tiresLv = state.garage.tiresLv || 1;
+
+      const myId = liveBridge?.getLocalPlayerId?.() || 'local';
+      const myName = liveBridge?.getIdentity?.()?.user?.username || 'Sen';
+      const maxSpeed = 122 + engineLv * 14 + turboLv * 6; // world units/sec (~km/h * 0.55)
+      const nitroBonus = 58 + turboLv * 12;
+      const steerSpeed = 5.4 + tiresLv * 0.9;
+
       const race = {
-        playerDist: 0,
-        aiDist: 0,
-        playerSpeed: 42 + upgradeBonus * 0.3,
-        aiSpeed: 54,
-        needle: 0.1,
-        needleDir: 1,
-        gear: 1,
-        boostTimer: 0,
+        dist: 0,
+        lanePos: 4.0, // continuous 0..5 (starts in middle of OUR 3 lanes!)
+        targetLane: 4,
+        speed: 62,
+        nitro: 100,
+        nitroOn: false,
+        nearMiss: 0,
+        score: 0,
+        crashTimer: 0,
+        wrongWayTime: 0,
         finished: false,
+        finishTime: 0,
+        elapsed: 0,
+        nextSpawnDist: 160,
+        traffic: [],
+        peers: new Map(), // id -> { id, username, dist, lanePos, speed, nitro, carStyle, finished, rank }
+        bots: [
+          { id: 'bot1', username: '🤖 Bora Bot', dist: 0, lanePos: 3.0, targetLane: 3, speed: 104 + engineLv * 5, carStyle: { bodyColor: '#64748b', neonColor: '#f43f5e', sticker: 'num07' } },
+          { id: 'bot2', username: '🤖 Nova Bot', dist: 0, lanePos: 5.0, targetLane: 5, speed: 112 + engineLv * 6, carStyle: { bodyColor: '#3b82f6', neonColor: '#22d3ee', sticker: 'flame' } },
+        ],
+        lastNetSend: 0,
+        popups: [], // { x, y, text, life, color }
       };
 
-      function triggerShift() {
-        if (race.finished) return;
-        // Sweet spot: 0.66 .. 0.84
-        if (race.needle >= 0.66 && race.needle <= 0.84) {
-          race.gear = Math.min(6, race.gear + 1);
-          race.playerSpeed += 19 + upgradeBonus * 0.12;
-          race.boostTimer = 0.55;
-          statusBadge.textContent = `🔥 MÜKEMMEL VİTES (${race.gear}. Vites)!`;
-        } else if (race.needle >= 0.52 && race.needle <= 0.92) {
-          race.gear = Math.min(6, race.gear + 1);
-          race.playerSpeed += 9;
-          statusBadge.textContent = `👍 İyi Vites (${race.gear}. Vites)`;
+      function refreshLobbyUi(lobby) {
+        if (!lobbyInfoEl) return;
+        if (!lobby || !Array.isArray(lobby.racers) || lobby.racers.length === 0) {
+          lobbyInfoEl.textContent = '🟢 Solo + Botlar · Arkadaşlarını çağırmak için lobi aç!';
+          return;
+        }
+        const names = lobby.racers.map((r) => r.username).slice(0, 6).join(', ');
+        lobbyInfoEl.textContent = `👥 Discord Lobi (${lobby.racers.length}): ${names}`;
+        // Sync peer cars from lobby
+        for (const r of lobby.racers) {
+          if (r.id === myId) continue;
+          if (!race.peers.has(r.id)) {
+            race.peers.set(r.id, {
+              id: r.id, username: r.username, dist: r.dist || 0, lanePos: r.lanePos ?? 3,
+              speed: r.speed || 0, nitro: Boolean(r.nitro), carStyle: r.carStyle || { bodyColor: '#14b8a6', neonColor: '#fbbf24' },
+              finished: Boolean(r.finished), rank: r.rank || 0,
+            });
+          }
+        }
+      }
+      refreshLobbyUi(liveBridge?.getRaceLobby?.());
+
+      function carStylePayload() {
+        return {
+          bodyColor: state.garage.bodyColor,
+          neonColor: state.garage.neonColor,
+          sticker: state.garage.sticker,
+          engineLv, turboLv, tiresLv,
+        };
+      }
+
+      lobbyBtn.addEventListener('click', () => {
+        if (!liveBridge?.sendRace?.('race_open_lobby', { announce: true, carStyle: carStylePayload() })) {
+          onToast('Tek oyunculu moddasın; botlarla 6 şeritli yarış aktif!');
+          return;
+        }
+        onToast('📢 Discord odasına 6 şeritli yarış daveti gönderildi!');
+      });
+      startMpBtn.addEventListener('click', () => {
+        if (liveBridge?.getRaceLobby?.()) {
+          liveBridge.sendRace('race_start', {});
         } else {
-          race.playerSpeed = Math.max(34, race.playerSpeed - 8);
-          statusBadge.textContent = '⚠️ Erken/Geç Vites! Devir Düştü';
+          launchDragRace();
         }
-        race.needle = 0.12;
+      });
+
+      const unsubRace = liveBridge?.onRaceEvent ? liveBridge.onRaceEvent((evt) => {
+        if (evt.type === 'race_lobby_state') {
+          refreshLobbyUi(evt.lobby);
+        } else if (evt.type === 'race_started' && evt.lobby) {
+          if (evt.lobby.seed && evt.lobby.seed !== seed) {
+            launchDragRace({ seed: evt.lobby.seed });
+            return;
+          }
+          refreshLobbyUi(evt.lobby);
+        } else if (evt.type === 'race_peer_state' && evt.id !== myId) {
+          const existing = race.peers.get(evt.id);
+          if (existing) {
+            existing.dist = evt.dist;
+            existing.lanePos = evt.lanePos;
+            existing.speed = evt.speed;
+            existing.nitro = evt.nitro;
+          } else {
+            race.peers.set(evt.id, {
+              id: evt.id, username: evt.username || 'Arkadaş', dist: evt.dist,
+              lanePos: evt.lanePos, speed: evt.speed, nitro: evt.nitro,
+              carStyle: { bodyColor: '#14b8a6', neonColor: '#22d3ee' },
+            });
+          }
+        } else if (evt.type === 'race_player_finished') {
+          const p = race.peers.get(evt.id);
+          if (p) { p.finished = true; p.rank = evt.rank; }
+        }
+      }) : () => {};
+
+      const raceKeys = new Set();
+      function steerDelta(d) {
+        race.targetLane = Math.max(0, Math.min(LANE_COUNT - 1, race.targetLane + d));
+      }
+      function onKeyDown(e) {
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+          e.preventDefault();
+        }
+        if (e.code === 'KeyW' || e.code === 'ArrowUp') { if (!raceKeys.has(e.code)) steerDelta(-1); }
+        if (e.code === 'KeyS' || e.code === 'ArrowDown') { if (!raceKeys.has(e.code)) steerDelta(1); }
+        raceKeys.add(e.code);
+      }
+      function onKeyUp(e) { raceKeys.delete(e.code); }
+      window.addEventListener('keydown', onKeyDown);
+      window.addEventListener('keyup', onKeyUp);
+      upBtn.addEventListener('click', () => steerDelta(-1));
+      downBtn.addEventListener('click', () => steerDelta(1));
+      nitroBtn.addEventListener('mousedown', () => raceKeys.add('Space'));
+      nitroBtn.addEventListener('mouseup', () => raceKeys.delete('Space'));
+      nitroBtn.addEventListener('mouseleave', () => raceKeys.delete('Space'));
+      nitroBtn.addEventListener('touchstart', (e) => { e.preventDefault(); raceKeys.add('Space'); }, { passive: false });
+      nitroBtn.addEventListener('touchend', () => raceKeys.delete('Space'));
+      rematchBtn.addEventListener('click', () => launchDragRace());
+
+      function laneCenterY(laneFloat) {
+        return ROAD_TOP + (laneFloat + 0.5) * LANE_H;
       }
 
-      shiftBtn.addEventListener('click', triggerShift);
-      rematchBtn.addEventListener('click', launchDragRace);
-
-      function onSpaceKey(e) {
-        if (e.code === 'Space' && !race.finished) {
-          triggerShift();
+      function spawnTrafficWave(worldDist) {
+        // Always leave at least 2 lanes clear for fair high-speed weaving!
+        const blocked = new Set();
+        const count = 2 + Math.floor(rng() * 3); // 2..4 cars per wave
+        for (let i = 0; i < count; i++) {
+          const lane = Math.floor(rng() * LANE_COUNT);
+          if (blocked.has(lane)) continue;
+          blocked.add(lane);
+          const oncoming = lane < 3;
+          race.traffic.push({
+            lane,
+            dist: worldDist + (rng() - 0.5) * 44,
+            speed: oncoming ? -(52 + rng() * 26) : (48 + rng() * 24),
+            color: TRAFFIC_COLORS[Math.floor(rng() * TRAFFIC_COLORS.length)],
+            oncoming,
+            passed: false,
+            w: 44,
+          });
         }
       }
-      window.addEventListener('keydown', onSpaceKey);
+
+      function drawTrafficCar(ctx, x, y, color, oncoming) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.fillStyle = 'rgba(0,0,0,0.4)';
+        ctx.fillRect(-23, -10, 48, 22);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(-22, -11, 44, 22, 6);
+        else ctx.rect(-22, -11, 44, 22);
+        ctx.fill();
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(oncoming ? -12 : -6, -8, 16, 16);
+        if (oncoming) {
+          // Bright oncoming headlights on LEFT face pointing LEFT (-X)!
+          ctx.fillStyle = '#fef9c3';
+          ctx.fillRect(-23, -9, 4, 5);
+          ctx.fillRect(-23, 4, 4, 5);
+          const g = ctx.createLinearGradient(-23, 0, -68, 0);
+          g.addColorStop(0, 'rgba(254,249,195,0.45)');
+          g.addColorStop(1, 'rgba(254,249,195,0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(-68, -14, 45, 28);
+        } else {
+          // Red taillights on REAR/LEFT face
+          ctx.fillStyle = '#ef4444';
+          ctx.fillRect(-23, -9, 4, 5);
+          ctx.fillRect(-23, 4, 4, 5);
+          ctx.fillStyle = '#fef08a';
+          ctx.fillRect(20, -9, 3, 5);
+          ctx.fillRect(20, 4, 3, 5);
+        }
+        ctx.restore();
+      }
 
       let raf = null;
       let prev = performance.now();
@@ -1836,94 +2025,256 @@ export function createInteriorsAndMinigames({
         prev = now;
 
         if (!race.finished) {
-          race.needle += race.needleDir * dt * (1.25 + race.gear * 0.14);
-          if (race.needle >= 0.98) {
-            race.needle = 0.98;
-            race.needleDir = -1;
-          } else if (race.needle <= 0.05) {
-            race.needle = 0.05;
-            race.needleDir = 1;
+          race.elapsed += dt;
+          const braking = raceKeys.has('KeyA') || raceKeys.has('ArrowLeft');
+          const wantNitro = raceKeys.has('Space') || raceKeys.has('KeyD') || raceKeys.has('ArrowRight');
+          race.nitroOn = wantNitro && race.nitro > 4;
+
+          const inOncoming = race.lanePos < 2.6;
+          if (inOncoming) {
+            race.wrongWayTime += dt;
+            race.nitro = Math.min(100, race.nitro + dt * 11);
           }
 
-          if (race.boostTimer > 0) race.boostTimer -= dt;
-          race.aiSpeed = Math.min(108, race.aiSpeed + dt * 10.5);
-          race.playerSpeed = Math.max(38, race.playerSpeed - dt * 3.2);
+          if (race.crashTimer > 0) {
+            race.crashTimer = Math.max(0, race.crashTimer - dt);
+          } else {
+            const targetSpd = braking
+              ? maxSpeed * 0.48
+              : maxSpeed + (race.nitroOn ? nitroBonus : 0) + (inOncoming ? 12 : 0);
+            const accel = race.nitroOn ? 115 : (braking ? 140 : 48 + engineLv * 6);
+            race.speed += Math.sign(targetSpd - race.speed) * Math.min(Math.abs(targetSpd - race.speed), accel * dt);
+            if (race.nitroOn) race.nitro = Math.max(0, race.nitro - dt * 28);
+            else race.nitro = Math.min(100, race.nitro + dt * 5.5);
+          }
 
-          race.playerDist += race.playerSpeed * dt;
-          race.aiDist += race.aiSpeed * dt;
+          const diff = race.targetLane - race.lanePos;
+          race.lanePos += Math.sign(diff) * Math.min(Math.abs(diff), steerSpeed * dt);
+          race.dist += race.speed * dt;
 
-          if (race.playerDist >= 400 || race.aiDist >= 400) {
-            race.finished = true;
-            if (race.playerDist >= race.aiDist) {
-              const prize = 550;
-              statusBadge.textContent = `🏆 KAZANDIN! (+${prize} ₺)`;
-              adjustCoins(prize, `🏁 Sokak yarışını kazandın! +${prize} ₺ ödül!`);
-            } else {
-              statusBadge.textContent = '💨 Rakip Burun Farkıyla Geçti!';
-              onToast('Garajdan Motor/Turbo yükselterek rakibi geçebilirsin!');
+          // Spawn deterministic traffic waves ahead
+          while (race.nextSpawnDist < race.dist + 460) {
+            spawnTrafficWave(race.nextSpawnDist);
+            race.nextSpawnDist += 118 + rng() * 58;
+          }
+
+          // Update AI bots
+          for (const bt of race.bots) {
+            bt.dist += bt.speed * dt;
+            if (Math.random() < dt * 0.6) bt.targetLane = Math.max(0, Math.min(5, bt.targetLane + (Math.random() < 0.5 ? -1 : 1)));
+            const bd = bt.targetLane - bt.lanePos;
+            bt.lanePos += Math.sign(bd) * Math.min(Math.abs(bd), 3.6 * dt);
+          }
+
+          // Update traffic cars & check near-miss / collisions
+          const playerScreenX = 148;
+          for (let i = race.traffic.length - 1; i >= 0; i--) {
+            const t = race.traffic[i];
+            t.dist += t.speed * dt;
+            const relX = playerScreenX + (t.dist - race.dist) * 2.15;
+            if (relX < -120) { race.traffic.splice(i, 1); continue; }
+
+            const laneDist = Math.abs(race.lanePos - t.lane);
+            if (Math.abs(t.dist - race.dist) < 20 && laneDist < 0.62 && race.crashTimer <= 0) {
+              // Collision! Tires reduce penalty.
+              race.crashTimer = Math.max(0.32, 0.72 - tiresLv * 0.06);
+              race.speed = Math.max(38, race.speed * 0.45);
+              race.popups.push({ x: playerScreenX, y: laneCenterY(race.lanePos) - 18, text: '💥 ÇARPMA!', life: 0.75, color: '#f87171' });
+              t.passed = true;
+            } else if (!t.passed && t.dist < race.dist - 16 && laneDist < 1.35) {
+              t.passed = true;
+              const mult = t.oncoming ? 2 : 1;
+              race.nearMiss += 1;
+              race.score += 50 * mult;
+              race.nitro = Math.min(100, race.nitro + 8 * mult);
+              race.popups.push({
+                x: playerScreenX + 18,
+                y: laneCenterY(race.lanePos) - 18,
+                text: t.oncoming ? '⚡ MAKAS x2!' : '✨ +50 Makas',
+                life: 0.75,
+                color: t.oncoming ? '#38bdf8' : '#fde047',
+              });
             }
           }
+
+          for (let i = race.popups.length - 1; i >= 0; i--) {
+            race.popups[i].life -= dt;
+            race.popups[i].y -= dt * 28;
+            if (race.popups[i].life <= 0) race.popups.splice(i, 1);
+          }
+
+          // Throttled live WebSocket sync to Discord friends
+          if (liveBridge?.sendRace && now - race.lastNetSend > 95) {
+            race.lastNetSend = now;
+            liveBridge.sendRace('race_state', {
+              dist: Math.round(race.dist),
+              lanePos: Number(race.lanePos.toFixed(2)),
+              speed: Math.round(race.speed),
+              nitro: race.nitroOn,
+            });
+          }
+
+          if (race.dist >= DIST_TARGET) {
+            race.finished = true;
+            race.finishTime = race.elapsed;
+            const rivalsAhead = [...race.peers.values(), ...race.bots].filter((p) => p.dist > race.dist).length;
+            const rank = rivalsAhead + 1;
+            const basePrize = rank === 1 ? 1250 : rank === 2 ? 750 : 450;
+            const bonus = Math.min(800, race.score);
+            const totalPrize = basePrize + bonus;
+            liveBridge?.sendRace?.('race_finish', {});
+            statusBadge.textContent = `🏆 ${rank}. Oldun! (+${totalPrize} ₺)`;
+            adjustCoins(totalPrize, `🏁 6 Şeritli Otoban: ${rank}. sıra! +${totalPrize} ₺ (Makas bonusu: +${bonus} ₺)`);
+          } else {
+            const kmh = Math.round(race.speed * 1.85);
+            statusBadge.textContent = `${inOncoming ? '⬅️ KARŞI ŞERİT x2 · ' : ''}${kmh} km/s · Makas: ${race.nearMiss}`;
+          }
         }
 
-        // Render drag strip
-        rCtx.fillStyle = '#111827';
-        rCtx.fillRect(0, 0, 680, 175);
-        // Asphalt lanes
-        rCtx.fillStyle = '#1f2937';
-        rCtx.fillRect(0, 26, 680, 102);
-        rCtx.strokeStyle = '#f59e0b';
-        rCtx.setLineDash([22, 16]);
-        rCtx.lineDashOffset = -(race.playerDist * 4);
-        rCtx.beginPath();
-        rCtx.moveTo(0, 77);
-        rCtx.lineTo(680, 77);
-        rCtx.stroke();
+        // --- RENDER 6-LANE HIGHWAY ---
+        rCtx.fillStyle = '#0f172a';
+        rCtx.fillRect(0, 0, W, H);
+
+        // Top Progress Minimap Bar (0..3000m)
+        const barX = 24, barY = 16, barW = W - 48, barH = 14;
+        rCtx.fillStyle = 'rgba(30,41,59,0.92)';
+        rCtx.fillRect(barX, barY, barW, barH);
+        rCtx.fillStyle = '#facc15';
+        rCtx.fillRect(barX + barW - 4, barY - 2, 4, barH + 4);
+        const plotDot = (d, col, label, isMe = false) => {
+          const px = barX + Math.max(0, Math.min(1, d / DIST_TARGET)) * barW;
+          rCtx.fillStyle = col;
+          rCtx.beginPath();
+          rCtx.arc(px, barY + barH * 0.5, isMe ? 6 : 4, 0, Math.PI * 2);
+          rCtx.fill();
+          if (label) {
+            rCtx.fillStyle = isMe ? '#fde047' : '#e2e8f0';
+            rCtx.font = isMe ? 'bold 10px sans-serif' : '9px sans-serif';
+            rCtx.textAlign = 'center';
+            rCtx.fillText(label.slice(0, 10), px, barY - 4);
+          }
+        };
+        for (const bt of race.bots) plotDot(bt.dist, bt.carStyle.bodyColor, bt.username.replace('🤖 ', ''));
+        for (const pr of race.peers.values()) plotDot(pr.dist, pr.carStyle?.bodyColor || '#22d3ee', pr.username);
+        plotDot(race.dist, state.garage.bodyColor, myName, true);
+
+        // Road shoulders & asphalt
+        rCtx.fillStyle = '#334155';
+        rCtx.fillRect(0, ROAD_TOP - 8, W, 8);
+        rCtx.fillRect(0, ROAD_TOP + ROAD_H, W, 8);
+        rCtx.fillStyle = '#1e242e';
+        rCtx.fillRect(0, ROAD_TOP, W, ROAD_H);
+
+        // Subtle oncoming lane tint (top 3 lanes)
+        rCtx.fillStyle = 'rgba(239, 68, 68, 0.06)';
+        rCtx.fillRect(0, ROAD_TOP, W, LANE_H * 3);
+
+        // Dashed white lane dividers + double solid yellow center median!
+        const scrollOff = -(race.dist * 3.8) % 52;
+        for (let l = 1; l < LANE_COUNT; l++) {
+          const ly = ROAD_TOP + l * LANE_H;
+          if (l === 3) {
+            rCtx.strokeStyle = '#facc15';
+            rCtx.lineWidth = 2.5;
+            rCtx.setLineDash([]);
+            rCtx.beginPath();
+            rCtx.moveTo(0, ly - 2.5); rCtx.lineTo(W, ly - 2.5);
+            rCtx.moveTo(0, ly + 2.5); rCtx.lineTo(W, ly + 2.5);
+            rCtx.stroke();
+          } else {
+            rCtx.strokeStyle = 'rgba(241,245,249,0.34)';
+            rCtx.lineWidth = 2;
+            rCtx.setLineDash([24, 28]);
+            rCtx.lineDashOffset = -scrollOff;
+            rCtx.beginPath();
+            rCtx.moveTo(0, ly); rCtx.lineTo(W, ly);
+            rCtx.stroke();
+          }
+        }
         rCtx.setLineDash([]);
 
-        // Finish line marker
-        const finishX = 76 + 520;
-        rCtx.fillStyle = '#fff';
-        for (let y = 26; y < 128; y += 12) {
-          rCtx.fillRect(finishX, y, 8, 6);
-          rCtx.fillRect(finishX + 8, y + 6, 8, 6);
+        // Lane direction watermarks
+        rCtx.fillStyle = 'rgba(255,255,255,0.14)';
+        rCtx.font = 'bold 11px sans-serif';
+        rCtx.textAlign = 'left';
+        rCtx.fillText('⬅️ KARŞI ŞERİT (x2 MAKAS)', 10, ROAD_TOP + 13);
+        rCtx.fillText('➡️ BİZİM ŞERİT', 10, ROAD_TOP + LANE_H * 3 + 15);
+
+        // Checkered Finish Line when near
+        const finScreenX = 148 + (DIST_TARGET - race.dist) * 2.15;
+        if (finScreenX < W + 40 && finScreenX > -40) {
+          for (let y = ROAD_TOP; y < ROAD_TOP + ROAD_H; y += 12) {
+            rCtx.fillStyle = '#fff';
+            rCtx.fillRect(finScreenX, y, 8, 6);
+            rCtx.fillRect(finScreenX + 8, y + 6, 8, 6);
+            rCtx.fillStyle = '#000';
+            rCtx.fillRect(finScreenX + 8, y, 8, 6);
+            rCtx.fillRect(finScreenX, y + 6, 8, 6);
+          }
         }
 
-        // AI Car (Top Lane)
-        const aiX = 76 + Math.min(1, race.aiDist / 400) * 520;
-        drawCustomCar25D(rCtx, aiX, 58, { bodyColor: '#64748b', neonColor: '#f43f5e', sticker: 'num07' }, 0.42);
+        // Traffic cars
+        for (const t of race.traffic) {
+          const sx = 148 + (t.dist - race.dist) * 2.15;
+          if (sx < -60 || sx > W + 80) continue;
+          drawTrafficCar(rCtx, sx, laneCenterY(t.lane), t.color, t.oncoming);
+        }
 
-        // Player Car (Bottom Lane)
-        const plX = 76 + Math.min(1, race.playerDist / 400) * 520;
-        if (race.boostTimer > 0) {
+        // AI rival cars
+        for (const bt of race.bots) {
+          const sx = 148 + (bt.dist - race.dist) * 2.15;
+          if (sx < -60 || sx > W + 80) continue;
+          const by = laneCenterY(bt.lanePos);
+          drawCustomCar25D(rCtx, sx, by, bt.carStyle, 0.34);
+          rCtx.fillStyle = '#e2e8f0'; rCtx.font = 'bold 10px sans-serif'; rCtx.textAlign = 'center';
+          rCtx.fillText(bt.username, sx, by - 16);
+        }
+
+        // Live Discord Friends' Custom Cars!
+        for (const pr of race.peers.values()) {
+          const sx = 148 + (pr.dist - race.dist) * 2.15;
+          if (sx < -60 || sx > W + 80) continue;
+          const py = laneCenterY(pr.lanePos);
+          drawCustomCar25D(rCtx, sx, py, pr.carStyle || { bodyColor: '#14b8a6', neonColor: '#22d3ee' }, 0.36);
+          rCtx.fillStyle = '#7dd3fc'; rCtx.font = 'bold 10.5px sans-serif'; rCtx.textAlign = 'center';
+          rCtx.fillText(pr.username, sx, py - 18);
+        }
+
+        // Player Car
+        const plY = laneCenterY(race.lanePos);
+        if (race.nitroOn) {
           rCtx.fillStyle = '#38bdf8';
           rCtx.beginPath();
-          rCtx.moveTo(plX - 38, 105);
-          rCtx.lineTo(plX - 66 - Math.random() * 14, 101);
-          rCtx.lineTo(plX - 38, 97);
+          rCtx.moveTo(118, plY - 5);
+          rCtx.lineTo(86 - Math.random() * 18, plY);
+          rCtx.lineTo(118, plY + 5);
           rCtx.fill();
         }
-        drawCustomCar25D(rCtx, plX, 108, state.garage, 0.44);
+        drawCustomCar25D(rCtx, 148, plY, state.garage, 0.38);
 
-        // Shift Timing Bar at bottom
-        const bx = 90;
-        const by = 144;
-        const bw = 500;
-        const bh = 18;
-        rCtx.fillStyle = '#090d16';
-        rCtx.fillRect(bx, by, bw, bh);
-        // Good zone
-        rCtx.fillStyle = 'rgba(234, 179, 8, 0.38)';
-        rCtx.fillRect(bx + bw * 0.52, by, bw * 0.40, bh);
-        // Perfect green zone
-        rCtx.fillStyle = '#10b981';
-        rCtx.fillRect(bx + bw * 0.66, by, bw * 0.18, bh);
-        rCtx.strokeStyle = 'rgba(255,255,255,0.35)';
-        rCtx.strokeRect(bx, by, bw, bh);
+        // Near-miss popups
+        for (const pop of race.popups) {
+          rCtx.fillStyle = pop.color;
+          rCtx.font = 'bold 12px sans-serif';
+          rCtx.textAlign = 'center';
+          rCtx.fillText(pop.text, pop.x, pop.y);
+        }
 
-        // Sweeping needle
-        const nx = bx + race.needle * bw;
-        rCtx.fillStyle = '#fff';
-        rCtx.fillRect(nx - 3, by - 4, 6, bh + 8);
+        // Bottom Nitro & Distance Bar
+        rCtx.fillStyle = '#0b1120';
+        rCtx.fillRect(0, ROAD_TOP + ROAD_H + 8, W, H - (ROAD_TOP + ROAD_H + 8));
+        rCtx.fillStyle = '#e2e8f0';
+        rCtx.font = 'bold 11.5px sans-serif';
+        rCtx.textAlign = 'left';
+        rCtx.fillText(`📏 ${Math.min(DIST_TARGET, Math.round(race.dist))} / ${DIST_TARGET}m`, 14, H - 10);
+        rCtx.fillText(`🔥 NİTRO`, 180, H - 10);
+        rCtx.fillStyle = '#1e293b';
+        rCtx.fillRect(242, H - 20, 180, 11);
+        rCtx.fillStyle = race.nitroOn ? '#38bdf8' : '#f97316';
+        rCtx.fillRect(242, H - 20, (race.nitro / 100) * 180, 11);
+        rCtx.textAlign = 'right';
+        rCtx.fillStyle = '#fde047';
+        rCtx.fillText(`⭐ Skor: ${race.score}`, W - 14, H - 10);
 
         raf = requestAnimationFrame(tick);
       }
@@ -1931,7 +2282,9 @@ export function createInteriorsAndMinigames({
       raf = requestAnimationFrame(tick);
       stopRaceLoop = () => {
         if (raf) cancelAnimationFrame(raf);
-        window.removeEventListener('keydown', onSpaceKey);
+        window.removeEventListener('keydown', onKeyDown);
+        window.removeEventListener('keyup', onKeyUp);
+        if (typeof unsubRace === 'function') unsubRace();
       };
       registerCleanup(stopRaceLoop);
     }

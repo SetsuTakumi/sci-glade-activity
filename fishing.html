@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SCI Fishing — 2D Sahil & Tekne</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body {
+      background: #0b1220;
+      color: #f8fafc;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+    .frame {
+      position: relative;
+      width: 960px;
+      max-width: 98vw;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 2px solid rgba(147, 197, 253, 0.25);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+      background: #0f172a;
+    }
+    canvas { display: block; width: 100%; height: auto; cursor: crosshair; }
+    .hud-top {
+      position: absolute;
+      top: 12px; left: 12px; right: 12px;
+      display: flex; justify-content: space-between; align-items: center;
+      pointer-events: none;
+    }
+    .pill {
+      pointer-events: auto;
+      background: rgba(15, 23, 42, 0.82);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      display: flex; gap: 12px; align-items: center;
+    }
+    .hud-bottom {
+      position: absolute;
+      bottom: 12px; left: 12px; right: 12px;
+      display: flex; justify-content: space-between; align-items: center;
+      pointer-events: none;
+    }
+    button {
+      pointer-events: auto;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(15, 23, 42, 0.88);
+      color: #f8fafc;
+      padding: 9px 14px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+      transition: transform 0.1s, background 0.15s;
+    }
+    button:hover { background: rgba(30, 41, 59, 0.95); transform: translateY(-1px); }
+    button.primary { background: #2563eb; border-color: #60a5fa; }
+    button.gold { background: #d97706; border-color: #fbbf24; }
+    button.green { background: #16a34a; border-color: #4ade80; }
+    .modal {
+      position: absolute; inset: 0;
+      background: rgba(2, 6, 23, 0.72);
+      display: none; align-items: center; justify-content: center;
+      backdrop-filter: blur(4px);
+    }
+    .modal.open { display: flex; }
+    .card {
+      width: 440px; max-width: 92%;
+      background: #0f172a;
+      border: 1px solid rgba(147, 197, 253, 0.3);
+      border-radius: 14px;
+      padding: 18px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+    }
+    .card h2 { font-size: 17px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+    .shop-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 9px 10px; margin-bottom: 7px;
+      background: rgba(30, 41, 59, 0.7);
+      border-radius: 10px;
+      font-size: 13px;
+    }
+    .toast {
+      position: absolute;
+      top: 64px; left: 50%; transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid #38bdf8;
+      padding: 8px 18px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      opacity: 0;
+      transition: opacity 0.25s;
+      pointer-events: none;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <canvas id="game" width="960" height="540"></canvas>
+
+    <div class="hud-top">
+      <div class="pill">
+        <span id="hud-bal">💰 28.075 ₺</span>
+        <span id="hud-rod">🎣 Bambu Olta (Lv.1)</span>
+        <span id="hud-zone">🏖️ Kıyı</span>
+      </div>
+      <div class="pill">
+        <span id="hud-basket">🧺 0 balık (0 ₺)</span>
+      </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <div class="hud-bottom">
+      <div class="pill" style="font-weight:500; font-size:12px;">
+        WASD / Oklar: Yürü • Space / Tık: Olta At / Çek • E: Tekneye Bin
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button id="btn-boat" class="primary">🚤 Tekneye Bin / İn</button>
+        <button id="btn-sell" class="green">💰 Sat</button>
+        <button id="btn-shop" class="gold">🛒 Market</button>
+      </div>
+    </div>
+
+    <div id="shop-modal" class="modal">
+      <div class="card">
+        <h2>
+          <span>🛒 Balıkçı Marketi</span>
+          <button id="btn-close-shop" style="padding:4px 10px;">✕</button>
+        </h2>
+        <div id="shop-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+
+    const RODS = [
+      { level: 1, name: 'Bambu Olta', price: 0, luck: 0 },
+      { level: 2, name: 'Karbon Olta', price: 4500, luck: 0.12 },
+      { level: 3, name: 'Fiberglas Olta', price: 15000, luck: 0.25 },
+      { level: 4, name: 'Titanyum Olta', price: 45000, luck: 0.40 },
+      { level: 5, name: 'Ay Oltası', price: 120000, luck: 0.60 },
+    ];
+    const BOAT_PRICE = 25000;
+
+    const FISH = [
+      { id: 'sardalya', name: 'Sardalya', rarity: 'Yaygın', color: '#94a3b8', price: 120, zone: 'shore' },
+      { id: 'hamsi', name: 'Hamsi', rarity: 'Yaygın', color: '#94a3b8', price: 150, zone: 'shore' },
+      { id: 'istavrit', name: 'İstavrit', rarity: 'Yaygın', color: '#94a3b8', price: 210, zone: 'any' },
+      { id: 'levrek', name: 'Levrek', rarity: 'Nadir', color: '#38bdf8', price: 520, zone: 'any' },
+      { id: 'somon', name: 'Somon', rarity: 'Nadir', color: '#38bdf8', price: 780, zone: 'pier' },
+      { id: 'ahtapot', name: 'Ahtapot', rarity: 'Nadir', color: '#38bdf8', price: 950, zone: 'pier' },
+      { id: 'orkinos', name: 'Orkinos', rarity: 'Destansı', color: '#a855f7', price: 2100, zone: 'pier' },
+      { id: 'kilic', name: 'Kılıç Balığı', rarity: 'Destansı', color: '#a855f7', price: 2800, zone: 'sea' },
+      { id: 'vatoz', name: 'Elektrik Vatozu', rarity: 'Destansı', color: '#a855f7', price: 3200, zone: 'sea' },
+      { id: 'kopekbaligi', name: 'Beyaz Köpek Balığı', rarity: 'Efsanevi', color: '#f59e0b', price: 8500, zone: 'sea' },
+      { id: 'aybaligi', name: 'Kristal Ay Balığı', rarity: 'Efsanevi', color: '#f59e0b', price: 12000, zone: 'sea' },
+    ];
+
+    const SAVE_KEY = 'sci_fishing_save_v1';
+    let state = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null') || {
+      balance: 28075,
+      rodLevel: 1,
+      hasBoat: false,
+      basket: [],
+    };
+    const save = () => localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+
+    // Player & world
+    const player = { x: 470, y: 185, speed: 170, inBoat: false, facing: 1 };
+    const boat = { x: 560, y: 310 };
+    const keys = {};
+    let t = 0;
+
+    // Fishing minigame state
+    // idle -> waiting -> bite -> reeling
+    const fishSys = {
+      mode: 'idle',
+      timer: 0,
+      bobberX: 0,
+      bobberY: 0,
+      progress: 0.35,
+      barY: 0.5,
+      barVel: 0,
+      fishY: 0.5,
+      fishTarget: 0.5,
+      fishMoveTimer: 0,
+      targetFish: null,
+    };
+
+    const toastEl = document.getElementById('toast');
+    let toastTimer = null;
+    function showToast(msg, color = '#38bdf8') {
+      toastEl.textContent = msg;
+      toastEl.style.borderColor = color;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2400);
+    }
+
+    function currentZone() {
+      if (player.inBoat && player.y > 350) return 'sea';
+      if (player.x > 425 && player.x < 535 && player.y > 195 && player.y <= 320) return 'pier';
+      return 'shore';
+    }
+
+    function fmt(n) { return Math.round(n).toLocaleString('tr-TR') + ' ₺'; }
+
+    function updateHud() {
+      const rod = RODS[state.rodLevel - 1];
+      const z = currentZone();
+      const val = state.basket.reduce((s, f) => s + f.price, 0);
+      document.getElementById('hud-bal').textContent = `💰 ${fmt(state.balance)}`;
+      document.getElementById('hud-rod').textContent = `🎣 ${rod.name} (Lv.${rod.level})`;
+      document.getElementById('hud-zone').textContent =
+        z === 'sea' ? '🚤 Açık Deniz' : z === 'pier' ? '🪵 İskele' : '🏖️ Kıyı';
+      document.getElementById('hud-basket').textContent = `🧺 ${state.basket.length} balık (${fmt(val)})`;
+      document.getElementById('btn-boat').textContent = player.inBoat ? '🚶 İskeleye Dön' : '🚤 Tekneye Bin';
+    }
+
+    function pickFishForZone(zone) {
+      const rod = RODS[state.rodLevel - 1];
+      const luck = rod.luck + (zone === 'sea' ? 0.3 : zone === 'pier' ? 0.1 : 0);
+      const pool = FISH.filter((f) => {
+        if (zone === 'sea') return true;
+        if (zone === 'pier') return f.zone !== 'sea';
+        return f.zone === 'shore' || f.zone === 'any';
+      });
+      const w = (f) => {
+        if (f.rarity === 'Efsanevi') return 3 + luck * 12;
+        if (f.rarity === 'Destansı') return 10 + luck * 22;
+        if (f.rarity === 'Nadir') return 25 + luck * 20;
+        return Math.max(15, 62 - luck * 50);
+      };
+      const total = pool.reduce((s, f) => s + w(f), 0);
+      let r = Math.random() * total;
+      for (const f of pool) {
+        if (r < w(f)) return f;
+        r -= w(f);
+      }
+      return pool[0];
+    }
+
+    function toggleBoat() {
+      if (!state.hasBoat) {
+        showToast(`Tekne almak için Marketi aç (${fmt(BOAT_PRICE)})!`, '#f59e0b');
+        return;
+      }
+      if (fishSys.mode !== 'idle') {
+        fishSys.mode = 'idle';
+      }
+      if (!player.inBoat) {
+        player.inBoat = true;
+        player.x = boat.x;
+        player.y = Math.max(boat.y, 330);
+        showToast('🚤 Tekneye bindin! Aşağı (Açık Deniz) açılabilirsin.');
+      } else {
+        player.inBoat = false;
+        player.x = 480;
+        player.y = 265;
+        boat.x = 560;
+        boat.y = 310;
+        showToast('🚶 İskeleye döndün.');
+      }
+      updateHud();
+    }
+
+    function castOrReel() {
+      if (fishSys.mode === 'idle') {
+        const bx = player.inBoat ? player.x + player.facing * 95 : player.x + (player.facing * 60);
+        const by = Math.min(510, Math.max(255, player.y + (player.inBoat ? 65 : 105)));
+        fishSys.bobberX = Math.max(40, Math.min(920, bx));
+        fishSys.bobberY = by;
+        fishSys.mode = 'waiting';
+        fishSys.timer = 1.2 + Math.random() * 2.2;
+        fishSys.targetFish = pickFishForZone(currentZone());
+        showToast('🎣 Olta atıldı... Bekle!');
+      } else if (fishSys.mode === 'waiting') {
+        fishSys.mode = 'idle';
+        showToast('Olta geri çekildi.', '#94a3b8');
+      } else if (fishSys.mode === 'bite') {
+        fishSys.mode = 'reeling';
+        fishSys.progress = 0.35;
+        fishSys.barY = 0.5;
+        fishSys.barVel = 0;
+        fishSys.fishY = 0.5;
+        fishSys.fishTarget = 0.25 + Math.random() * 0.5;
+      }
+    }
+
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      keys[k] = true;
+      if (k === 'e') toggleBoat();
+      if (k === ' ') {
+        e.preventDefault();
+        if (fishSys.mode !== 'reeling') castOrReel();
+      }
+    });
+    window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+    canvas.addEventListener('mousedown', () => { if (fishSys.mode !== 'reeling') castOrReel(); });
+
+    document.getElementById('btn-boat').onclick = toggleBoat;
+    document.getElementById('btn-sell').onclick = () => {
+      if (!state.basket.length) return showToast('Sepetin boş!', '#94a3b8');
+      const total = state.basket.reduce((s, f) => s + f.price, 0);
+      const count = state.basket.length;
+      state.balance += total;
+      state.basket = [];
+      save();
+      updateHud();
+      showToast(`💰 ${count} balık satıldı: +${fmt(total)}!`, '#22c55e');
+    };
+
+    const shopModal = document.getElementById('shop-modal');
+    const shopList = document.getElementById('shop-list');
+    function renderShop() {
+      shopList.innerHTML = '';
+      RODS.filter((r) => r.level > 1).forEach((r) => {
+        const owned = state.rodLevel >= r.level;
+        const row = document.createElement('div');
+        row.className = 'shop-row';
+        row.innerHTML = `<span>🎣 <b>${r.name}</b> (Lv.${r.level})</span>`;
+        const btn = document.createElement('button');
+        btn.textContent = owned ? 'Alındı' : fmt(r.price);
+        btn.disabled = owned || state.balance < r.price;
+        if (!owned) btn.className = 'gold';
+        btn.onclick = () => {
+          state.balance -= r.price;
+          state.rodLevel = r.level;
+          save(); updateHud(); renderShop();
+          showToast(`🎣 ${r.name} satın alındı!`, '#22c55e');
+        };
+        row.appendChild(btn);
+        shopList.appendChild(row);
+      });
+      const brow = document.createElement('div');
+      brow.className = 'shop-row';
+      brow.innerHTML = `<span>🚤 <b>Balıkçı Teknesi</b> (Açık Deniz)</span>`;
+      const bbtn = document.createElement('button');
+      bbtn.textContent = state.hasBoat ? 'Alındı' : fmt(BOAT_PRICE);
+      bbtn.disabled = state.hasBoat || state.balance < BOAT_PRICE;
+      if (!state.hasBoat) bbtn.className = 'primary';
+      bbtn.onclick = () => {
+        state.balance -= BOAT_PRICE;
+        state.hasBoat = true;
+        save(); updateHud(); renderShop();
+        showToast('🚤 Balıkçı Teknesi alındı! E ile binebilirsin.', '#22c55e');
+      };
+      brow.appendChild(bbtn);
+      shopList.appendChild(brow);
+    }
+    document.getElementById('btn-shop').onclick = () => { renderShop(); shopModal.classList.add('open'); };
+    document.getElementById('btn-close-shop').onclick = () => shopModal.classList.remove('open');
+
+    function update(dt) {
+      t += dt;
+      if (fishSys.mode === 'idle') {
+        let dx = 0, dy = 0;
+        if (keys['a'] || keys['arrowleft']) { dx -= 1; player.facing = -1; }
+        if (keys['d'] || keys['arrowright']) { dx += 1; player.facing = 1; }
+        if (keys['w'] || keys['arrowup']) dy -= 1;
+        if (keys['s'] || keys['arrowdown']) dy += 1;
+        if (dx || dy) {
+          const len = Math.hypot(dx, dy);
+          const nx = player.x + (dx / len) * player.speed * dt;
+          const ny = player.y + (dy / len) * player.speed * dt;
+          if (player.inBoat) {
+            player.x = Math.max(55, Math.min(905, nx));
+            player.y = Math.max(295, Math.min(500, ny));
+            boat.x = player.x; boat.y = player.y;
+          } else {
+            const onPier = nx > 425 && nx < 535 && ny >= 195 && ny <= 318;
+            const onBeach = ny >= 90 && ny <= 220 && nx >= 30 && nx <= 930;
+            if (onBeach || onPier) { player.x = nx; player.y = ny; }
+          }
+          updateHud();
+        }
+      } else if (fishSys.mode === 'waiting') {
+        fishSys.timer -= dt;
+        if (fishSys.timer <= 0) {
+          fishSys.mode = 'bite';
+          fishSys.timer = 1.8;
+          showToast('❗ BALIK VURDU! SPACE veya TIKLA!', '#fbbf24');
+        }
+      } else if (fishSys.mode === 'bite') {
+        fishSys.timer -= dt;
+        if (fishSys.timer <= 0) {
+          fishSys.mode = 'idle';
+          showToast('Balık kaçtı...', '#ef4444');
+        }
+      } else if (fishSys.mode === 'reeling') {
+        const holding = keys[' '] || false;
+        fishSys.barVel += (holding ? -2.2 : 1.9) * dt;
+        fishSys.barY += fishSys.barVel * dt;
+        if (fishSys.barY < 0.14) { fishSys.barY = 0.14; fishSys.barVel = 0; }
+        if (fishSys.barY > 0.86) { fishSys.barY = 0.86; fishSys.barVel = 0; }
+
+        fishSys.fishMoveTimer -= dt;
+        if (fishSys.fishMoveTimer <= 0) {
+          fishSys.fishTarget = 0.12 + Math.random() * 0.76;
+          fishSys.fishMoveTimer = 0.7 + Math.random() * 0.9;
+        }
+        fishSys.fishY += (fishSys.fishTarget - fishSys.fishY) * Math.min(1, dt * 2.3);
+
+        const inside = Math.abs(fishSys.fishY - fishSys.barY) < 0.16;
+        fishSys.progress += (inside ? 0.34 : -0.22) * dt;
+        if (fishSys.progress >= 1) {
+          const f = fishSys.targetFish;
+          state.basket.push(f);
+          save(); updateHud();
+          fishSys.mode = 'idle';
+          showToast(`🎉 ${f.name} (${f.rarity}) yakaladın! +${fmt(f.price)}`, f.color);
+        } else if (fishSys.progress <= 0) {
+          fishSys.mode = 'idle';
+          showToast('Balık kurtuldu...', '#ef4444');
+        }
+      }
+    }
+
+    function draw() {
+      // Grass
+      ctx.fillStyle = '#3b7a57';
+      ctx.fillRect(0, 0, 960, 145);
+      // Trees / bushes
+      for (let i = 0; i < 11; i++) {
+        const tx = 45 + i * 88;
+        ctx.fillStyle = '#2d6143';
+        ctx.beginPath(); ctx.arc(tx, 58, 28, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#4a9368';
+        ctx.beginPath(); ctx.arc(tx - 6, 52, 16, 0, Math.PI * 2); ctx.fill();
+      }
+      // Sand beach
+      ctx.fillStyle = '#e6c280';
+      ctx.fillRect(0, 145, 960, 80);
+      ctx.fillStyle = '#d4ad6a';
+      ctx.fillRect(0, 215, 960, 14);
+
+      // Ocean gradient
+      const og = ctx.createLinearGradient(0, 229, 0, 540);
+      og.addColorStop(0, '#38bdf8');
+      og.addColorStop(0.45, '#0284c7');
+      og.addColorStop(1, '#0c4a6e');
+      ctx.fillStyle = og;
+      ctx.fillRect(0, 229, 960, 311);
+
+      // Animated waves
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 2;
+      for (let y = 250; y < 530; y += 34) {
+        ctx.beginPath();
+        for (let x = 0; x <= 960; x += 24) {
+          const wy = y + Math.sin(x * 0.02 + t * 2 + y * 0.05) * 4;
+          if (x === 0) ctx.moveTo(x, wy); else ctx.lineTo(x, wy);
+        }
+        ctx.stroke();
+      }
+
+      // Open sea boundary line
+      ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+      ctx.setLineDash([8, 8]);
+      ctx.beginPath(); ctx.moveTo(0, 350); ctx.lineTo(960, 350); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.font = 'bold 12px Segoe UI';
+      ctx.fillText('AÇIK DENİZ (TEKNE)', 20, 370);
+
+      // Wooden pier
+      ctx.fillStyle = '#7c4a21';
+      ctx.fillRect(425, 195, 110, 130);
+      ctx.strokeStyle = '#4a2b12';
+      for (let py = 205; py < 325; py += 16) {
+        ctx.beginPath(); ctx.moveTo(425, py); ctx.lineTo(535, py); ctx.stroke();
+      }
+      // Pier posts
+      ctx.fillStyle = '#3b210d';
+      [428, 526].forEach((px) => { [200, 260, 315].forEach((py) => ctx.fillRect(px, py, 8, 12)); });
+
+      // Boat
+      if (state.hasBoat || !player.inBoat) {
+        ctx.save();
+        ctx.translate(boat.x, boat.y + Math.sin(t * 2.4) * 3);
+        ctx.fillStyle = state.hasBoat ? '#92400e' : 'rgba(100,116,139,0.55)';
+        ctx.beginPath();
+        ctx.moveTo(-36, -6); ctx.lineTo(36, -6); ctx.lineTo(24, 14); ctx.lineTo(-24, 14); ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#fef3c7';
+        ctx.fillRect(-10, -28, 20, 22);
+        ctx.restore();
+      }
+
+      // Player
+      ctx.save();
+      ctx.translate(player.x, player.y + (player.inBoat ? Math.sin(t * 2.4) * 3 : 0));
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(-10, -4, 20, 22);
+      ctx.fillStyle = '#fde68a';
+      ctx.beginPath(); ctx.arc(0, -14, 11, 0, Math.PI * 2); ctx.fill();
+      // Hat
+      ctx.fillStyle = '#0ea5e9';
+      ctx.fillRect(-14, -26, 28, 6);
+      ctx.fillRect(-9, -34, 18, 9);
+      ctx.restore();
+
+      // Fishing line & bobber
+      if (fishSys.mode !== 'idle') {
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(player.x + player.facing * 14, player.y - 6);
+        ctx.lineTo(fishSys.bobberX, fishSys.bobberY);
+        ctx.stroke();
+
+        const r = 6 + (fishSys.mode === 'bite' ? Math.sin(t * 24) * 3 : 0);
+        ctx.fillStyle = fishSys.mode === 'bite' ? '#fbbf24' : '#ef4444';
+        ctx.beginPath(); ctx.arc(fishSys.bobberX, fishSys.bobberY, r, 0, Math.PI * 2); ctx.fill();
+        if (fishSys.mode === 'waiting') {
+          ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+          ctx.beginPath(); ctx.arc(fishSys.bobberX, fishSys.bobberY, 10 + (t * 20) % 14, 0, Math.PI * 2); ctx.stroke();
+        }
+        if (fishSys.mode === 'bite') {
+          ctx.fillStyle = '#fde047';
+          ctx.font = 'bold 28px Segoe UI';
+          ctx.fillText('!', fishSys.bobberX - 5, fishSys.bobberY - 18);
+        }
+      }
+
+      // Stardew-style Reeling Bar
+      if (fishSys.mode === 'reeling') {
+        const bx = 860, by = 110, bw = 38, bh = 280;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+        ctx.fillRect(bx - 12, by - 12, bw + 44, bh + 24);
+        ctx.fillStyle = '#0c4a6e';
+        ctx.fillRect(bx, by, bw, bh);
+
+        // Player green catch bar
+        const barH = bh * 0.30;
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(bx + 3, by + fishSys.barY * bh - barH / 2, bw - 6, barH);
+
+        // Fish marker
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(bx + bw / 2, by + fishSys.fishY * bh, 10, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Progress gauge
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(bx + bw + 8, by, 14, bh);
+        const pH = bh * Math.max(0, Math.min(1, fishSys.progress));
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(bx + bw + 8, by + bh - pH, 14, pH);
+      }
+    }
+
+    let last = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      update(dt);
+      draw();
+      requestAnimationFrame(loop);
+    }
+    updateHud();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

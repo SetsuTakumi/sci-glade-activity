@@ -1,5 +1,5 @@
-import * as THREE_DEFAULT from '../vendor/three.module.min.js?v=3d9';
-import { BUILDINGS, WALLS, CUSTOM_FENCES, PLAZA, PLAZA_WALL_R, isPlazaWallGap, PLAYER_BOUNDS, CAMP_SEATS, coastZ, WATERFALL, GARAGE_RACE_ROAD } from './config.js?v=3d9';
+import * as THREE_DEFAULT from '../vendor/three.module.min.js?v=3d10';
+import { BUILDINGS, WALLS, CUSTOM_FENCES, PLAZA, PLAZA_WALL_R, isPlazaWallGap, PLAYER_BOUNDS, CAMP_SEATS, coastZ, WATERFALL, GARAGE_RACE_ROAD } from './config.js?v=3d10';
 
 /**
  * Tiny Glade-inspired 2.5D Three.js Town Structures, Walls, Props & Lights
@@ -3229,8 +3229,8 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     // Offset pitch slightly West (-0.8) so East entrance apron has room behind East goal right at doorX=78!
     const pxOff = -0.8;
 
-    // Gravel/concrete stadium apron foundation
-    g.add(makeBox(outerW + 0.6, 0.32, outerD + 0.6, sharedStoneMat, 0, 0.04, 0));
+    // Flush walkable turf foundation (low profile so players walk directly onto the pitch!)
+    g.add(makeBox(outerW + 0.4, 0.14, outerD + 0.4, sharedStoneMat, 0, 0.0, 0));
 
     // Striped mowed turf pitch using makePitchTex()
     const pitchTex = getPitchTex();
@@ -3239,10 +3239,10 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       map: pitchTex || null,
       roughness: 0.88,
     });
-    const turf = makeBox(pitchW + 1.6, 0.16, pitchD + 1.4, turfMat, pxOff, 0.24, 0);
+    const turf = makeBox(pitchW + 1.6, 0.10, pitchD + 1.4, turfMat, pxOff, 0.07, 0);
     g.add(turf);
 
-    // Crisp white pitch lines (slightly elevated at y=0.335 with polygonOffset)
+    // Crisp white pitch lines (flush right above turf)
     const lineMat = new THREE.MeshStandardMaterial({
       color: 0xf7faf7,
       roughness: 0.6,
@@ -3251,7 +3251,7 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       polygonOffsetUnits: -2,
     });
     const lw = 0.2;
-    const ly = 0.335;
+    const ly = 0.135;
     // Outer touchlines & goal lines
     g.add(makeBox(pitchW, 0.02, lw, lineMat, pxOff, ly, -pitchD * 0.5));
     g.add(makeBox(pitchW, 0.02, lw, lineMat, pxOff, ly, pitchD * 0.5));
@@ -3294,7 +3294,7 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       const goalW = 6.2; // along Z
       const goalH = 3.25;
       const goalDepth = 1.85;
-      gg.position.set(pxOff + dir * (pitchW * 0.5), 0.32, 0);
+      gg.position.set(pxOff + dir * (pitchW * 0.5), 0.12, 0);
 
       const pRad = 0.11;
       for (const sz of [-1, 1]) {
@@ -3355,64 +3355,18 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     g.add(createGoal(-1));
     g.add(createGoal(1));
 
-    // Low Wood & Chain-Link Perimeter Wall (kept lower on South camera sideline for unobstructed 1v1 view,
-    // and featuring an open timber-framed gate archway on the East side at local x=+18, z=0 -> doorX=78, doorZ=148!)
-    const boardMat = new THREE.MeshStandardMaterial({ color: 0x5c735f, roughness: 0.82 });
-    const meshFenceMat = new THREE.MeshStandardMaterial({
-      color: 0xaab5ae,
-      roughness: 0.5,
-      metalness: 0.4,
-      wireframe: true,
-      transparent: true,
-      opacity: 0.42,
-    });
-
+    // OPEN WALKABLE HALISAHA — No enclosing walls or cage gate! Players walk straight onto the pitch.
     const hw = outerW * 0.5 - 0.3;
     const hd = outerD * 0.5 - 0.3;
 
-    // North wall (full height board + chain-link mesh)
-    g.add(makeBox(outerW - 0.6, 1.15, 0.28, boardMat, 0, 0.75, -hd));
-    g.add(makeBox(outerW - 0.6, 0.16, 0.34, warmWoodMat, 0, 1.36, -hd));
-    const nMesh = new THREE.Mesh(new THREE.PlaneGeometry(outerW - 0.8, 1.8, 22, 3), meshFenceMat);
-    nMesh.position.set(0, 2.3, -hd);
-    g.add(nMesh);
-    g.add(makeBox(outerW - 0.6, 0.12, 0.16, ironMat, 0, 3.22, -hd));
-
-    // South wall (sleek low 1.05m kickboard so 2D/2.5D camera view into the pitch is crystal clear!)
-    g.add(makeBox(outerW - 0.6, 0.92, 0.28, boardMat, 0, 0.62, hd));
-    g.add(makeBox(outerW - 0.6, 0.15, 0.34, warmWoodMat, 0, 1.12, hd));
-
-    // West wall
-    g.add(makeBox(0.28, 1.15, outerD - 0.6, boardMat, -hw, 0.75, 0));
-    g.add(makeBox(0.34, 0.16, outerD - 0.6, warmWoodMat, -hw, 1.36, 0));
-    const wMesh = new THREE.Mesh(new THREE.PlaneGeometry(outerD - 0.8, 1.8, 14, 3), meshFenceMat);
-    wMesh.rotation.y = Math.PI * 0.5;
-    wMesh.position.set(-hw, 2.3, 0);
-    g.add(wMesh);
-    g.add(makeBox(0.16, 0.12, outerD - 0.6, ironMat, -hw, 3.22, 0));
-
-    // East wall split around the central Gate at z = 0 (gate opening width 4.2 units facing doorX=78, doorZ=148!)
-    const gateHalf = 2.1;
-    const segLen = hd - gateHalf;
-    for (const sz of [-1, 1]) {
-      const cz = sz * (gateHalf + segLen * 0.5);
-      g.add(makeBox(0.28, 1.15, segLen, boardMat, hw, 0.75, cz));
-      g.add(makeBox(0.34, 0.16, segLen, warmWoodMat, hw, 1.36, cz));
-      const eMesh = new THREE.Mesh(new THREE.PlaneGeometry(segLen, 1.8, 8, 3), meshFenceMat);
-      eMesh.rotation.y = Math.PI * 0.5;
-      eMesh.position.set(hw, 2.3, cz);
-      g.add(eMesh);
-      g.add(makeBox(0.16, 0.12, segLen, ironMat, hw, 3.22, cz));
-    }
-    // East Gate Archway posts & header sign
-    for (const sz of [-1, 1]) {
-      g.add(makeBox(0.45, 3.7, 0.45, timberMat, hw, 1.95, sz * gateHalf));
-    }
-    g.add(makeBox(0.55, 0.45, gateHalf * 2 + 0.9, warmWoodMat, hw, 3.85, 0));
-    // Open swung wooden gate leaf
-    const gateLeaf = makeBox(1.8, 1.2, 0.14, warmWoodMat, hw + 0.85, 0.78, -gateHalf + 0.1);
-    gateLeaf.rotation.y = -0.35;
-    g.add(gateLeaf);
+    // Sideline mini soccer ball & match marker pedestal on North touchline
+    const ballMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
+    const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), ballMat);
+    ballMesh.position.set(0, 0.52, 0);
+    g.add(ballMesh);
+    const ballRing = new THREE.Mesh(new THREE.TorusGeometry(0.43, 0.05, 6, 12), ironMat);
+    ballRing.position.set(0, 0.52, 0);
+    g.add(ballRing);
 
     // 4 Tall Corner Floodlight Poles!
     for (const sx of [-1, 1]) {
@@ -4337,183 +4291,242 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     registerBuildingGroup(b, g);
   }
 
-  // 12. ARCADE — Redesigned Tiny Glade Game Guildhall & Covered Veranda Pavilion (warm cream limestone, honey-oak framing, plum-terracotta roof with brass ridge crest, central 3D Star-Wheel/Joystick/Cards gable emblem, arched wrap-around porch, stained-glass lanterns & barrel tables!)
+  // 12. ARCADE — Vibrant 3D Retro Arcade & Game Hall Pavilion (Giant rooftop Red-Ball Joystick, 777 Slot Reel, Twin 3D Dice, Fanned Ace Cards, Neon Trim & Visible Glowing Cabinets!)
   function buildArcade(b) {
     const g = new THREE.Group();
     g.position.set(b.x, 0, b.z);
-    const creamWallMat = new THREE.MeshStandardMaterial({ color: 0xf4e8d2, roughness: 0.86 });
-    const plumRoofMat = new THREE.MeshStandardMaterial({ color: 0x6f435d, roughness: 0.78 });
-    const roofTrimMat = new THREE.MeshStandardMaterial({ color: 0x4c2d40, roughness: 0.72 });
-    const honeyOakMat = new THREE.MeshStandardMaterial({ color: 0x9b6b3e, roughness: 0.78 });
-    const porchFloorMat = new THREE.MeshStandardMaterial({ color: 0x8f6239, roughness: 0.84 });
+    const bodyWallMat = new THREE.MeshStandardMaterial({ color: 0x262142, roughness: 0.56, metalness: 0.25 });
+    const trimDarkMat = new THREE.MeshStandardMaterial({ color: 0x161229, roughness: 0.45, metalness: 0.4 });
+    const roofSlateMat = new THREE.MeshStandardMaterial({ color: 0x382863, roughness: 0.62, metalness: 0.2 });
+    const neonCyanMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+    const neonPinkMat = new THREE.MeshBasicMaterial({ color: 0xf43f8e });
+    const neonGoldMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x8ef3ff, roughness: 0.1, transparent: true, opacity: 0.22 });
+    const deckMat = new THREE.MeshStandardMaterial({ color: 0x322b52, roughness: 0.72 });
 
-    function makeGuildhallSignTex() {
+    function makeArcadeMarqueeTex() {
       if (typeof document === 'undefined') return null;
       const c = document.createElement('canvas');
       c.width = 512;
       c.height = 160;
       const ctx = c.getContext('2d');
-      const bg = ctx.createLinearGradient(0, 0, 0, 160);
-      bg.addColorStop(0, '#5a324d');
-      bg.addColorStop(1, '#331c2e');
+      const bg = ctx.createLinearGradient(0, 0, 512, 160);
+      bg.addColorStop(0, '#1f1147');
+      bg.addColorStop(0.5, '#461a6b');
+      bg.addColorStop(1, '#12284c');
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, 512, 160);
-      ctx.strokeStyle = '#f2c868';
-      ctx.lineWidth = 10;
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 8;
       ctx.strokeRect(8, 8, 496, 144);
-      ctx.fillStyle = '#ffefbf';
-      ctx.font = 'bold 46px "Segoe UI", system-ui, sans-serif';
+      ctx.strokeStyle = '#f43f8e';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(18, 18, 476, 124);
+      ctx.fillStyle = '#fde047';
+      ctx.font = 'bold 48px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('OYUN SALONU', 256, 66);
-      ctx.fillStyle = '#7de8e0';
-      ctx.font = 'bold 21px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText('BLACKJACK • RULET • SLOT • TKM', 256, 118);
+      ctx.fillStyle = '#67e8f9';
+      ctx.font = 'bold 22px monospace';
+      ctx.fillText('ARCADE • 777 SLOT • BLACKJACK • RULET', 256, 118);
       const tex = new THREE.CanvasTexture(c);
       if ('colorSpace' in tex && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
       return tex;
     }
 
-    // --- 1. Raised Limestone Foundation & Wrap-Around Covered Oak Veranda Deck ---
-    g.add(makeBox(25.2, 0.56, 18.2, limestoneC, 0, 0.14, 0.8));
-    g.add(makeBox(24.8, 0.18, 17.8, porchFloorMat, 0, 0.44, 0.8));
-    // Welcoming wide stone steps on West entrance (doorX = 349 -> local x = -15) & South porch center
-    g.add(makeBox(2.0, 0.28, 5.4, sandstoneWarm, -13.1, 0.14, 0.0));
-    g.add(makeBox(5.8, 0.28, 1.8, sandstoneWarm, 0.4, 0.14, 10.2));
+    function make777Tex() {
+      if (typeof document === 'undefined') return null;
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 96;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fef9c3';
+      ctx.fillRect(0, 0, 256, 96);
+      ctx.strokeStyle = '#ca8a04';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(3, 3, 250, 90);
+      ctx.fillStyle = '#dc2626';
+      ctx.font = 'bold 62px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('7   7   7', 128, 52);
+      ctx.strokeStyle = '#1e1b4b';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(86, 6); ctx.lineTo(86, 90); ctx.moveTo(170, 6); ctx.lineTo(170, 90); ctx.stroke();
+      const tex = new THREE.CanvasTexture(c);
+      if ('colorSpace' in tex && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
 
-    // --- 2. Main Half-Timbered Cream-and-Oak Guildhall Core ---
-    const hallW = 19.6;
-    const hallD = 12.2;
-    const hallH = 6.2;
-    const hall = createTimberHall({ w: hallW, h: hallH, d: hallD, wallMat: creamWallMat, plinthH: 1.1 });
-    hall.position.set(0.9, 0.45, -0.8);
-    g.add(hall);
+    function makeDieFace(pips) {
+      const dg = new THREE.Group();
+      const white = new THREE.MeshStandardMaterial({ color: 0xfefefe, roughness: 0.28 });
+      const redPip = new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.35 });
+      dg.add(makeBox(1.5, 1.5, 1.5, white, 0, 0, 0));
+      const dot = (px, py, pz) => {
+        const s = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), redPip);
+        s.position.set(px, py, pz);
+        dg.add(s);
+      };
+      // Front face pips
+      for (const [dx, dy] of pips) dot(dx, dy, 0.75);
+      // Top & side accents
+      dot(0, 0.75, 0);
+      dot(0.75, 0.32, 0.32); dot(0.75, -0.32, -0.32);
+      return dg;
+    }
 
-    // Protruding limestone corner quoins on all 4 corners
+    function makeCardTex(rank, color) {
+      if (typeof document === 'undefined') return null;
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 176;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fffdf7';
+      ctx.fillRect(0, 0, 128, 176);
+      ctx.strokeStyle = '#1e1b4b';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(4, 4, 120, 168);
+      ctx.fillStyle = color;
+      ctx.font = 'bold 46px Georgia, serif';
+      ctx.fillText(rank, 16, 52);
+      ctx.font = 'bold 74px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(rank.slice(-1), 64, 124);
+      const tex = new THREE.CanvasTexture(c);
+      if ('colorSpace' in tex && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // 1. Raised Arcade Plaza Platform & Checker Steps
+    g.add(makeBox(26.2, 0.48, 18.8, trimDarkMat, 0, 0.14, 0.4));
+    g.add(makeBox(25.6, 0.16, 18.2, deckMat, 0, 0.42, 0.4));
+    g.add(makeBox(2.2, 0.24, 6.2, sharedStoneMat, -13.4, 0.12, 0.0));
+    g.add(makeBox(6.2, 0.24, 1.8, sharedStoneMat, 0.0, 0.12, 10.2));
+
+    // 2. Main Arcade Pavilion Shell with Neon Trim Frames
+    const hw = 21.4;
+    const hd = 13.6;
+    g.add(makeBox(hw, 6.4, hd, bodyWallMat, 0.4, 3.65, -0.4));
+    // Glowing vertical neon corner pillars
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
-        for (let q = 0; q < 6; q++) {
-          const qw = q % 2 === 0 ? 1.0 : 0.65;
-          const qd = q % 2 === 0 ? 0.65 : 1.0;
-          g.add(makeBox(qw, 0.9, qd, brickPalette[q % 3], 0.9 + sx * (hallW * 0.5 - 0.08), 1.0 + q * 0.92, -0.8 + sz * (hallD * 0.5 - 0.08)));
-        }
+        const px = 0.4 + sx * (hw * 0.5 + 0.1);
+        const pz = -0.4 + sz * (hd * 0.5 + 0.1);
+        g.add(makeBox(0.75, 6.8, 0.75, trimDarkMat, px, 3.8, pz));
+        g.add(makeBox(0.24, 6.4, 0.24, (sx * sz > 0) ? neonCyanMat : neonPinkMat, px + sx * 0.28, 3.7, pz + sz * 0.28));
       }
     }
+    // Horizontal neon roof fascia ribbons
+    g.add(makeBox(hw + 1.4, 0.24, hd + 1.4, neonCyanMat, 0.4, 6.95, -0.4));
+    g.add(makeBox(hw + 1.8, 0.22, hd + 1.8, neonPinkMat, 0.4, 7.25, -0.4));
+    // Stepped flat-modern arcade parapet roof
+    g.add(makeBox(hw + 0.8, 1.15, hd + 0.8, roofSlateMat, 0.4, 7.85, -0.4));
+    g.add(makeBox(hw - 1.2, 0.65, hd - 1.2, trimDarkMat, 0.4, 8.65, -0.4));
 
-    // Steep multi-tiered plum-terracotta pitched roof + golden brass ridge cresting
-    const mainRoof = createPitchedRoof({ w: hallW + 1.0, d: hallD + 1.0, h: 5.0, overhang: 1.3, roofMat: plumRoofMat, wallMat: creamWallMat, ridgeAxis: 'x' });
-    mainRoof.position.set(0.9, 6.62, -0.8);
-    g.add(mainRoof);
+    // 3. Illuminated Glass Showcase Bays Revealing Glowing 3D Arcade Cabinets Inside!
+    const addCabinetShowcase = (lx, lz, rotY, scrHex, bodyHex) => {
+      const cab = new THREE.Group();
+      cab.position.set(lx, 0.6, lz);
+      cab.rotation.y = rotY;
+      cab.add(makeBox(1.5, 3.2, 1.2, new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.4 }), 0, 1.6, 0));
+      cab.add(makeBox(1.3, 1.05, 0.12, new THREE.MeshBasicMaterial({ color: scrHex }), 0, 2.2, 0.58));
+      cab.add(makeBox(1.4, 0.26, 0.55, trimDarkMat, 0, 1.38, 0.68));
+      const stick = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), neonPinkMat);
+      stick.position.set(-0.32, 1.62, 0.82);
+      cab.add(stick);
+      g.add(cab);
+    };
+    // Recessed lit South showcase gallery
+    g.add(makeBox(15.2, 3.6, 0.22, trimDarkMat, 0.4, 2.6, 6.45));
+    addCabinetShowcase(-4.8, 6.9, 0, 0x22d3ee, 0x1e3a8a);
+    addCabinetShowcase(-1.6, 6.9, 0, 0xf43f8e, 0x581c87);
+    addCabinetShowcase(1.6,  6.9, 0, 0xfacc15, 0x7c2d12);
+    addCabinetShowcase(4.8,  6.9, 0, 0x4ade80, 0x14532d);
+    const sGlass = new THREE.Mesh(new THREE.PlaneGeometry(15.4, 3.6), glassMat);
+    sGlass.position.set(0.4, 2.6, 7.62);
+    g.add(sGlass);
+    g.add(makeBox(15.8, 0.26, 1.5, trimDarkMat, 0.4, 4.46, 7.05));
+    g.add(makeBox(15.8, 0.16, 0.16, neonGoldMat, 0.4, 4.6, 7.78));
 
-    // Golden ridge crest bar & charming finial spikes
-    g.add(makeBox(hallW + 1.6, 0.24, 0.3, brassMat, 0.9, 11.72, -0.8));
-    for (const rx of [-7.5, -3.5, 0.9, 5.3, 9.3]) {
-      const fin = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.72, 6), brassMat);
-      fin.position.set(rx, 12.15, -0.8);
-      g.add(fin);
+    // 4. Giant 3D Rooftop Game Centerpiece (Red-Ball Joystick + 777 Slot Reel + Dice + Cards!)
+    // Controller Base + Oversized Red-Ball Arcade Joystick
+    const joy = new THREE.Group();
+    joy.position.set(0.4, 9.0, 0.4);
+    joy.add(makeBox(6.8, 1.2, 4.2, trimDarkMat, 0, 0.6, 0));
+    joy.add(makeBox(7.0, 0.18, 4.4, neonCyanMat, 0, 1.22, 0));
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 2.4, 12), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.2 }));
+    shaft.position.set(-1.5, 2.4, 0);
+    joy.add(shaft);
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(1.05, 16, 12), new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.18, metalness: 0.15 }));
+    ball.position.set(-1.5, 3.85, 0);
+    joy.add(ball);
+    // Bright arcade push-buttons
+    for (const [bx, bz, col] of [[1.0, 0.6, neonGoldMat], [2.2, -0.3, neonPinkMat], [1.2, -0.9, neonCyanMat], [2.4, 0.85, new THREE.MeshBasicMaterial({ color: 0x4ade80 })]]) {
+      const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.26, 12), col);
+      btn.position.set(bx, 1.4, bz);
+      joy.add(btn);
     }
+    g.add(joy);
 
-    // --- 3. Central Front Timber Gable Dormer with 3D Brass Star-Wheel & Joystick Emblem ---
-    const gable = createTimberHall({ w: 8.6, h: 5.8, d: 2.6, wallMat: creamWallMat, plinthH: 0.9 });
-    gable.position.set(0.8, 0.45, 5.4);
-    g.add(gable);
-    const gableRoof = createPitchedRoof({ w: 9.0, d: 4.8, h: 3.6, overhang: 0.8, roofMat: plumRoofMat, wallMat: creamWallMat, ridgeAxis: 'z' });
-    gableRoof.position.set(0.8, 6.22, 4.3);
-    g.add(gableRoof);
-
-    // 3D Brass Star-Wheel Emblem crowning the front gable
-    const emblem = new THREE.Group();
-    emblem.position.set(0.8, 7.65, 6.95);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.16, 8, 20), brassMat);
-    emblem.add(ring);
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      const spk = makeBox(0.14, 1.9, 0.12, brassMat, 0, 0, -0.02);
-      spk.rotation.z = a;
-      emblem.add(spk);
-    }
-    const joyKnob = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 8), new THREE.MeshStandardMaterial({ color: 0xe64568, roughness: 0.25, metalness: 0.2 }));
-    joyKnob.position.z = 0.2;
-    emblem.add(joyKnob);
-    g.add(emblem);
-
-    // --- 4. Wrap-Around West & South Covered Veranda Porch with Carved Timber Arches ---
-    const postMat = honeyOakMat;
-    // South porch roof overhang
-    const sPorchRoof = makeBox(25.2, 0.34, 4.2, plumRoofMat, 0.0, 4.35, 8.1);
-    sPorchRoof.rotation.x = 0.16;
-    g.add(sPorchRoof);
-    g.add(makeBox(25.4, 0.22, 0.26, roofTrimMat, 0.0, 4.02, 10.1));
-    for (const px of [-11.8, -6.2, -1.6, 3.2, 7.8, 11.8]) {
-      g.add(makeBox(0.34, 3.7, 0.34, postMat, px, 2.28, 9.7));
-      g.add(makeBox(0.62, 0.34, 0.62, limestoneA, px, 0.62, 9.7));
-    }
-    // West porch entrance overhang (facing doorX = 349, doorZ = 150)
-    const wPorchRoof = makeBox(3.8, 0.32, 16.4, plumRoofMat, -10.8, 4.35, 0.2);
-    wPorchRoof.rotation.z = -0.16;
-    g.add(wPorchRoof);
-    for (const pz of [-6.8, -2.6, 2.6, 6.8]) {
-      g.add(makeBox(0.34, 3.7, 0.34, postMat, -12.3, 2.28, pz));
-      g.add(makeBox(0.62, 0.34, 0.62, limestoneA, -12.3, 0.62, pz));
-    }
-
-    // Scalloped warm crimson-and-cream striped awnings along porch fascia
-    const southAwning = createBillowingAwning({ w: 17.6, d: 1.9, drop: 0.62, colorA: '#c84b68', colorB: '#fff5e2', stripes: 14 });
-    southAwning.position.set(0.6, 4.18, 9.95);
-    g.add(southAwning);
-    const westAwning = createBillowingAwning({ w: 6.4, d: 1.9, drop: 0.62, colorA: '#6b4ba3', colorB: '#fff5e2', stripes: 8 });
-    westAwning.position.set(-12.35, 4.18, 0.0);
-    westAwning.rotation.y = -Math.PI * 0.5;
-    g.add(westAwning);
-
-    // Grand painted wooden Guildhall Signboard
-    const signTex = makeGuildhallSignTex();
-    const signFrame = new THREE.Group();
-    signFrame.position.set(0.8, 5.45, 7.05);
-    signFrame.add(makeBox(8.0, 2.35, 0.3, timberMat, 0, 0, 0));
-    signFrame.add(makeBox(8.3, 0.2, 0.42, brassMat, 0, 1.2, 0.04));
-    signFrame.add(makeBox(8.3, 0.2, 0.42, brassMat, 0, -1.2, 0.04));
-    const signFace = new THREE.Mesh(
-      new THREE.PlaneGeometry(7.5, 2.05),
-      new THREE.MeshStandardMaterial({
-        color: signTex ? 0xffffff : 0xffe099,
-        map: signTex || null,
-        emissive: 0xffffff,
-        emissiveMap: signTex || null,
-        emissiveIntensity: 0.34,
-        roughness: 0.55,
-      })
+    // 777 Glowing Slot Reel Box behind Joystick
+    const slotTex = make777Tex();
+    const slotBox = new THREE.Group();
+    slotBox.position.set(0.4, 11.4, -3.2);
+    slotBox.add(makeBox(7.2, 2.7, 1.8, trimDarkMat, 0, 0, 0));
+    slotBox.add(makeBox(7.4, 0.22, 2.0, neonGoldMat, 0, 1.42, 0));
+    const slotFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(6.4, 2.15),
+      new THREE.MeshBasicMaterial({ color: slotTex ? 0xffffff : 0xfef08a, map: slotTex || null })
     );
-    signFace.position.z = 0.17;
+    slotFace.position.z = 0.92;
+    slotBox.add(slotFace);
+    g.add(slotBox);
+
+    // Twin Tumbling 3D Dice on left & right roof corners
+    const dieL = makeDieFace([[-0.35, 0.35], [0.35, -0.35], [0, 0]]);
+    dieL.position.set(-6.4, 9.75, 2.6);
+    dieL.rotation.set(0.2, 0.55, -0.15);
+    const dieR = makeDieFace([[-0.35, 0.35], [0.35, 0.35], [-0.35, -0.35], [0.35, -0.35]]);
+    dieR.position.set(7.2, 9.75, 2.6);
+    dieR.rotation.set(-0.18, -0.48, 0.22);
+    g.add(dieL, dieR);
+
+    // Fanned Giant Ace Playing Cards on right flank
+    const cardA = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.9), new THREE.MeshStandardMaterial({ map: makeCardTex('A♠', '#111827'), roughness: 0.4, side: THREE.DoubleSide }));
+    cardA.position.set(6.4, 10.6, -2.2);
+    cardA.rotation.set(0, -0.3, -0.22);
+    const cardB = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.9), new THREE.MeshStandardMaterial({ map: makeCardTex('A♥', '#dc2626'), roughness: 0.4, side: THREE.DoubleSide }));
+    cardB.position.set(7.8, 10.4, -2.4);
+    cardB.rotation.set(0, -0.22, 0.24);
+    g.add(cardA, cardB);
+
+    // 5. West Entrance Canopy & Glowing Marquee Signboard (facing doorX = 349, doorZ = 150)
+    addWoodenDoor(g, { x: -10.32, y: 0.45, z: 0.0, rotY: -Math.PI * 0.5, w: 2.6, h: 3.4 });
+    g.add(makeBox(4.0, 0.35, 7.6, trimDarkMat, -12.1, 4.35, 0));
+    g.add(makeBox(4.2, 0.18, 7.8, neonPinkMat, -12.1, 4.55, 0));
+    for (const pz of [-3.2, 3.2]) g.add(makeBox(0.32, 3.9, 0.32, neonCyanMat, -13.7, 2.4, pz));
+
+    const signTex = makeArcadeMarqueeTex();
+    const signFrame = new THREE.Group();
+    signFrame.position.set(0.4, 5.75, 6.95);
+    signFrame.add(makeBox(9.2, 2.55, 0.36, trimDarkMat, 0, 0, 0));
+    signFrame.add(makeBox(9.45, 0.18, 0.44, neonGoldMat, 0, 1.32, 0));
+    signFrame.add(makeBox(9.45, 0.18, 0.44, neonGoldMat, 0, -1.32, 0));
+    const signFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(8.6, 2.2),
+      new THREE.MeshBasicMaterial({ color: signTex ? 0xffffff : 0xfde047, map: signTex || null })
+    );
+    signFace.position.z = 0.2;
     signFrame.add(signFace);
     g.add(signFrame);
 
-    // Grand welcoming oak entrance door facing West (doorX = 349, doorZ = 150)
-    addWoodenDoor(g, { x: -8.92, y: 0.45, z: 0.0, rotY: -Math.PI * 0.5, w: 2.5, h: 3.4 });
-
-    // Warm arched mullioned display windows with flower boxes
-    addWindow(g, { x: -5.4, y: 2.95, z: 5.34, w: 2.3, h: 2.1, shutterHex: 0x6f435d, flowerBox: true, glowColor: 0xffd27a });
-    addWindow(g, { x: 0.8,  y: 2.95, z: 6.72, w: 2.6, h: 2.1, shutterHex: 0x6f435d, flowerBox: true, glowColor: 0x7de8e0 });
-    addWindow(g, { x: 7.2,  y: 2.95, z: 5.34, w: 2.3, h: 2.1, shutterHex: 0x6f435d, flowerBox: true, glowColor: 0xff9bd2 });
-    addWindow(g, { x: -5.2, y: 8.15, z: 5.34, w: 1.5, h: 1.45, glowColor: 0xffd584 });
-    addWindow(g, { x: 7.0,  y: 8.15, z: 5.34, w: 1.5, h: 1.45, glowColor: 0xffd584 });
-
-    // Glowing stained-glass porch lanterns (amber, rose, turquoise)
-    const lanternColors = [0xffcf70, 0xff7fb0, 0x6be8e0];
-    [-8.6, 0.8, 10.0].forEach((lx, i) => {
-      smallBulbAnchors.push({ x: b.x + lx, y: 3.55, z: b.z + 9.4, color: lanternColors[i], size: 0.17, haloScale: 1.45, haloOp: 0.72 });
+    // Chasing marquee glow bulbs & inviting lanterns
+    [-8.6, -4.0, 0.4, 4.8, 9.2].forEach((lx, i) => {
+      const col = i % 3 === 0 ? 0x22d3ee : i % 3 === 1 ? 0xf43f8e : 0xfacc15;
+      smallBulbAnchors.push({ x: b.x + lx, y: 7.0, z: b.z + 7.2, color: col, size: 0.20, haloScale: 1.7, haloOp: 0.85 });
     });
-    streetLampAnchors.push({ x: b.x - 12.6, bulbY: 3.6, z: b.z, groundY: 0.04, color: 0xffcf78, radius: 6.0 });
-
-    // Cozy oak barrel game tables with stools on the veranda + climbing blossom ivy
-    for (const tx of [-4.0, 5.6]) {
-      const brl = createBarrel(0.95);
-      brl.position.set(tx, 0.48, 8.2);
-      g.add(brl);
-      g.add(makeBox(1.5, 0.1, 1.5, warmWoodMat, tx, 1.45, 8.2));
-    }
-    addClimbingIvy(g, { x: -8.6, y: 0.45, z: 5.45, width: 1.8, height: 3.4, side: 1, blossoms: true });
-    addClimbingIvy(g, { x: 10.2, y: 0.45, z: 5.45, width: 1.8, height: 3.6, side: 1, blossoms: true });
+    streetLampAnchors.push({ x: b.x - 13.6, bulbY: 3.9, z: b.z, groundY: 0.04, color: 0x67e8f9, radius: 7.0 });
 
     enableShadows(g);
     registerBuildingGroup(b, g);
