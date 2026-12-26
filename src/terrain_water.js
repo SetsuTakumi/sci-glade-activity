@@ -1,6 +1,6 @@
 // Layers 01–06: Base Terrain, Sculpted Beach/Seabed, GLSL Ocean, Roads/Plaza/Farm,
 // Split Dry/Wet Waterfall (05A & 05B), and Exact Diagonal Pier + Bobbing Rowboat (06).
-import * as THREE_MOD from '../vendor/three.module.min.js?v=3d8';
+import * as THREE_MOD from '../vendor/three.module.min.js?v=3d9';
 import {
   WORLD_W,
   WORLD_H,
@@ -24,7 +24,7 @@ import {
   distToSegment,
   isRoadOrPlaza,
   isBuildingFootprint,
-} from './config.js?v=3d8';
+} from './config.js?v=3d9';
 import {
   makeWatercolorGrassTex,
   makeSandSeabedTex,
@@ -34,7 +34,7 @@ import {
   makeWoodPlankTex,
   makeSmokePuffTex,
   makeLightGlowTex,
-} from './textures.js?v=3d8';
+} from './textures.js?v=3d9';
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -644,7 +644,7 @@ function buildLayer02BeachSeabed(THREE, sandTex) {
   let guard = 0;
   while (placed < pebbleCount && guard < 1200) {
     guard++;
-    const x = 175 + rng() * 340;
+    const x = 18 + rng() * 497;
     const cZ = visualCoastZ(x);
     // Distribute from upper beach (-5m) down across shallow & wide mid seabed (+85m)
     const d = -5.0 + Math.pow(rng(), 1.25) * 90.0;
@@ -745,11 +745,16 @@ function buildLayer03OceanWater(THREE) {
     varying vec3 vWorldPos;
 
     float getCoastZ(float x) {
-      if (x < 175.0) return 352.0;
-      if (x < 310.0) {
-        float t = (x - 175.0) / 135.0;
+      if (x < 75.0) return 308.0;
+      if (x < 185.0) {
+        float t = (x - 75.0) / 110.0;
         float s = 0.5 - 0.5 * cos(3.14159265 * t);
-        return 352.0 + (252.0 - 352.0) * s;
+        return 308.0 + (298.0 - 308.0) * s;
+      }
+      if (x < 310.0) {
+        float t = (x - 185.0) / 125.0;
+        float s = 0.5 - 0.5 * cos(3.14159265 * t);
+        return 298.0 + (252.0 - 298.0) * s;
       }
       if (x < 430.0) {
         float t = (x - 310.0) / 120.0;
@@ -786,13 +791,18 @@ function buildLayer03OceanWater(THREE) {
 
     varying vec3 vWorldPos;
 
-    // Exact analytic piecewise-cosine coastZ(x) matching 520x340 src/config.js
+    // Exact analytic piecewise-cosine coastZ(x) matching 520x340 src/config.js (SW beach extension!)
     float getCoastZ(float x) {
-      if (x < 175.0) return 352.0;
-      if (x < 310.0) {
-        float t = (x - 175.0) / 135.0;
+      if (x < 75.0) return 308.0;
+      if (x < 185.0) {
+        float t = (x - 75.0) / 110.0;
         float s = 0.5 - 0.5 * cos(3.14159265 * t);
-        return 352.0 + (252.0 - 352.0) * s;
+        return 308.0 + (298.0 - 308.0) * s;
+      }
+      if (x < 310.0) {
+        float t = (x - 185.0) / 125.0;
+        float s = 0.5 - 0.5 * cos(3.14159265 * t);
+        return 298.0 + (252.0 - 298.0) * s;
       }
       if (x < 430.0) {
         float t = (x - 310.0) / 120.0;
@@ -2026,6 +2036,14 @@ function buildLayer05aWaterfallDry(THREE) {
       y = lerp(y, Math.min(y, 0.16), benchSoft * 0.65);
     }
 
+    // Carve smooth underwater channel cuts at BOTH river headwater mouths (eliminates stone rim dam!)
+    const eastHead = 1.0 - smoothstep(1.8, 6.8, Math.hypot(x - 195.0, z - 40.8));
+    const westHead = 1.0 - smoothstep(1.6, 6.2, Math.hypot(x - 132.0, z - 43.0));
+    const headCut = Math.max(eastHead, westHead);
+    if (headCut > 0.01 && f >= -0.36) {
+      y = lerp(y, -0.58, headCut * 0.96);
+    }
+
     vi = bPos.length / 3;
     bVertMap[gIdx] = vi;
     bPos.push(x, y, z);
@@ -2106,14 +2124,18 @@ function buildLayer05aWaterfallDry(THREE) {
     if (Math.hypot(pt.x - entryX, pt.z - (entryZ - 3.6)) < 6.0) continue;
     // Keep scenic overlook sightline from bench_lagoon open
     if (Math.hypot(pt.x - (benchX - 2.0), pt.z - (benchZ - 3.6)) < 4.2) continue;
-    // Keep both river headwaters open so turquoise streams flow smoothly out of the lagoon
-    if (Math.hypot(pt.x - 196, pt.z - 40) < 4.5) continue;
-    if (Math.hypot(pt.x - 132, pt.z - 43) < 4.2) continue;
 
     // Slight natural scatter along the bank normal
     const outPush = 0.55 + rng() * 1.15;
     const wx = pt.x + pt.nx * outPush;
     const wz = pt.z + pt.nz * outPush;
+
+    // Keep BOTH river headwaters (east & west) completely wide open — zero rock blocking river exit!
+    if (
+      Math.hypot(pt.x - 192.5, pt.z - 41.5) < 8.8 || Math.hypot(wx - 192.5, wz - 41.5) < 8.8 ||
+      Math.hypot(pt.x - 198.0, pt.z - 40.0) < 8.8 || Math.hypot(wx - 198.0, wz - 40.0) < 8.8 ||
+      Math.hypot(pt.x - 132.0, pt.z - 43.0) < 8.0 || Math.hypot(wx - 132.0, wz - 43.0) < 8.0
+    ) continue;
     // Slightly larger anchor boulders near northern cliff shoulders & outer lobe tips
     const northBoost = smoothstep(42, 31, wz) * 0.65;
     const sx = 1.25 + rng() * 1.25 + northBoost;
@@ -2175,6 +2197,7 @@ function buildLayer05aWaterfallDry(THREE) {
     cGuard++;
     const wx = 104 + rng() * 98;
     const wz = 24 + rng() * 34;
+    if (Math.hypot(wx - 195.0, wz - 41.0) < 6.5 || Math.hypot(wx - 132.0, wz - 43.0) < 6.5) continue;
     const f = lagoonSignedField(wx, wz);
     if (f > -0.05) continue;
 
@@ -2273,16 +2296,15 @@ function buildLayer05aWaterfallDry(THREE) {
     // Healing Lagoon shoreline including extended western kennel cove (avoiding river mouths & bridges)
     { x: 109.5, z: 39.2 }, { x: 120.5, z: 42.2 }, { x: 137.5, z: 48.0 },
     { x: 150.2, z: 50.0 }, { x: 175.4, z: 55.2 }, { x: 193.0, z: 52.2 },
-    { x: 193.4, z: 36.2 }, { x: 179.0, z: 27.6 }, { x: 145.0, z: 27.2 },
-    // East River banks behind Townhall & east side (clear of all 3 east bridges)
+    { x: 179.0, z: 27.6 }, { x: 145.0, z: 27.2 },
+    // East River banks behind Townhall & east of Pier/Cafe (clear of bridges & lagoon mouth)
     { x: 214.0, z: 41.2 }, { x: 244.0, z: 41.5 }, { x: 278.0, z: 43.2 },
-    { x: 306.0, z: 58.0 }, { x: 312.6, z: 96.0 }, { x: 320.4, z: 132.0 },
-    { x: 318.8, z: 174.0 }, { x: 306.8, z: 242.0 },
-    // West River banks extending all the way down to the sea mouth (202, 349)
-    { x: 121.0, z: 92.0 }, { x: 125.6, z: 112.0 }, { x: 119.8, z: 138.0 },
-    { x: 129.0, z: 184.0 }, { x: 131.5, z: 224.0 }, { x: 148.5, z: 284.0 },
-    { x: 171.0, z: 318.0 },
-  ].filter((rs) => !getBridgeAt(rs.x, rs.z, 2.8));
+    { x: 330.0, z: 45.0 }, { x: 382.0, z: 68.0 }, { x: 405.5, z: 162.0 },
+    { x: 410.0, z: 204.0 },
+    // West River banks extending toward new SW beach mouth (176, 314)
+    { x: 123.5, z: 96.0 }, { x: 129.0, z: 128.0 }, { x: 138.0, z: 184.0 },
+    { x: 149.5, z: 224.0 }, { x: 165.0, z: 278.0 },
+  ].filter((rs) => !getBridgeAt(rs.x, rs.z, 2.8) && rs.z < visualCoastZ(rs.x) - 5.0);
 
   const reedInst = new THREE.InstancedMesh(mergedReedGeo, reedMat, reedSeeds.length);
   reedInst.name = 'instancedCattailReeds';
@@ -2430,12 +2452,14 @@ function buildLayer05aWaterfallDry(THREE) {
     const hw = rc.def.halfW;
     for (let i = 2; i < rc.samples.length - 1; i++) {
       const p = rc.samples[i];
+      if (p.t < 0.08) continue;
       for (const side of [-1, 1]) {
         const push = hw + 0.15 + bankPebbleRng() * 1.45;
         const bx = p.x + p.nx * side * push + (bankPebbleRng() - 0.5) * 0.9;
         const bz = p.z + p.nz * side * push + (bankPebbleRng() - 0.5) * 0.9;
         if (lagoonSignedField(bx, bz) < 0.08) continue;
-        if (bz > visualCoastZ(bx) - 1.5) continue;
+        if (Math.hypot(bx - 192.5, bz - 41.5) < 6.0 || Math.hypot(bx - 132.0, bz - 43.0) < 5.5) continue;
+        if (bz > visualCoastZ(bx) - 5.5) continue;
         if (getBridgeAt(bx, bz, 1.35)) continue;
         const slopeY = lerp(0.0, -0.35, p.t);
         const sc = 0.28 + Math.pow(bankPebbleRng(), 1.8) * 0.78;
@@ -2789,12 +2813,15 @@ function buildLayer05bWaterfallWater(THREE, puffTex, glowTex, riverCurves = []) 
         float impactFoam = 1.0 - smoothstep(1.6, 6.2, dImpact);
         float foam = clamp(impactFoam * 0.86 + rippleRing * 0.40 + healingAura * 0.28 + rimFoam, 0.0, 1.0);
 
-        float sparkle = pow(max(0.0, sin(wp.x * 2.8 + uTime * 3.0) * cos(wp.y * 3.1 - uTime * 2.4)), 12.0);
+        // Soft, continuous multi-octave watercolor sheen (replaces dotted sin*cos grid!)
+        float sheen1 = sin(wp.x * 0.48 + sin(wp.y * 0.36 + uTime * 0.95) * 1.8 + uTime * 0.72);
+        float sheen2 = cos(wp.y * 0.52 - cos(wp.x * 0.38 - uTime * 0.80) * 1.6 - uTime * 0.64);
+        float softSheen = smoothstep(0.58, 0.98, (sheen1 * sheen2) * 0.5 + 0.5) * 0.16;
 
         vec3 nightCol = col * vec3(0.42, 0.66, 0.78) + vec3(0.03, 0.14, 0.15);
         col = mix(col, nightCol, clamp(uNight, 0.0, 1.0));
         vec3 foamCol = mix(vec3(0.95, 1.0, 0.99), vec3(0.56, 0.82, 0.88), uNight * 0.65);
-        col = mix(col + uSunColor * sparkle * 0.50 * (1.0 - foam), foamCol, foam);
+        col = mix(col + uSunColor * softSheen * (1.0 - foam), foamCol, foam);
 
         // Crystal transparency in shallow pebble coves -> richer emerald depth offshore
         float baseAlpha = mix(0.48, 0.82, smoothstep(-0.02, -0.50, f));
@@ -2925,17 +2952,20 @@ function buildLayer05bWaterfallWater(THREE, puffTex, glowTex, riverCurves = []) 
   }
   group.add(lilyGroup);
 
-  // --- 4B. Animated Flowing Clear Turquoise River Streams (RIVERS) & West Ending Pool ---
+  // --- 4B. Animated Flowing Clear Turquoise River Streams (RIVERS) with Smooth Flared Sea Mouths ---
   const riverWaterMat = new THREE.ShaderMaterial({
     uniforms: wfUniforms,
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
     vertexShader: /* glsl */ `
+      attribute float aSeaBlend;
       varying vec2 vUv;
       varying vec3 vWorldPos;
+      varying float vSeaBlend;
       void main() {
         vUv = uv;
+        vSeaBlend = aSeaBlend;
         vec4 wp = modelMatrix * vec4(position, 1.0);
         vWorldPos = wp.xyz;
         gl_Position = projectionMatrix * viewMatrix * wp;
@@ -2947,6 +2977,7 @@ function buildLayer05bWaterfallWater(THREE, puffTex, glowTex, riverCurves = []) 
       uniform vec3 uSunColor;
       varying vec2 vUv;
       varying vec3 vWorldPos;
+      varying float vSeaBlend;
 
       float hash(vec2 p) {
         return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -2963,8 +2994,6 @@ function buildLayer05bWaterfallWater(THREE, puffTex, glowTex, riverCurves = []) 
       }
 
       void main() {
-        // vUv.x: 0 (left bank) .. 0.5 (center) .. 1 (right bank)
-        // vUv.y: arc distance along stream (increasing downstream)
         float bankDist = abs(vUv.x - 0.5) * 2.0;
         if (bankDist > 1.0) discard;
 
@@ -2975,27 +3004,30 @@ function buildLayer05bWaterfallWater(THREE, puffTex, glowTex, riverCurves = []) 
         vec3 shallowEdge = vec3(0.48, 0.94, 0.90);
         vec3 clearTurq   = vec3(0.20, 0.83, 0.82);
         vec3 deeperTeal  = vec3(0.10, 0.65, 0.70);
+        vec3 seaSwash    = vec3(0.54, 0.90, 0.86);
 
         vec3 col = mix(deeperTeal, clearTurq, smoothstep(0.0, 0.68, bankDist));
         col = mix(col, shallowEdge, smoothstep(0.60, 0.96, bankDist));
+        col = mix(col, seaSwash, smoothstep(0.0, 0.85, vSeaBlend));
 
-        // Sunlit dancing caustics & current whitewater glints
-        float caust = pow(max(0.0, f1 * f2 * 2.1), 2.2) * (1.0 - bankDist * 0.5);
+        // Sunlit dancing caustics
+        float caust = pow(max(0.0, f1 * f2 * 2.1), 2.2) * (1.0 - bankDist * 0.5) * (1.0 - vSeaBlend * 0.65);
         col += vec3(0.45, 0.98, 0.95) * caust * 0.25;
 
-        // Soft shoreline bank foam hugging both edges
+        // Soft shoreline bank foam (fades smoothly at estuary mouth!)
         float edgeRipple = (noise(vec2(vUv.y * 2.0 - uTime * 1.6, vUv.x * 4.0)) - 0.5) * 0.14;
-        float bankFoam = smoothstep(0.70, 0.92, bankDist + edgeRipple) * (1.0 - smoothstep(0.95, 1.0, bankDist)) * 0.68;
-        float foam = clamp(bankFoam + streak * 0.30 * (1.0 - bankDist * 0.4), 0.0, 1.0);
+        float bankFoam = smoothstep(0.70, 0.92, bankDist + edgeRipple) * (1.0 - smoothstep(0.95, 1.0, bankDist)) * 0.62 * (1.0 - vSeaBlend);
+        float foam = clamp(bankFoam + streak * 0.26 * (1.0 - bankDist * 0.4) * (1.0 - vSeaBlend * 0.65), 0.0, 1.0);
 
-        float sparkle = pow(max(0.0, sin(vWorldPos.x * 2.4 + uTime * 2.8) * cos(vWorldPos.z * 2.6 - uTime * 2.3)), 14.0);
+        float softSheen = smoothstep(0.62, 0.96, f1 * 0.55 + f2 * 0.45) * 0.16 * (1.0 - vSeaBlend * 0.5);
         vec3 nightCol = col * vec3(0.36, 0.58, 0.74) + vec3(0.02, 0.10, 0.14);
         col = mix(col, nightCol, clamp(uNight, 0.0, 1.0));
         vec3 foamCol = mix(vec3(0.95, 1.0, 0.99), vec3(0.55, 0.76, 0.86), uNight * 0.72);
-        col = mix(col + uSunColor * sparkle * 0.42 * (1.0 - foam), foamCol, foam);
+        col = mix(col + uSunColor * softSheen * (1.0 - foam), foamCol, foam);
 
-        float edgeFade = 1.0 - smoothstep(0.84, 1.0, bankDist);
-        float alpha = clamp(max(mix(0.74, 0.48, bankDist), foam * 0.86) * edgeFade, 0.0, 0.88);
+        float edgeFade = 1.0 - smoothstep(0.80, 1.0, bankDist);
+        float mouthFade = 1.0 - smoothstep(0.42, 1.0, vSeaBlend);
+        float alpha = clamp(max(mix(0.74, 0.48, bankDist), foam * 0.86) * edgeFade * mouthFade, 0.0, 0.88);
         gl_FragColor = vec4(col, alpha);
       }
     `,
@@ -3003,21 +3035,26 @@ function buildLayer05bWaterfallWater(THREE, puffTex, glowTex, riverCurves = []) 
 
   for (const rc of riverCurves) {
     const pts = rc.samples;
-    const wHalf = rc.def.halfW + 0.42;
     const swPos = [];
     const swUv = [];
+    const swSea = [];
     const swIdx = [];
 
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i];
-      const ySurf = lerp(0.055, -0.34, p.t);
+      const cZ = visualCoastZ(p.x);
+      const flare = smoothstep(cZ - 14.0, cZ + 5.0, p.z);
+      const seaBlend = smoothstep(cZ - 9.0, cZ + 3.0, p.z);
+      const wHalfLocal = (rc.def.halfW + 0.42) * (1.0 + flare * 1.45);
+      const ySurf = lerp(lerp(0.055, -0.34, p.t), -0.345, flare);
       const uvV = p.s * 0.14;
       swPos.push(
-        p.x - p.nx * wHalf, ySurf, p.z - p.nz * wHalf,
-        p.x,                ySurf + 0.012, p.z,
-        p.x + p.nx * wHalf, ySurf, p.z + p.nz * wHalf
+        p.x - p.nx * wHalfLocal, ySurf, p.z - p.nz * wHalfLocal,
+        p.x,                     ySurf + 0.012 * (1.0 - flare), p.z,
+        p.x + p.nx * wHalfLocal, ySurf, p.z + p.nz * wHalfLocal
       );
       swUv.push(0, uvV, 0.5, uvV, 1, uvV);
+      swSea.push(seaBlend, seaBlend, seaBlend);
     }
     for (let i = 0; i < pts.length - 1; i++) {
       const a = i * 3;
@@ -3027,6 +3064,7 @@ function buildLayer05bWaterfallWater(THREE, puffTex, glowTex, riverCurves = []) 
     const streamGeo = new THREE.BufferGeometry();
     streamGeo.setAttribute('position', new THREE.Float32BufferAttribute(swPos, 3));
     streamGeo.setAttribute('uv', new THREE.Float32BufferAttribute(swUv, 2));
+    streamGeo.setAttribute('aSeaBlend', new THREE.Float32BufferAttribute(swSea, 1));
     streamGeo.setIndex(swIdx);
     streamGeo.computeVertexNormals();
 
@@ -3069,7 +3107,8 @@ function buildLayer05bWaterfallWater(THREE, puffTex, glowTex, riverCurves = []) 
   const aquaMotes = new THREE.Points(moteGeo, moteMat);
   aquaMotes.name = 'healingAquaSparkles';
   aquaMotes.renderOrder = 6;
-  group.add(aquaMotes);
+  aquaMotes.visible = false; // Removed visible white polka-dots over the Healing Lagoon!
+  moteMat.opacity = 0;
 
   // --- 6. Rising Translucent Mist Puffs ---
   const mistPuffs = [];

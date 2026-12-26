@@ -1,5 +1,5 @@
-import * as THREE_DEFAULT from '../vendor/three.module.min.js?v=3d8';
-import { BUILDINGS, WALLS, CUSTOM_FENCES, PLAZA, PLAZA_WALL_R, isPlazaWallGap, PLAYER_BOUNDS, CAMP_SEATS, coastZ, WATERFALL, GARAGE_RACE_ROAD } from './config.js?v=3d8';
+import * as THREE_DEFAULT from '../vendor/three.module.min.js?v=3d9';
+import { BUILDINGS, WALLS, CUSTOM_FENCES, PLAZA, PLAZA_WALL_R, isPlazaWallGap, PLAYER_BOUNDS, CAMP_SEATS, coastZ, WATERFALL, GARAGE_RACE_ROAD } from './config.js?v=3d9';
 
 /**
  * Tiny Glade-inspired 2.5D Three.js Town Structures, Walls, Props & Lights
@@ -858,7 +858,6 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     root.updateMatrixWorld(true);
     const invRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
     const buckets = new Map();
-    const toRemove = [];
     const targetSet = new Set(targetGeos);
 
     const hasNoBatchAncestor = (node) => {
@@ -871,7 +870,7 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     };
 
     root.traverse((obj) => {
-      if (!obj.isMesh || !targetSet.has(obj.geometry)) return;
+      if (!obj.isMesh || obj.isInstancedMesh || !targetSet.has(obj.geometry)) return;
       if (hasNoBatchAncestor(obj)) return;
       const wp = new THREE.Vector3();
       obj.getWorldPosition(wp);
@@ -881,30 +880,35 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       const key = `${cellIdx}:${obj.geometry.uuid}:${obj.material.uuid}`;
       let b = buckets.get(key);
       if (!b) {
-        b = { geo: obj.geometry, mat: obj.material, mats: [] };
+        b = { geo: obj.geometry, mat: obj.material, items: [] };
         buckets.set(key, b);
       }
       const m = new THREE.Matrix4().multiplyMatrices(invRoot, obj.matrixWorld);
-      b.mats.push(m);
-      toRemove.push(obj);
+      b.items.push({ obj, m });
     });
 
-    for (const obj of toRemove) {
-      if (obj.parent) obj.parent.remove(obj);
-    }
-
     const bCenter = new THREE.Vector3();
+    const bScale = new THREE.Vector3();
+    const bQuat = new THREE.Quaternion();
     for (const b of buckets.values()) {
-      if (b.mats.length < 2) continue;
-      const inst = new THREE.InstancedMesh(b.geo, b.mat, b.mats.length);
+      // CRITICAL: Never remove singleton buckets (leave them for mergeStaticMeshesByMaterial)!
+      if (b.items.length < 2) continue;
+      for (const it of b.items) {
+        if (it.obj.parent) it.obj.parent.remove(it.obj);
+      }
+      const inst = new THREE.InstancedMesh(b.geo, b.mat, b.items.length);
       const isTinyDecor = b.geo === ivyLeafGeo || b.geo === blossomGeo;
       inst.castShadow = !isTinyDecor;
       inst.receiveShadow = !isTinyDecor;
       let minX = Infinity, minY = Infinity, minZ = Infinity;
       let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
-      for (let i = 0; i < b.mats.length; i++) {
-        inst.setMatrixAt(i, b.mats[i]);
-        bCenter.setFromMatrixPosition(b.mats[i]);
+      let maxScale = 1.0;
+      for (let i = 0; i < b.items.length; i++) {
+        const m = b.items[i].m;
+        inst.setMatrixAt(i, m);
+        m.decompose(bCenter, bQuat, bScale);
+        const s = Math.max(Math.abs(bScale.x), Math.abs(bScale.y), Math.abs(bScale.z));
+        if (s > maxScale) maxScale = s;
         if (bCenter.x < minX) minX = bCenter.x;
         if (bCenter.y < minY) minY = bCenter.y;
         if (bCenter.z < minZ) minZ = bCenter.z;
@@ -915,7 +919,7 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       const cx = (minX + maxX) * 0.5;
       const cy = (minY + maxY) * 0.5;
       const cz = (minZ + maxZ) * 0.5;
-      const rad = Math.hypot(maxX - cx, maxY - cy, maxZ - cz) + 4.0;
+      const rad = Math.hypot(maxX - cx, maxY - cy, maxZ - cz) + maxScale + 8.0;
       inst.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), rad);
       inst.frustumCulled = true;
       inst.instanceMatrix.needsUpdate = true;
@@ -1305,25 +1309,23 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       const fg = new THREE.Group();
       fg.name = 'outer_perimeter_fence';
 
-      const minX = PLAYER_BOUNDS.minX - 1.5; // 26.5
-      const maxX = PLAYER_BOUNDS.maxX + 1.0; // 493
-      const minZ = PLAYER_BOUNDS.minZ - 1.5; // 26.5
+      const minX = 17.0;
+      const maxX = 497.0;
+      const minZ = 17.0;
       const eastSeaLimit = coastZ(maxX) - 5.5; // stops cleanly before the sea (~212.5)
-      const swZ = PLAYER_BOUNDS.maxZ + 1.0;  // 327
+      const swZ = 298.5; // West fence ends right at the golden SW sandy beach & palms!
       const wfGapHalf = 26;
 
       const spans = [
         // North edge stops cleanly behind Hayvan Kulübesi where the grey rocky cliff ridge begins (x = 102.5)
         [minX, minZ, 102.5, minZ],
         [WATERFALL.x + wfGapHalf, minZ, maxX, minZ],
-        // West edge all the way along SW camp forest
+        // West edge all the way along cinema down to golden SW sandy beach
         [minX, minZ, minX, swZ],
         // East edge split cleanly around Workshop Exit road gap (z: 135..153)
         [maxX, minZ, maxX, 135],
         [maxX, 153, maxX, eastSeaLimit],
-        // South edge along Giant Camp stopping cleanly before the West river sea mouth!
-        [44, swZ, 177, swZ],
-        // Custom user-drawn fences around 50-plot Farm & Hayvan Kulübesi / bridge_nw_lagoon
+        // Custom user-drawn fences around shifted 50-plot Farm & Hayvan Kulübesi / bridge_nw_lagoon
         ...CUSTOM_FENCES.map((f) => [f.ax, f.az, f.bx, f.bz]),
       ];
 
@@ -1563,9 +1565,6 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       signGroup.add(plank);
     }
     layer07_wallsDecor.add(enableShadows(signGroup));
-
-    // Instance all static staggered masonry bricks, merlon caps, moss tufts, ivy leaves & rose blossoms into ~15 draw calls!
-    batchInstancedMeshes(layer07_wallsDecor, [unitBoxGeo, ivyLeafGeo, blossomGeo]);
   }
 
   // ===========================================================================
@@ -2321,12 +2320,12 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     const roofMat = makeRoofMat(b.roof);
     const mossyRoofMat = new THREE.MeshStandardMaterial({ color: 0x9c5b4c, roughness: 0.82 });
 
-    // --- Wing A (West): Stepped-Gable Warm Golden-Cream Plaster & Stone Manor Wing (Screenshot 1 centerpiece!) ---
-    const wingAW = 12.6;
-    const wingAD = 15.8;
-    const wingAX = -7.6;
+    // --- Wing A (West): Widened Stepped-Gable Manor Wing (spans x: 20.0..68.0 flush with 48.2u Farm Pad!) ---
+    const wingAW = 17.6;
+    const wingAD = 16.6;
+    const wingAX = -15.2;
     const wingAZ = 1.4;
-    const wingAH = 7.4;
+    const wingAH = 7.6;
 
     const wingA = new THREE.Group();
     wingA.position.set(wingAX, 0, wingAZ);
@@ -2469,34 +2468,36 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     addClimbingIvy(wingA, { x: -wingAW * 0.5 - 0.32, y: 0.2, z: -2.2, width: 3.2, height: 5.5, rotY: -Math.PI * 0.5, side: 1, blossoms: true });
     g.add(wingA);
 
-    // --- Wing B (East): Cozy Half-Timbered Upper Cottage Wing forming the L-shape! ---
-    const wingBW = 16.5;
-    const wingBD = 10.6;
-    const wingB = createTimberHall({ w: wingBW, h: 6.2, d: wingBD, wallMat, plinthH: 1.15 });
-    wingB.position.set(5.4, 0, -2.6);
+    // --- Wing B (East): Widened Half-Timbered Upper Cottage Wing flush with Farm's right edge (x = 68.0)! ---
+    const wingBW = 29.2;
+    const wingBD = 11.4;
+    const wingB = createTimberHall({ w: wingBW, h: 6.4, d: wingBD, wallMat, plinthH: 1.15 });
+    wingB.position.set(9.2, 0, -2.4);
     g.add(wingB);
 
     // Slightly overhanging half-timbered jetty upper floor with diagonal oak X-braces
-    const jetty = makeBox(wingBW + 0.65, 3.1, wingBD + 0.65, warmCreamMat, 5.4, 4.7, -2.6);
+    const jetty = makeBox(wingBW + 0.65, 3.2, wingBD + 0.65, warmCreamMat, 9.2, 4.8, -2.4);
     g.add(jetty);
-    for (let bx = -2.2; bx <= 12.8; bx += 3.0) {
-      g.add(makeBox(0.24, 3.2, 0.22, timberMat, bx, 4.7, 2.98));
-      if (bx < 11.5) {
-        const brace = makeBox(0.18, 3.6, 0.18, timberMat, bx + 1.5, 4.7, 3.0);
+    for (let bx = -4.6; bx <= 22.8; bx += 3.4) {
+      g.add(makeBox(0.24, 3.2, 0.22, timberMat, bx, 4.8, 3.62));
+      if (bx < 20.0) {
+        const brace = makeBox(0.18, 3.6, 0.18, timberMat, bx + 1.7, 4.8, 3.64);
         brace.rotation.z = 0.72;
         g.add(brace);
       }
     }
-    const wingBRoof = createPitchedRoof({ w: wingBW + 0.6, d: wingBD + 0.6, h: 4.5, overhang: 1.15, roofMat, wallMat: warmCreamMat, ridgeAxis: 'x' });
-    wingBRoof.position.set(5.4, 6.2, -2.6);
+    const wingBRoof = createPitchedRoof({ w: wingBW + 0.6, d: wingBD + 0.6, h: 4.8, overhang: 1.2, roofMat, wallMat: warmCreamMat, ridgeAxis: 'x' });
+    wingBRoof.position.set(9.2, 6.4, -2.4);
     g.add(wingBRoof);
 
-    // Leaded dormer & flower-box windows facing the L-courtyard & 50-plot farm!
-    addDormer(g, { x: 8.6, y: 7.1, z: 0.4, roofMat, wallMat: warmCreamMat });
-    addWindow(g, { x: 3.4, y: 4.7, z: 3.05, w: 1.6, h: 1.65, shutterHex: 0x5c7d4d, flowerBox: true });
-    addWindow(g, { x: 9.8, y: 4.7, z: 3.05, w: 1.6, h: 1.65, shutterHex: 0x5c7d4d, flowerBox: true });
-    addWoodenDoor(g, { x: 5.2, y: 0, z: 2.75, w: 1.9, h: 2.8 });
-    addWindow(g, { x: 13.7, y: 4.6, z: -2.6, rotY: Math.PI * 0.5, w: 1.5, h: 1.65 });
+    // Leaded dormers & flower-box windows facing the L-courtyard & shifted 50-plot farm!
+    addDormer(g, { x: 4.2, y: 7.4, z: 0.8, roofMat, wallMat: warmCreamMat });
+    addDormer(g, { x: 15.8, y: 7.4, z: 0.8, roofMat, wallMat: warmCreamMat });
+    addWindow(g, { x: 1.8, y: 4.8, z: 3.68, w: 1.6, h: 1.65, shutterHex: 0x5c7d4d, flowerBox: true });
+    addWindow(g, { x: 9.8, y: 4.8, z: 3.68, w: 1.6, h: 1.65, shutterHex: 0x5c7d4d, flowerBox: true });
+    addWindow(g, { x: 18.2, y: 4.8, z: 3.68, w: 1.6, h: 1.65, shutterHex: 0x5c7d4d, flowerBox: true });
+    addWoodenDoor(g, { x: 6.2, y: 0, z: 3.35, w: 1.9, h: 2.8 });
+    addWindow(g, { x: 23.85, y: 4.7, z: -2.4, rotY: Math.PI * 0.5, w: 1.5, h: 1.65 });
 
     // Tall smoking stone chimney anchoring the L-junction!
     addChimney(g, b.x, b.z, { x: -1.8, y: 6.5, z: -4.2, w: 1.85, h: 5.2, d: 1.85, smoke: true });
@@ -3587,28 +3588,17 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     const fireWX = b.fireX !== undefined ? b.fireX : 74;
     const fireWZ = b.fireZ !== undefined ? b.fireZ : 290;
 
-    // Spacious soft earthy meadow clearings around rotated cinema, 4-tier terrace & campfire
+    // Compact flat dirt clearing around cinema seats & campfire (corners stay lush 3D grass!)
     const earthMat = new THREE.MeshStandardMaterial({ color: 0xa68e6d, roughness: 0.96 });
-    const mainClearing = new THREE.Mesh(new THREE.CylinderGeometry(36.0, 38.2, 0.14, 40), earthMat);
-    mainClearing.scale.set(1.05, 1, 1.05);
-    mainClearing.position.set(-4, 0.02, 0);
+    const mainClearing = new THREE.Mesh(new THREE.CylinderGeometry(20.5, 22.0, 0.12, 32), earthMat);
+    mainClearing.scale.set(1.0, 1, 1.0);
+    mainClearing.position.set(2.0, 0.02, 0);
     g.add(mainClearing);
 
     const screenPad = new THREE.Mesh(new THREE.CylinderGeometry(20.5, 21.8, 0.12, 26), earthMat);
     screenPad.scale.set(0.45, 1, 1.75);
     screenPad.position.set(scrWX - b.x, 0.02, scrWZ - b.z);
     g.add(screenPad);
-
-    // 4-Tier Timber-Retained Grass Amphitheater Terrace (x: 42.5..58.1 facing WEST toward screen!)
-    const turfMat = new THREE.MeshStandardMaterial({ color: 0x5c9648, roughness: 0.92 });
-    for (let row = 0; row < 4; row++) {
-      const wx = 42.5 + row * 5.2;
-      const tierH = 0.45 + row * 0.65;
-      const rx = wx - b.x;
-      g.add(makeBox(5.3, tierH, 37.2, turfMat, rx, tierH * 0.5, 0));
-      g.add(makeBox(0.32, tierH + 0.06, 37.6, timberMat, rx - 2.65, tierH * 0.5, 0));
-      g.add(makeBox(1.8, 0.12, 3.4, warmWoodMat, rx - 2.1, tierH + 0.02, 0));
-    }
 
     // Helper: Flapping Pastel Canvas A-Frame Tent
     function createCanvasTent(colorHex, trimHex) {
@@ -3688,12 +3678,12 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       return tg;
     }
 
-    // 4 flapping pastel canvas tents nestled safely outside the West screen, 32 terraced seats & open NE meadow
+    // 4 flapping pastel canvas tents nestled neatly outside the relocated cinema (z: 235..292)
     const tentPlacements = [
-      { wx: 36, wz: 257, rotY: 0.35,  color: 0xa5ccb6, trim: 0x6f8f7d }, // Sage-mint (NW)
-      { wx: 38, wz: 322, rotY: 2.75,  color: 0xebb68d, trim: 0x9c6d4e }, // Peach-apricot (SW)
-      { wx: 86, wz: 263, rotY: -0.55, color: 0xc2b2e0, trim: 0x7d6da1 }, // Soft lavender (NE)
-      { wx: 88, wz: 316, rotY: -2.45, color: 0x9ecbe0, trim: 0x5c89a1 }, // Sky-cream (SE)
+      { wx: 36, wz: 236, rotY: 0.35,  color: 0xa5ccb6, trim: 0x6f8f7d }, // Sage-mint (NW)
+      { wx: 36, wz: 292, rotY: 2.75,  color: 0xebb68d, trim: 0x9c6d4e }, // Peach-apricot (SW)
+      { wx: 69, wz: 240, rotY: -0.55, color: 0xc2b2e0, trim: 0x7d6da1 }, // Soft lavender (NE)
+      { wx: 69, wz: 288, rotY: -2.45, color: 0x9ecbe0, trim: 0x5c89a1 }, // Sky-cream (SE)
     ];
     for (const tp of tentPlacements) {
       const tent = createCanvasTent(tp.color, tp.trim);
@@ -3965,39 +3955,18 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       return { group: pg, head };
     }
 
-    // 8 ambient animated seated spectators across outer/mid wings (leaves prime center rows wide open!)
-    const spectatorSpecs = {
-      cin_1:  { shirtHex: 0xd96b6b, pantsHex: 0x3b4c6e, hairHex: 0x5c3b28, skinHex: 0xf1c6a5, hasPopcorn: true,  phase: 0.2 },
-      cin_8:  { shirtHex: 0x5fa382, pantsHex: 0x3c3f4a, hairHex: 0xd9a657, skinHex: 0xf5d0b5, scarfHex: 0xf2e3c6, phase: 1.1 },
-      cin_10: { shirtHex: 0xe0a943, pantsHex: 0x5e4633, hairHex: 0x2c262b, skinHex: 0xd9a27b, beanieHex: 0xb84a4a, phase: 2.0 },
-      cin_15: { shirtHex: 0x6e7fc7, pantsHex: 0x3e4554, hairHex: 0x8f402b, skinHex: 0xedd0ba, scarfHex: 0xd4a45a, phase: 2.8 },
-      cin_17: { shirtHex: 0x8f62a8, pantsHex: 0x323b4c, hairHex: 0x3f2e24, skinHex: 0xf0c2a1, beanieHex: 0x4b876a, phase: 3.5 },
-      cin_23: { shirtHex: 0xd98754, pantsHex: 0x424a58, hairHex: 0x6e472b, skinHex: 0xe6b995, hasPopcorn: true,  phase: 4.3 },
-      cin_26: { shirtHex: 0x56a3b5, pantsHex: 0x383d47, hairHex: 0x2a2224, skinHex: 0xf6d5bd, scarfHex: 0xe87b94, phase: 5.0 },
-      cin_32: { shirtHex: 0x7da356, pantsHex: 0x4c4036, hairHex: 0xb87a42, skinHex: 0xd8a17d, beanieHex: 0xd9a657, phase: 5.8 },
-    };
-
+    // 32 Cinema seats directly on flat dirt ground (NO green terrace blocks & NO filler NPCs!)
     CAMP_SEATS.filter((s) => s.kind === 'cinema').forEach((seat, idx) => {
       const seatRotY = Math.atan2(seat.lookX - seat.x, seat.lookZ - seat.z);
-      const localFloorY = seat.floorY || 0;
       const bench = createCinemaLoungeSeat(0.72, cushionPalette[idx % cushionPalette.length]);
-      bench.position.set(seat.x - b.x, localFloorY, seat.z - b.z);
+      bench.position.set(seat.x - b.x, 0.04, seat.z - b.z);
       bench.rotation.y = seatRotY;
       g.add(bench);
-
-      const spec = spectatorSpecs[seat.id];
-      if (spec) {
-        const sp = createSeatedSpectator({ ...spec, seatY: 0.72 });
-        sp.group.position.set(seat.x - b.x, localFloorY, seat.z - b.z);
-        sp.group.rotation.y = seatRotY;
-        g.add(sp.group);
-        ambientSpectators.push({ group: sp.group, head: sp.head, phase: spec.phase, x: seat.x, z: seat.z });
-      }
     });
 
-    // --- Festoon String Lights Framing North, South & East Flanks (leaves West screen & East entrance open!) ---
+    // --- Festoon String Lights Framing Compact Flat-Dirt Cinema Clearing ---
     const poleCoords = [
-      [-35, -26], [-16, -27], [4, -26], [21, -20], [21, 20], [4, 26], [-16, 27], [-35, 26],
+      [-22, -21], [-6, -22], [12, -21], [18, -15], [18, 15], [12, 21], [-6, 22], [-22, 21],
     ];
     for (const [px, pz] of poleCoords) {
       g.add(makeBox(0.75, 0.38, 0.75, limestoneC, px, 0.14, pz));
@@ -4043,9 +4012,9 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       }
     }
 
-    // Small firewood rack beside the eastern campfire
+    // Small firewood rack beside the campfire (in front of West screen)
     const woodRack = new THREE.Group();
-    woodRack.position.set(15.0, 0, 7.0);
+    woodRack.position.set(-11.5, 0, 5.2);
     woodRack.rotation.y = 0.4;
     for (let row = 0; row < 3; row++) {
       for (let i = 0; i < 4; i++) {
@@ -4061,16 +4030,15 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     registerBuildingGroup(b, g);
   }
 
-  // 10. AMPHITHEATER — Wider Grass-Grounded Open-Air DJ Amphitheater (w: 74, d: 48 at 192, 252, NO stone floor bowls!), 26u stage, clear rear/side access onto djSpot (192, 235.5)
+  // 10. AMPHITHEATER — Diagonal Grass-Grounded Open-Air DJ Amphitheater facing SE toward the sea!
   function buildAmphitheater(b) {
     const g = new THREE.Group();
     g.position.set(b.x, 0, b.z);
+    g.rotation.y = b.rotY || 0;
     const roofMat = makeRoofMat(b.roof);
 
-    // NO solid floorOuter/floorRingA/floorRingB stone cylinders — lush meadow grass grows naturally underneath!
-
-    // Elevated 26u-wide OPEN-SKY Stone & Timber DJ Stage centered at world (192, 0, 235.5) (local z = -16.5)
-    const stageZ = (b.djSpotZ !== undefined ? b.djSpotZ : 235.5) - b.z;
+    // Elevated 26u-wide OPEN-SKY Stone & Timber DJ Stage at local (0, 0, -16.5)
+    const stageZ = -16.5;
     const stageW = 26.0;
     const stageD = 8.4;
     const deckH = b.djSpotY !== undefined ? b.djSpotY : 1.38;
@@ -4369,253 +4337,183 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     registerBuildingGroup(b, g);
   }
 
-  // 12. ARCADE — Non-Castle Cozy Twin-Gabled Tiny Glade Half-Timbered Game Hall (NO turret/spire!), striped marquee, glowing Joystick/Dice/Cards wooden signboard & bright bay windows showing colorful miniature arcade cabinets!
+  // 12. ARCADE — Redesigned Tiny Glade Game Guildhall & Covered Veranda Pavilion (warm cream limestone, honey-oak framing, plum-terracotta roof with brass ridge crest, central 3D Star-Wheel/Joystick/Cards gable emblem, arched wrap-around porch, stained-glass lanterns & barrel tables!)
   function buildArcade(b) {
     const g = new THREE.Group();
     g.position.set(b.x, 0, b.z);
-    const wallMat = makeWallMat(b.wall);
-    const roofMat = makeRoofMat(b.roof);
+    const creamWallMat = new THREE.MeshStandardMaterial({ color: 0xf4e8d2, roughness: 0.86 });
+    const plumRoofMat = new THREE.MeshStandardMaterial({ color: 0x6f435d, roughness: 0.78 });
+    const roofTrimMat = new THREE.MeshStandardMaterial({ color: 0x4c2d40, roughness: 0.72 });
+    const honeyOakMat = new THREE.MeshStandardMaterial({ color: 0x9b6b3e, roughness: 0.78 });
+    const porchFloorMat = new THREE.MeshStandardMaterial({ color: 0x8f6239, roughness: 0.84 });
 
-    // Helper: Glowing painted wood signboard with retro Joystick, Dice & Playing Cards
-    function makeGameHallSignTex() {
+    function makeGuildhallSignTex() {
       if (typeof document === 'undefined') return null;
       const c = document.createElement('canvas');
       c.width = 512;
-      c.height = 192;
+      c.height = 160;
       const ctx = c.getContext('2d');
-      // Rich warm carved timber panel gradient
-      const bg = ctx.createLinearGradient(0, 0, 0, 192);
-      bg.addColorStop(0, '#4f3548');
-      bg.addColorStop(0.5, '#3b2436');
-      bg.addColorStop(1, '#2b1827');
+      const bg = ctx.createLinearGradient(0, 0, 0, 160);
+      bg.addColorStop(0, '#5a324d');
+      bg.addColorStop(1, '#331c2e');
       ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, 512, 192);
-      // Warm brass bevel border
-      ctx.strokeStyle = '#f2c766';
+      ctx.fillRect(0, 0, 512, 160);
+      ctx.strokeStyle = '#f2c868';
       ctx.lineWidth = 10;
-      ctx.strokeRect(10, 10, 492, 172);
-      ctx.strokeStyle = '#ff9be0';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(20, 20, 472, 152);
-
-      // Left icon: Retro Red-Knob Joystick!
-      ctx.save();
-      ctx.translate(78, 100);
-      ctx.fillStyle = '#20222e';
-      ctx.fillRect(-34, 18, 68, 22);
-      ctx.strokeStyle = '#72ebff';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(-34, 18, 68, 22);
-      ctx.fillStyle = '#d9dfe8';
-      ctx.fillRect(-6, -24, 12, 46);
-      ctx.fillStyle = '#ff4b6b';
-      ctx.beginPath();
-      ctx.arc(0, -30, 19, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.65)';
-      ctx.beginPath();
-      ctx.arc(-6, -37, 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ffd166';
-      ctx.beginPath();
-      ctx.arc(18, 29, 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-
-      // Right icons: Twin Ivory Dice + Fanned Playing Cards!
-      ctx.save();
-      ctx.translate(422, 82);
-      // Fanned playing cards behind dice
-      ctx.save();
-      ctx.rotate(-0.22);
-      ctx.fillStyle = '#fff9ec';
-      ctx.fillRect(-20, -28, 38, 54);
-      ctx.strokeStyle = '#3b2436';
-      ctx.lineWidth = 2.5;
-      ctx.strokeRect(-20, -28, 38, 54);
-      ctx.fillStyle = '#d93848';
-      ctx.font = 'bold 26px serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('♥', -1, 8);
-      ctx.restore();
-      ctx.save();
-      ctx.rotate(0.18);
-      ctx.fillStyle = '#fffdf7';
-      ctx.fillRect(-8, -32, 38, 54);
-      ctx.strokeStyle = '#3b2436';
-      ctx.lineWidth = 2.5;
-      ctx.strokeRect(-8, -32, 38, 54);
-      ctx.fillStyle = '#252630';
-      ctx.font = 'bold 26px serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('♠', 11, 4);
-      ctx.restore();
-      // Cute tilted ivory die in foreground
-      ctx.save();
-      ctx.translate(-8, 30);
-      ctx.rotate(-0.15);
-      ctx.fillStyle = '#fff4d6';
-      ctx.fillRect(-18, -18, 36, 36);
-      ctx.strokeStyle = '#6e4e35';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(-18, -18, 36, 36);
-      ctx.fillStyle = '#2b1e2e';
-      for (const [dx, dy] of [[-9, -9], [9, 9], [0, 0], [9, -9], [-9, 9]]) {
-        ctx.beginPath();
-        ctx.arc(dx, dy, 3.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-      ctx.restore();
-
-      // Bold Glowing Marquee Text
+      ctx.strokeRect(8, 8, 496, 144);
+      ctx.fillStyle = '#ffefbf';
+      ctx.font = 'bold 46px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#ffe58f';
-      ctx.shadowColor = '#ff72d2';
-      ctx.shadowBlur = 12;
-      ctx.font = 'bold 46px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText('OYUN SALONU', 256, 86);
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = '#92f3ff';
-      ctx.font = 'bold 20px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText('ATARI • ZAR • KART', 256, 134);
-
+      ctx.fillText('OYUN SALONU', 256, 66);
+      ctx.fillStyle = '#7de8e0';
+      ctx.font = 'bold 21px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('BLACKJACK • RULET • SLOT • TKM', 256, 118);
       const tex = new THREE.CanvasTexture(c);
       if ('colorSpace' in tex && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
       return tex;
     }
 
-    // Main East-West half-timbered cottage body (NO castle turret, NO cone spire!)
-    const hall = createTimberHall({ w: 21.8, h: 5.9, d: 13.0, wallMat, plinthH: 1.05 });
-    hall.position.set(0.8, 0, 0.0);
+    // --- 1. Raised Limestone Foundation & Wrap-Around Covered Oak Veranda Deck ---
+    g.add(makeBox(25.2, 0.56, 18.2, limestoneC, 0, 0.14, 0.8));
+    g.add(makeBox(24.8, 0.18, 17.8, porchFloorMat, 0, 0.44, 0.8));
+    // Welcoming wide stone steps on West entrance (doorX = 349 -> local x = -15) & South porch center
+    g.add(makeBox(2.0, 0.28, 5.4, sandstoneWarm, -13.1, 0.14, 0.0));
+    g.add(makeBox(5.8, 0.28, 1.8, sandstoneWarm, 0.4, 0.14, 10.2));
+
+    // --- 2. Main Half-Timbered Cream-and-Oak Guildhall Core ---
+    const hallW = 19.6;
+    const hallD = 12.2;
+    const hallH = 6.2;
+    const hall = createTimberHall({ w: hallW, h: hallH, d: hallD, wallMat: creamWallMat, plinthH: 1.1 });
+    hall.position.set(0.9, 0.45, -0.8);
     g.add(hall);
 
-    // Decorative Tiny Glade half-timbered vertical & diagonal X-braces on outer gables
-    for (const bx of [-8.0, -4.4, -0.8, 2.8, 6.4, 9.6]) {
-      g.add(makeBox(0.24, 4.9, 0.2, timberMat, bx, 3.4, 6.56));
+    // Protruding limestone corner quoins on all 4 corners
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        for (let q = 0; q < 6; q++) {
+          const qw = q % 2 === 0 ? 1.0 : 0.65;
+          const qd = q % 2 === 0 ? 0.65 : 1.0;
+          g.add(makeBox(qw, 0.9, qd, brickPalette[q % 3], 0.9 + sx * (hallW * 0.5 - 0.08), 1.0 + q * 0.92, -0.8 + sz * (hallD * 0.5 - 0.08)));
+        }
+      }
     }
-    const mainRoof = createPitchedRoof({ w: 21.8, d: 13.0, h: 4.3, overhang: 1.15, roofMat, wallMat, ridgeAxis: 'x' });
-    mainRoof.position.set(0.8, 5.85, 0.0);
+
+    // Steep multi-tiered plum-terracotta pitched roof + golden brass ridge cresting
+    const mainRoof = createPitchedRoof({ w: hallW + 1.0, d: hallD + 1.0, h: 5.0, overhang: 1.3, roofMat: plumRoofMat, wallMat: creamWallMat, ridgeAxis: 'x' });
+    mainRoof.position.set(0.9, 6.62, -0.8);
     g.add(mainRoof);
 
-    // --- TWIN FRONT CROSS-GABLES (Tiny Glade twin-gable cottage silhouette!) ---
-    for (const gx of [-4.8, 6.0]) {
-      const wing = createTimberHall({ w: 8.6, h: 5.7, d: 2.2, wallMat, plinthH: 1.05 });
-      wing.position.set(gx, 0, 6.2);
-      g.add(wing);
-      const wingRoof = createPitchedRoof({ w: 8.6, d: 4.2, h: 3.4, overhang: 0.72, roofMat, wallMat, ridgeAxis: 'z' });
-      wingRoof.position.set(gx, 5.68, 5.2);
-      g.add(wingRoof);
-      // Cozy attic dormer window under each twin gable peak with flower box!
-      addWindow(g, { x: gx, y: 6.9, z: 7.34, w: 1.7, h: 1.55, shutterHex: 0x5c4678, flowerBox: true, glowColor: 0xffd584 });
-      // Climbing blossom ivy accent on corner posts
-      addClimbingIvy(g, { x: gx + (gx < 0 ? -4.1 : 4.1), y: 0.15, z: 7.36, width: 1.1, height: 3.2, side: 1, blossoms: true });
+    // Golden ridge crest bar & charming finial spikes
+    g.add(makeBox(hallW + 1.6, 0.24, 0.3, brassMat, 0.9, 11.72, -0.8));
+    for (const rx of [-7.5, -3.5, 0.9, 5.3, 9.3]) {
+      const fin = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.72, 6), brassMat);
+      fin.position.set(rx, 12.15, -0.8);
+      g.add(fin);
     }
 
-    // --- WEST ENTRANCE DOOR & Cozy Warm Striped Awning facing doorX = 349, doorZ = 150 ---
-    addWoodenDoor(g, { x: -10.12, y: 0, z: 0.0, rotY: -Math.PI * 0.5, w: 2.4, h: 3.3 });
-    const westAwning = createBillowingAwning({ w: 5.4, d: 2.1, drop: 0.72, colorA: '#7a4b9e', colorB: '#fff2d6', stripes: 8 });
-    westAwning.position.set(-10.15, 4.15, 0.0);
+    // --- 3. Central Front Timber Gable Dormer with 3D Brass Star-Wheel & Joystick Emblem ---
+    const gable = createTimberHall({ w: 8.6, h: 5.8, d: 2.6, wallMat: creamWallMat, plinthH: 0.9 });
+    gable.position.set(0.8, 0.45, 5.4);
+    g.add(gable);
+    const gableRoof = createPitchedRoof({ w: 9.0, d: 4.8, h: 3.6, overhang: 0.8, roofMat: plumRoofMat, wallMat: creamWallMat, ridgeAxis: 'z' });
+    gableRoof.position.set(0.8, 6.22, 4.3);
+    g.add(gableRoof);
+
+    // 3D Brass Star-Wheel Emblem crowning the front gable
+    const emblem = new THREE.Group();
+    emblem.position.set(0.8, 7.65, 6.95);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.16, 8, 20), brassMat);
+    emblem.add(ring);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const spk = makeBox(0.14, 1.9, 0.12, brassMat, 0, 0, -0.02);
+      spk.rotation.z = a;
+      emblem.add(spk);
+    }
+    const joyKnob = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 8), new THREE.MeshStandardMaterial({ color: 0xe64568, roughness: 0.25, metalness: 0.2 }));
+    joyKnob.position.z = 0.2;
+    emblem.add(joyKnob);
+    g.add(emblem);
+
+    // --- 4. Wrap-Around West & South Covered Veranda Porch with Carved Timber Arches ---
+    const postMat = honeyOakMat;
+    // South porch roof overhang
+    const sPorchRoof = makeBox(25.2, 0.34, 4.2, plumRoofMat, 0.0, 4.35, 8.1);
+    sPorchRoof.rotation.x = 0.16;
+    g.add(sPorchRoof);
+    g.add(makeBox(25.4, 0.22, 0.26, roofTrimMat, 0.0, 4.02, 10.1));
+    for (const px of [-11.8, -6.2, -1.6, 3.2, 7.8, 11.8]) {
+      g.add(makeBox(0.34, 3.7, 0.34, postMat, px, 2.28, 9.7));
+      g.add(makeBox(0.62, 0.34, 0.62, limestoneA, px, 0.62, 9.7));
+    }
+    // West porch entrance overhang (facing doorX = 349, doorZ = 150)
+    const wPorchRoof = makeBox(3.8, 0.32, 16.4, plumRoofMat, -10.8, 4.35, 0.2);
+    wPorchRoof.rotation.z = -0.16;
+    g.add(wPorchRoof);
+    for (const pz of [-6.8, -2.6, 2.6, 6.8]) {
+      g.add(makeBox(0.34, 3.7, 0.34, postMat, -12.3, 2.28, pz));
+      g.add(makeBox(0.62, 0.34, 0.62, limestoneA, -12.3, 0.62, pz));
+    }
+
+    // Scalloped warm crimson-and-cream striped awnings along porch fascia
+    const southAwning = createBillowingAwning({ w: 17.6, d: 1.9, drop: 0.62, colorA: '#c84b68', colorB: '#fff5e2', stripes: 14 });
+    southAwning.position.set(0.6, 4.18, 9.95);
+    g.add(southAwning);
+    const westAwning = createBillowingAwning({ w: 6.4, d: 1.9, drop: 0.62, colorA: '#6b4ba3', colorB: '#fff5e2', stripes: 8 });
+    westAwning.position.set(-12.35, 4.18, 0.0);
     westAwning.rotation.y = -Math.PI * 0.5;
     g.add(westAwning);
-    streetLampAnchors.push({ x: b.x - 11.4, bulbY: 3.9, z: b.z, groundY: 0.04, color: 0xffcf78, radius: 6.0 });
 
-    // --- WARM STRIPED FRONT ARCADE MARQUEE AWNING spanning between/across both gables ---
-    const frontAwning = createBillowingAwning({ w: 18.6, d: 2.35, drop: 0.72, colorA: '#c9566e', colorB: '#fff3dc', stripes: 14 });
-    frontAwning.position.set(0.6, 4.55, 7.28);
-    g.add(frontAwning);
-
-    // --- GLOWING PAINTED JOYSTICK, DICE & CARDS WOODEN SIGNBOARD centered across front eaves! ---
-    const signTex = makeGameHallSignTex();
+    // Grand painted wooden Guildhall Signboard
+    const signTex = makeGuildhallSignTex();
     const signFrame = new THREE.Group();
-    signFrame.position.set(0.6, 6.25, 7.82);
-    signFrame.add(makeBox(8.6, 3.05, 0.34, timberMat, 0, 0, 0));
-    signFrame.add(makeBox(8.95, 0.24, 0.48, brassMat, 0, 1.56, 0.06));
-    signFrame.add(makeBox(8.95, 0.22, 0.48, brassMat, 0, -1.56, 0.06));
-    const signFaceMat = new THREE.MeshStandardMaterial({
-      color: signTex ? 0xffffff : 0xffe099,
-      map: signTex || null,
-      emissive: 0xffffff,
-      emissiveMap: signTex || null,
-      emissiveIntensity: 0.42,
-      roughness: 0.55,
-    });
-    const signFace = new THREE.Mesh(new THREE.PlaneGeometry(8.1, 2.75), signFaceMat);
-    signFace.position.z = 0.19;
+    signFrame.position.set(0.8, 5.45, 7.05);
+    signFrame.add(makeBox(8.0, 2.35, 0.3, timberMat, 0, 0, 0));
+    signFrame.add(makeBox(8.3, 0.2, 0.42, brassMat, 0, 1.2, 0.04));
+    signFrame.add(makeBox(8.3, 0.2, 0.42, brassMat, 0, -1.2, 0.04));
+    const signFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(7.5, 2.05),
+      new THREE.MeshStandardMaterial({
+        color: signTex ? 0xffffff : 0xffe099,
+        map: signTex || null,
+        emissive: 0xffffff,
+        emissiveMap: signTex || null,
+        emissiveIntensity: 0.34,
+        roughness: 0.55,
+      })
+    );
+    signFace.position.z = 0.17;
     signFrame.add(signFace);
-    // Warm tiny brass marquee sconce bulbs flanking signboard
-    for (const sx of [-3.4, -1.7, 0, 1.7, 3.4]) {
-      smallBulbAnchors.push({ x: b.x + 0.6 + sx, y: 7.82, z: b.z + 8.05, color: 0xffdc85, size: 0.11, haloScale: 0.85, haloOp: 0.7 });
-    }
     g.add(signFrame);
 
-    // --- BRIGHT BAY WINDOWS REVEALING COLORFUL MINIATURE ARCADE CABINETS INSIDE! ---
-    const clearBayGlassMat = new THREE.MeshStandardMaterial({
-      color: 0xdff6ff,
-      roughness: 0.12,
-      metalness: 0.1,
-      transparent: true,
-      opacity: 0.22,
-      depthWrite: false,
+    // Grand welcoming oak entrance door facing West (doorX = 349, doorZ = 150)
+    addWoodenDoor(g, { x: -8.92, y: 0.45, z: 0.0, rotY: -Math.PI * 0.5, w: 2.5, h: 3.4 });
+
+    // Warm arched mullioned display windows with flower boxes
+    addWindow(g, { x: -5.4, y: 2.95, z: 5.34, w: 2.3, h: 2.1, shutterHex: 0x6f435d, flowerBox: true, glowColor: 0xffd27a });
+    addWindow(g, { x: 0.8,  y: 2.95, z: 6.72, w: 2.6, h: 2.1, shutterHex: 0x6f435d, flowerBox: true, glowColor: 0x7de8e0 });
+    addWindow(g, { x: 7.2,  y: 2.95, z: 5.34, w: 2.3, h: 2.1, shutterHex: 0x6f435d, flowerBox: true, glowColor: 0xff9bd2 });
+    addWindow(g, { x: -5.2, y: 8.15, z: 5.34, w: 1.5, h: 1.45, glowColor: 0xffd584 });
+    addWindow(g, { x: 7.0,  y: 8.15, z: 5.34, w: 1.5, h: 1.45, glowColor: 0xffd584 });
+
+    // Glowing stained-glass porch lanterns (amber, rose, turquoise)
+    const lanternColors = [0xffcf70, 0xff7fb0, 0x6be8e0];
+    [-8.6, 0.8, 10.0].forEach((lx, i) => {
+      smallBulbAnchors.push({ x: b.x + lx, y: 3.55, z: b.z + 9.4, color: lanternColors[i], size: 0.17, haloScale: 1.45, haloOp: 0.72 });
     });
-    const cabConfigs = [
-      { gx: -4.8, colors: [0xe34b78, 0x4ba8e3], screens: [0x6cf2ff, 0xffe066] },
-      { gx: 6.0,  colors: [0x58bf8a, 0x9b64d9], screens: [0xff7ae6, 0x72ffb8] },
-    ];
-    for (const cc of cabConfigs) {
-      const bay = new THREE.Group();
-      bay.position.set(cc.gx, 0, 7.6);
-      // Warm stone window bay sill base & shallow slate roof skirt
-      bay.add(makeBox(6.8, 1.05, 2.0, limestoneC, 0, 0.52, 0.5));
-      bay.add(makeBox(7.2, 0.22, 2.25, sandstoneWarm, 0, 1.08, 0.55));
-      bay.add(makeBox(7.2, 0.26, 2.35, roofMat, 0, 4.18, 0.52));
-      // Warm brightly lit interior alcove backdrop so cabinets pop vividly through clear glass!
-      bay.add(makeBox(6.1, 3.0, 0.14, new THREE.MeshBasicMaterial({ color: 0x3b2d4f }), 0, 2.6, -0.35));
-      bay.add(makeBox(6.1, 0.12, 1.8, new THREE.MeshBasicMaterial({ color: 0x5c4678 }), 0, 1.18, 0.4));
+    streetLampAnchors.push({ x: b.x - 12.6, bulbY: 3.6, z: b.z, groundY: 0.04, color: 0xffcf78, radius: 6.0 });
 
-      // 2 Detailed Colorful Miniature 3D Arcade Cabinets per bay window!
-      for (let i = 0; i < 2; i++) {
-        const cx = i === 0 ? -1.45 : 1.45;
-        const cab = new THREE.Group();
-        cab.position.set(cx, 1.2, 0.25);
-        cab.rotation.y = i === 0 ? 0.22 : -0.22;
-        const cMat = new THREE.MeshStandardMaterial({ color: cc.colors[i], roughness: 0.45 });
-        const sMat = new THREE.MeshBasicMaterial({ color: cc.screens[i] });
-        cab.add(makeBox(1.55, 2.55, 1.05, cMat, 0, 1.27, 0));
-        // Slanted glowing CRT game screen!
-        const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.22, 0.92), sMat);
-        scr.position.set(0, 1.66, 0.55);
-        scr.rotation.x = -0.18;
-        cab.add(scr);
-        // Backlit header marquee strip
-        const mqr = new THREE.Mesh(new THREE.PlaneGeometry(1.32, 0.34), new THREE.MeshBasicMaterial({ color: 0xfff2a6 }));
-        mqr.position.set(0, 2.32, 0.55);
-        cab.add(mqr);
-        // Angled control deck with tiny joystick & colored arcade buttons!
-        cab.add(makeBox(1.52, 0.18, 0.68, ironMat, 0, 1.05, 0.65));
-        const stick = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 5), new THREE.MeshBasicMaterial({ color: 0xff455a }));
-        stick.position.set(-0.36, 1.22, 0.68);
-        cab.add(stick);
-        const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.06, 6), sMat);
-        btn.position.set(0.32, 1.16, 0.68);
-        cab.add(btn);
-        bay.add(cab);
-      }
-
-      // Thin dark-oak outer mullions & crystal-clear front glass pane (cabinets clearly visible!)
-      for (const mx of [-3.15, 0, 3.15]) {
-        bay.add(makeBox(0.22, 3.05, 0.22, timberMat, mx, 2.6, 1.48));
-      }
-      bay.add(makeBox(6.5, 0.2, 0.22, timberMat, 0, 4.02, 1.48));
-      const bayGlass = new THREE.Mesh(new THREE.PlaneGeometry(6.1, 2.9), clearBayGlassMat);
-      bayGlass.position.set(0, 2.6, 1.46);
-      bayGlass.userData.noRaycast = true;
-      bay.add(bayGlass);
-      // Soft modest glow tint so glass stays translucent at night too!
-      windowAnchors.push({ mesh: bayGlass, w: 6.0, h: 2.8, color: 0xffe8b0, dayOpacity: 0.06, nightOpacity: 0.22 });
-      g.add(bay);
+    // Cozy oak barrel game tables with stools on the veranda + climbing blossom ivy
+    for (const tx of [-4.0, 5.6]) {
+      const brl = createBarrel(0.95);
+      brl.position.set(tx, 0.48, 8.2);
+      g.add(brl);
+      g.add(makeBox(1.5, 0.1, 1.5, warmWoodMat, tx, 1.45, 8.2));
     }
+    addClimbingIvy(g, { x: -8.6, y: 0.45, z: 5.45, width: 1.8, height: 3.4, side: 1, blossoms: true });
+    addClimbingIvy(g, { x: 10.2, y: 0.45, z: 5.45, width: 1.8, height: 3.6, side: 1, blossoms: true });
 
     enableShadows(g);
     registerBuildingGroup(b, g);
@@ -5736,9 +5634,16 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     }
     makeGlowSprite(cfx, 1.25, cfz, 4.4, 0xff8c38, fireGlowTex, 0.74);
 
-    // 5. Open-Air DJ Amphitheater LED Equalizer Bars & Stage-Edge Upward Beam Spotlights (wider 26u stage!)
+    // 5. Open-Air DJ Amphitheater LED Equalizer Bars & Stage-Edge Upward Beam Spotlights (rotated with AMFI_POSE!)
     const ampB = findBuilding('amphitheater');
-    const ampStageZLocal = (ampB.djSpotZ !== undefined ? ampB.djSpotZ : 235.5) - ampB.z;
+    const ampRot = ampB.rotY || 0;
+    const ampCos = Math.cos(ampRot);
+    const ampSin = Math.sin(ampRot);
+    const ampToWorld = (lx, lz) => ({
+      x: ampB.x + lx * ampCos + lz * ampSin,
+      z: ampB.z - lx * ampSin + lz * ampCos,
+    });
+    const ampStageLocalZ = -16.5;
     for (const eq of djEqAnchors) {
       eq.mesh.getWorldPosition(wp);
       eq.mesh.getWorldQuaternion(wq);
@@ -5766,7 +5671,6 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     const spotConeGeo = new THREE.CylinderGeometry(2.0, 0.16, beamHeight, 14, 1, true);
     spotConeGeo.translate(0, beamHeight * 0.5, 0);
 
-    const stageEdgeZ = ampB.z + ampStageZLocal + 4.2 - 0.55;
     for (const sc of spotConfigs) {
       const sMat = new THREE.MeshBasicMaterial({
         color: sc.color,
@@ -5777,17 +5681,20 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
         depthWrite: false,
       });
       const pivot = new THREE.Group();
-      pivot.position.set(ampB.x + sc.x, 1.7, stageEdgeZ);
+      const sw = ampToWorld(sc.x, ampStageLocalZ + 3.65);
+      pivot.position.set(sw.x, 1.7, sw.z);
       const coneMesh = new THREE.Mesh(spotConeGeo, sMat);
       pivot.add(coneMesh);
       layer09_lights.add(pivot);
 
-      const floorSpot = makeRadialPool(ampB.x + sc.x, 0.24, stageEdgeZ + 3.2, 4.2, sc.color, coolGlowTex, 0.34);
-      djSpotlights.push({ pivot, mat: sMat, floorMesh: floorSpot.plane, floorMat: floorSpot.mat, baseX: ampB.x + sc.x, baseZ: stageEdgeZ + 3.2, phase: sc.phase });
+      const fw = ampToWorld(sc.x, ampStageLocalZ + 6.85);
+      const floorSpot = makeRadialPool(fw.x, 0.24, fw.z, 4.2, sc.color, coolGlowTex, 0.34);
+      djSpotlights.push({ pivot, mat: sMat, floorMesh: floorSpot.plane, floorMat: floorSpot.mat, baseX: fw.x, baseZ: fw.z, phase: sc.phase });
     }
 
     // DJ stage warm ambient wash pool
-    const djStageWash = makeRadialPool(ampB.x, 0.24, ampB.z + ampStageZLocal + 1.5, 16.5, 0xb77cff, neonPinkGlowTex, 0.28);
+    const washW = ampToWorld(0, ampStageLocalZ + 1.5);
+    const djStageWash = makeRadialPool(washW.x, 0.24, washW.z, 16.5, 0xb77cff, neonPinkGlowTex, 0.28);
     dynamicGlowPools.push({
       poolMesh: djStageWash.plane,
       poolMat: djStageWash.mat,

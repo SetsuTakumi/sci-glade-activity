@@ -1,4 +1,4 @@
-import * as THREE from '../vendor/three.module.min.js?v=3d8';
+import * as THREE from '../vendor/three.module.min.js?v=3d9';
 import {
   WORLD_W,
   WORLD_H,
@@ -15,7 +15,7 @@ import {
   isBlockedForPlayer,
   isTownBoatBlocked,
   isOnPier,
-} from './config.js?v=3d8';
+} from './config.js?v=3d9';
 import {
   EXP_W,
   EXP_H,
@@ -31,19 +31,20 @@ import {
   PICKAXE_DEFS,
   ORES,
   getZoneById,
-} from './planets_combat_config.js?v=3d8';
-import * as textures from './textures.js?v=3d8';
-import { buildTerrainAndWater } from './terrain_water.js?v=3d8';
-import { buildStructuresAndLights } from './buildings.js?v=3d8';
-import { buildFoliageAndWeather } from './foliage_weather.js?v=3d8';
-import { buildInteractiveFarm } from './farm_system.js?v=3d8';
-import { buildCustomizableCharacter, CHARACTER_CATALOG } from './character.js?v=3d8';
-import { buildExpeditionScene } from './expedition_scene.js?v=3d8';
-import { buildMineScene } from './mine_scene.js?v=3d8';
-import { buildInteriorScene } from './interior_scene.js?v=3d8';
-import { createLoLCombat } from './lol_combat.js?v=3d8';
-import { createInteriorsAndMinigames } from './interiors_minigames.js?v=3d8';
-import { createLiveBridge } from './live_bridge.js?v=3d8';
+} from './planets_combat_config.js?v=3d9';
+import * as textures from './textures.js?v=3d9';
+import { buildTerrainAndWater } from './terrain_water.js?v=3d9';
+import { buildStructuresAndLights } from './buildings.js?v=3d9';
+import { buildFoliageAndWeather } from './foliage_weather.js?v=3d9';
+import { buildInteractiveFarm } from './farm_system.js?v=3d9';
+import { buildCustomizableCharacter, CHARACTER_CATALOG } from './character.js?v=3d9';
+import { buildExpeditionScene } from './expedition_scene.js?v=3d9';
+import { buildMineScene } from './mine_scene.js?v=3d9';
+import { buildInteriorScene } from './interior_scene.js?v=3d9';
+import { createLoLCombat } from './lol_combat.js?v=3d9';
+import { createInteriorsAndMinigames } from './interiors_minigames.js?v=3d9';
+import { createNpcSystem } from './npc_system.js?v=3d9';
+import { createLiveBridge } from './live_bridge.js?v=3d9';
 
 const SAVE_KEY = 'sci_glade_3d_state_v1';
 
@@ -432,6 +433,154 @@ townPortal.rotation.y = Math.PI / 2;
 townRoot.add(townPortal);
 scene.add(townRoot);
 
+// 1 Dedicated Roaming NPC per Venue + Phone-Call Summon ("Çok beklettim mi?")
+const npcSystem = createNpcSystem(THREE, townRoot, (msg) => showToast(msg));
+
+const INTERIOR_NPC_SPOTS = {
+  cafe:       { x: 23.0, y: 0.04, z: 2.8,  aisleX: 23.0 },
+  arcade:     { x: 22.2, y: 0.04, z: 2.3,  aisleX: 18.0 },
+  townhall:   { x: 23.0, y: 0.54, z: 2.9,  aisleX: 23.0 },
+  market:     { x: 23.0, y: 0.04, z: 4.8,  aisleX: 23.0 },
+  blacksmith: { x: 29.5, y: 0.04, z: 7.4,  aisleX: 26.5 },
+  garage:     { x: 13.8, y: 0.04, z: 8.6,  aisleX: 11.2 },
+};
+
+const intNpcBadgeEl = document.createElement('div');
+intNpcBadgeEl.id = 'sci-int-npc-badge';
+intNpcBadgeEl.style.cssText = 'position:fixed;transform:translate(-50%,-100%);padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:700;color:#fff8e8;background:rgba(28,22,18,0.86);border:1px solid rgba(242,201,125,0.65);pointer-events:none;z-index:19;white-space:nowrap;display:none;text-shadow:0 1px 2px rgba(0,0,0,0.8);';
+document.body.appendChild(intNpcBadgeEl);
+
+let interiorNpcActor = null; // { id, char, group, spot, walkingIn, walkT, greetTimer, name, roleLabel }
+const intNpcProjVec = new THREE.Vector3();
+
+function setupInteriorNpc(buildingId) {
+  interiorNpcActor = null;
+  intNpcBadgeEl.style.display = 'none';
+  if (!interior) return;
+  const spot = INTERIOR_NPC_SPOTS[buildingId];
+  const st = spot ? npcSystem.getNpcStatus(buildingId) : null;
+  if (!spot || !st) {
+    interior.setNpcActor(null);
+    return;
+  }
+  const ch = buildCustomizableCharacter(THREE, st.appearance);
+  ch.group.scale.setScalar(1.0);
+  const walkingIn = st.state === 'summoned';
+  if (walkingIn) {
+    ch.group.position.set(interior.EXIT_POS.x, 0.04, interior.EXIT_POS.z);
+    ch.group.rotation.y = Math.PI;
+    ch.group.visible = true;
+  } else {
+    ch.group.position.set(spot.x, spot.y, spot.z);
+    ch.group.rotation.y = 0;
+    ch.group.visible = st.state === 'on_duty';
+  }
+  interior.setNpcActor({ group: ch.group });
+  interiorNpcActor = {
+    id: buildingId,
+    name: st.name,
+    roleLabel: st.roleLabel,
+    char: ch,
+    group: ch.group,
+    spot,
+    walkingIn,
+    walkT: 0,
+    walkDur: 3.2,
+    greetTimer: st.greetingText ? 3.8 : 0,
+  };
+}
+
+function startInteriorNpcWalkIn(venueId) {
+  if (!interiorNpcActor || interiorNpcActor.id !== venueId || !interior) return;
+  interiorNpcActor.walkingIn = true;
+  interiorNpcActor.walkT = 0;
+  interiorNpcActor.group.visible = true;
+  interiorNpcActor.group.position.set(interior.EXIT_POS.x, 0.04, interior.EXIT_POS.z);
+  interiorNpcActor.group.rotation.y = Math.PI;
+}
+
+function openVenueWithNpcCheck(venueId, openFn) {
+  const st = npcSystem.getNpcStatus(venueId);
+  if (!st || st.state === 'on_duty') {
+    openFn();
+    return;
+  }
+  if (st.state === 'summoned') {
+    showToast(`⏳ ${st.name} yolda, birazdan gelecek...`);
+    return;
+  }
+  ui.openNpcCallPrompt(st, () => {
+    startInteriorNpcWalkIn(venueId);
+    npcSystem.summonNpc(venueId, () => {
+      if (interiorNpcActor && interiorNpcActor.id === venueId) {
+        interiorNpcActor.greetTimer = 4.5;
+      }
+      showToast(`💬 ${st.name}: "Çok beklettim mi?"`);
+      openFn();
+    });
+  });
+}
+
+function updateInteriorNpc(simTime, dt) {
+  if (currentSceneName !== 'interior' || !interiorNpcActor || !interior) {
+    intNpcBadgeEl.style.display = 'none';
+    return;
+  }
+  const act = interiorNpcActor;
+  const st = npcSystem.getNpcStatus(act.id);
+  if (act.greetTimer > 0) act.greetTimer = Math.max(0, act.greetTimer - dt);
+
+  if (act.walkingIn) {
+    act.walkT = Math.min(act.walkDur, act.walkT + dt);
+    const p = act.walkT / act.walkDur;
+    const p0x = interior.EXIT_POS.x, p0z = interior.EXIT_POS.z;
+    const p1x = act.spot.aisleX,     p1z = 16.0;
+    const p2x = act.spot.x,          p2z = act.spot.z;
+    let nx, nz, tx, tz;
+    if (p < 0.52) {
+      const u = p / 0.52;
+      nx = p0x + (p1x - p0x) * u; nz = p0z + (p1z - p0z) * u;
+      tx = p1x - p0x; tz = p1z - p0z;
+    } else {
+      const u = (p - 0.52) / 0.48;
+      nx = p1x + (p2x - p1x) * u; nz = p1z + (p2z - p1z) * u;
+      tx = p2x - p1x; tz = p2z - p1z;
+    }
+    act.group.position.set(nx, act.spot.y, nz);
+    act.group.rotation.y = Math.atan2(tx, tz);
+    act.group.visible = true;
+    act.char.update(simTime, dt, { moving: true, speedRatio: 0.95 });
+    if (p >= 1) {
+      act.walkingIn = false;
+      act.group.rotation.y = 0;
+      act.greetTimer = 4.5;
+    }
+  } else if (st && st.state === 'on_duty') {
+    act.group.visible = true;
+    act.group.position.set(act.spot.x, act.spot.y, act.spot.z);
+    act.group.rotation.y = 0;
+    act.char.update(simTime, dt, { moving: false, speedRatio: 0 });
+  } else {
+    act.group.visible = false;
+  }
+
+  if (!act.group.visible || ui.isOpen() || adminOpen) {
+    intNpcBadgeEl.style.display = 'none';
+  } else {
+    intNpcProjVec.set(act.group.position.x, act.group.position.y + 5.1, act.group.position.z).project(camera);
+    if (intNpcProjVec.z >= -1 && intNpcProjVec.z <= 1) {
+      intNpcBadgeEl.style.display = 'block';
+      intNpcBadgeEl.style.left = `${(intNpcProjVec.x * 0.5 + 0.5) * window.innerWidth}px`;
+      intNpcBadgeEl.style.top = `${(-intNpcProjVec.y * 0.5 + 0.5) * window.innerHeight}px`;
+      intNpcBadgeEl.textContent = act.greetTimer > 0
+        ? `💬 ${act.name}: "Çok beklettim mi?"`
+        : `${act.roleLabel} · ${act.name}`;
+    } else {
+      intNpcBadgeEl.style.display = 'none';
+    }
+  }
+}
+
 // ---------- LAZY-LOADED SUB-SCENES (Built on first visit for instant Town boot!) ----------
 let expedition = null;
 let mine = null;
@@ -786,17 +935,19 @@ function rebuildJumpBar() {
   jumpBarEl.innerHTML = '';
   if (currentSceneName === 'town') {
     const jumps = [
-      { label: '🏡 Köşk & Tarla', x: 56, z: 50 },
-      { label: '🐾 Kulübe', x: 96, z: 46 },
-      { label: '💧 Şifa Gölü', x: 166, z: 62 },
-      { label: '⛲ Meydan', x: 260, z: 164 },
-      { label: '🎡 Çarkıfelek', x: 282, z: 124 },
-      { label: '⚽ Halısaha', x: 96, z: 152 },
-      { label: '🎬 Sinema', x: 66, z: 290 },
-      { label: '🎵 Amfi DJ', x: 192, z: 248 },
-      { label: '☕ Kafe', x: 392, z: 218 },
-      { label: '🔧 Garaj', x: 444, z: 126 },
-      { label: '🌉 İskele', x: 344, z: 262 },
+      { label: '🏡 Köşk & Tarla', x: 38,  z: 50  },
+      { label: '🐾 Kulübe',       x: 96,  z: 46  },
+      { label: '💧 Şifa Gölü',    x: 166, z: 62  },
+      { label: '⛲ Meydan',       x: 260, z: 164 },
+      { label: '🎡 Çarkıfelek',   x: 282, z: 124 },
+      { label: '🛒 Pazar',        x: 356, z: 103 },
+      { label: '🕹️ Oyun',         x: 345, z: 150 },
+      { label: '⚽ Halısaha',     x: 116, z: 264 },
+      { label: '🎬 Sinema',       x: 64,  z: 264 },
+      { label: '🎵 Amfi DJ',      x: 206, z: 235 },
+      { label: '☕ Kafe',         x: 356, z: 228 },
+      { label: '🔧 Garaj',        x: 444, z: 126 },
+      { label: '🌉 İskele',       x: 344, z: 262 },
     ];
     for (const j of jumps) {
       const chip = document.createElement('button');
@@ -908,6 +1059,7 @@ function switchScene(targetName, opts = {}) {
     const bId = opts.buildingId || 'homestead';
     activeInteriorId = bId;
     interior.configureInterior(bId, { garageStyle: ui.getState().garage });
+    setupInteriorNpc(bId);
     player.x = interior.EXIT_POS.x;
     player.z = interior.EXIT_POS.z - 2.2;
     player.facing = Math.PI;
@@ -1483,10 +1635,14 @@ function updateInteractionPrompt() {
             const d = Math.hypot(player.x - b.doorX, player.z - b.doorZ);
             if (d < bestDist) { bestDist = d; best = b; }
           }
+          const cabinNpc = best && best.id === 'cabin' ? npcSystem.getNpcStatus('cabin') : null;
           activeInteract = best ? {
-            text: `${best.icon} ${best.name} — ${best.actionLabel}`,
+            text: cabinNpc && cabinNpc.state === 'roaming'
+              ? `📞 ${cabinNpc.name} Geziyor — Telefon Et`
+              : `${best.icon} ${best.name} — ${best.actionLabel}`,
             action: () => {
               if (best.hasInterior) enterInterior(best.id);
+              else if (best.id === 'cabin') openVenueWithNpcCheck('cabin', () => ui.openBuilding('cabin'));
               else ui.openBuilding(best.id);
             },
           } : null;
@@ -1524,9 +1680,10 @@ function updateInteractionPrompt() {
           },
         };
       } else if (it.type === 'arcade_game') {
+        const arcNpc = npcSystem.getNpcStatus('arcade');
         activeInteract = {
-          text: it.label || '🕹️ Oyna',
-          action: () => ui.openBuilding('arcade', { initialGame: it.game }),
+          text: arcNpc && arcNpc.state === 'roaming' ? `📞 ${arcNpc.name} Geziyor — Telefon Et` : (it.label || '🕹️ Oyna'),
+          action: () => openVenueWithNpcCheck('arcade', () => ui.openBuilding('arcade', { initialGame: it.game })),
         };
       } else if (it.type === 'drive_race') {
         activeInteract = {
@@ -1540,9 +1697,11 @@ function updateInteractionPrompt() {
           }),
         };
       } else {
+        const vId = activeInteriorId || 'homestead';
+        const vNpc = npcSystem.getNpcStatus(vId);
         activeInteract = {
-          text: it.label || 'Kullan',
-          action: () => ui.openBuilding(activeInteriorId || 'homestead'),
+          text: vNpc && vNpc.state === 'roaming' ? `📞 ${vNpc.name} Geziyor — Telefon Et` : (it.label || 'Kullan'),
+          action: () => openVenueWithNpcCheck(vId, () => ui.openBuilding(vId)),
         };
       }
     }
@@ -1831,7 +1990,8 @@ function animate() {
     const eyeZ = activeSeat.z;
     const screenFrontX = 23.86;
     const screenCenterY = 13.525;
-    const screenCenterZ = 290.0;
+    const campB = BUILDINGS.find((b) => b.id === 'camp');
+    const screenCenterZ = campB?.screenZ ?? 264.0;
     const distD = Math.max(12, eyeX - screenFrontX);
     const halfFrustumH = (24.75 / (0.84 * cinemaZoom)) * 0.5;
     targetFov = Math.max(28, Math.min(84, (2 * Math.atan(halfFrustumH / distD) * 180) / Math.PI));
@@ -1874,10 +2034,10 @@ function animate() {
       camera.position.lerp(new THREE.Vector3(player.x + STUDIO_CAM_OFFSET.x, playerMesh.position.y + STUDIO_CAM_OFFSET.y, player.z + STUDIO_CAM_OFFSET.z), Math.min(1, dt * 8));
       camera.lookAt(camTarget);
     } else if (currentSceneName === 'interior') {
-      const ix = interior.INT_W * 0.5 + (player.x - interior.INT_W * 0.5) * 0.25;
-      const iz = interior.INT_H * 0.48 + (player.z - interior.INT_H * 0.5) * 0.22;
+      const ix = interior.INT_W * 0.5 + (player.x - interior.INT_W * 0.5) * 0.28;
+      const iz = interior.INT_H * 0.48 + (player.z - interior.INT_H * 0.5) * 0.24;
       camTarget.lerp(new THREE.Vector3(ix, 1.8, iz), Math.min(1, dt * 7));
-      camera.position.lerp(new THREE.Vector3(ix, 26.5, iz + 36.0), Math.min(1, dt * 7));
+      camera.position.lerp(new THREE.Vector3(ix, 31.5, iz + 42.5), Math.min(1, dt * 7));
       camera.lookAt(camTarget);
     } else {
       const off = currentSceneName === 'town' ? BASE_CAM_OFFSET : currentSceneName === 'expedition' ? EXP_CAM_OFFSET : MINE_CAM_OFFSET;
@@ -1949,6 +2109,8 @@ function animate() {
   }
 
   liveBridge.updateRemotes(simTime, dt, camera, currentSceneName, ui.isOpen() || adminOpen);
+  npcSystem.update(simTime, dt, camera, currentSceneName, (ui.isOpen() && !characterStudioOpen) || adminOpen || activeSeat?.kind === 'cinema');
+  updateInteriorNpc(simTime, dt);
 
   renderer.render(scene, camera);
   updateBuildingLabels();

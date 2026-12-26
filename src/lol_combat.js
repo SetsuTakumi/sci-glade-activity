@@ -1,4 +1,4 @@
-import * as THREE_MODULE from '../vendor/three.module.min.js?v=3d8';
+import * as THREE_MODULE from '../vendor/three.module.min.js?v=3d9';
 import {
   EXP_ARENA,
   EXP_W,
@@ -7,7 +7,7 @@ import {
   SWORD_DEFS,
   PICKAXE_DEFS,
   ORES,
-} from './planets_combat_config.js?v=3d8';
+} from './planets_combat_config.js?v=3d9';
 
 const DEFAULT_FONT = "'Inter', 'Segoe UI', system-ui, sans-serif";
 

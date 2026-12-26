@@ -5,19 +5,25 @@ export const WORLD_H = 340;
 export const INTERACT_RADIUS = 7.5;
 
 export const PLAYER_BOUNDS = {
-  minX: 19,
-  maxX: 496,
-  minZ: 19,
+  minX: 18.2,
+  maxX: 496.2,
+  minZ: 18.2,
   maxZ: 332,
 };
 
 // Soft coastline curve (land is z <= coastZ(x); sea is z > coastZ(x))
+// Extended into SW bottom-left beach starting at x = 68 (SW cinema stays dry west of x = 68)
 export function coastZ(x) {
-  if (x < 175) return 352;
-  if (x < 310) {
-    const t = (x - 175) / 135;
+  if (x < 75) return 308;
+  if (x < 185) {
+    const t = (x - 75) / 110;
     const s = 0.5 - 0.5 * Math.cos(Math.PI * t);
-    return 352 + (252 - 352) * s;
+    return 308 + (298 - 308) * s;
+  }
+  if (x < 310) {
+    const t = (x - 185) / 125;
+    const s = 0.5 - 0.5 * Math.cos(Math.PI * t);
+    return 298 + (252 - 298) * s;
   }
   if (x < 430) {
     const t = (x - 310) / 120;
@@ -26,6 +32,29 @@ export function coastZ(x) {
   }
   const t = Math.min(1, Math.max(0, (x - 430) / 90));
   return 226 + (218 - 226) * t;
+}
+
+// Diagonal Amfi DJ Sahnesi pose (angled diagonally down-left facing SE toward the sea)
+export const AMFI_POSE = { x: 218, z: 254, rotY: 0.38 };
+
+export function amfiLocalToWorld(lx, lz) {
+  const c = Math.cos(AMFI_POSE.rotY);
+  const s = Math.sin(AMFI_POSE.rotY);
+  return {
+    x: AMFI_POSE.x + lx * c + lz * s,
+    z: AMFI_POSE.z - lx * s + lz * c,
+  };
+}
+
+export function amfiWorldToLocal(wx, wz) {
+  const dx = wx - AMFI_POSE.x;
+  const dz = wz - AMFI_POSE.z;
+  const c = Math.cos(AMFI_POSE.rotY);
+  const s = Math.sin(AMFI_POSE.rotY);
+  return {
+    lx: dx * c - dz * s,
+    lz: dx * s + dz * c,
+  };
 }
 
 // Diagonal rectangular wooden pier (OBB geometry)
@@ -67,7 +96,7 @@ export const GARAGE_RACE_ROAD = {
   bx: 526,
   bz: 144,
   halfW: 5.4,
-  gateX: 498,
+  gateX: 497.5,
   gateZ: 144,
 };
 
@@ -119,21 +148,22 @@ export function isInsideLagoon(x, z, pad = 0) {
 }
 
 // 2 Meandering Turquoise Rivers flowing out from the Healing Lagoon
+// East river routes behind Belediye Binası & enters the sea to the RIGHT of Pier & Sahil Kafesi (no bridge to Pier!)
 export const RIVERS = [
   {
     id: 'river_east',
     halfW: 2.7,
     points: [
-      [196, 40],
+      [192.5, 41.5], // Slightly inside east lagoon shore so headwater has zero stone/gap
       [228, 38],
       [260, 37],     // Directly behind Belediye Binası (260, 66)!
-      [298, 42],
-      [315, 76],
-      [316.6, 115.2],// Market road bridge
-      [317.8, 149.5],// Arcade road bridge
-      [315, 190],
-      [311.5, 222.5],// Pier road bridge
-      [298, 262],    // Into the sea past coastZ(298) ~ 254
+      [318, 42],
+      [372, 58],
+      [401, 86],
+      [404.0, 111.1],// Market -> Garage road bridge
+      [408.0, 136.3],// Arcade -> Garage road bridge
+      [412, 184],
+      [416, 236],    // Into the sea RIGHT of Pier & Sahil Kafesi (coastZ(416) ~ 227.5)!
     ],
   },
   {
@@ -141,27 +171,25 @@ export const RIVERS = [
     halfW: 2.3,
     points: [
       [132, 43],
-      [130.5, 55.5], // New RED bridge east of Hayvan Kulübesi!
-      [124, 82],
-      [122, 118],
-      [125.0, 158.5],// Blacksmith-Halısaha road bridge
-      [134, 208],
-      [142.0, 265.6],// Amphitheater-Camp road bridge
-      [162, 306],
-      [184, 333],
-      [202, 349],    // Into the sea past coastZ(202) ~ 342.4
+      [130.5, 55.5], // bridge_nw_lagoon east of Hayvan Kulübesi!
+      [126, 86],
+      [126, 124],
+      [132.0, 160.0],// Blacksmith -> west meadow road bridge
+      [146, 206],
+      [158.0, 256.0],// Camp/Halısaha -> Amphitheater road bridge
+      [168, 286],
+      [176, 314],    // Into the sea past coastZ(176) ~ 303!
     ],
   },
 ];
 
-// 6 Arched Stone & Timber Walkable Footbridges mathematically aligned to EVERY road-river crossing
+// 5 Arched Stone & Timber Walkable Footbridges mathematically aligned to EVERY road-river crossing
 export const BRIDGES = [
   { id: 'bridge_nw_lagoon',   x: 130.5, z: 55.5,  angle: 0.11,  len: 10.6, halfW: 4.7, archH: 0.82 },
-  { id: 'bridge_west_smith',  x: 125.0, z: 158.5, angle: 0.185, len: 10.6, halfW: 4.7, archH: 0.80 },
-  { id: 'bridge_sw_camp',     x: 142.0, z: 265.6, angle: -0.54, len: 10.8, halfW: 4.8, archH: 0.82 },
-  { id: 'bridge_east_market', x: 316.6, z: 115.2, angle: -0.41, len: 10.8, halfW: 4.7, archH: 0.84 },
-  { id: 'bridge_east_main',   x: 317.8, z: 149.5, angle: 0.02,  len: 10.8, halfW: 4.8, archH: 0.86 },
-  { id: 'bridge_east_se',     x: 311.5, z: 222.5, angle: 0.98,  len: 11.4, halfW: 4.8, archH: 0.85 },
+  { id: 'bridge_west_smith',  x: 132.0, z: 160.0, angle: 0.18,  len: 10.8, halfW: 4.7, archH: 0.80 },
+  { id: 'bridge_sw_camp',     x: 158.0, z: 256.0, angle: 0.24,  len: 11.0, halfW: 4.8, archH: 0.82 },
+  { id: 'bridge_east_market', x: 404.0, z: 111.1, angle: 0.26,  len: 10.8, halfW: 4.8, archH: 0.84 },
+  { id: 'bridge_east_main',   x: 408.0, z: 136.3, angle: -0.32, len: 10.8, halfW: 4.8, archH: 0.86 },
 ];
 
 export function distToSegment(px, pz, ax, az, bx, bz) {
@@ -209,16 +237,19 @@ export function getBridgeAt(x, z, pad = 0) {
   return null;
 }
 
-// Spacious 50-plot furrowed farm (10 cols × 5 rows = 50) — left edge (x=21) aligned flush with Homestead!
-// Leaves a spacious 13u walkable lane (z: 43..56) between Homestead and Farm.
+// Spacious 50-plot furrowed farm (10 cols × 5 rows = 50) — aligned flush with 46u-wide Homestead (x: 21..67)!
+// Shifted slightly further South to z=78, leaving a spacious courtyard & road lane (z: 43..66).
 export const FARM_PLOT = {
   x: 44,
-  z: 68,
+  z: 78,
   w: 46,
   d: 24,
   cols: 10,
   rows: 5,
 };
+
+const _amfiDjSpot = amfiLocalToWorld(0, -16.5);
+const _amfiDoor = amfiLocalToWorld(0, -21.5);
 
 // All town buildings & landmarks (homestead, townhall, blacksmith, market, arcade, garage, cafe have 3D walkable interiors!)
 export const BUILDINGS = [
@@ -226,59 +257,60 @@ export const BUILDINGS = [
   { id: 'fountain',     name: 'Merkez Çeşme',        icon: '⛲', x: 260, z: 148, w: 12, d: 12, doorX: 260, doorZ: 156,   roof: '#8ec5d6', wall: '#e8e0cf', hasInterior: false, actionLabel: 'Dilek At' },
   { id: 'questboard',   name: 'Günlük Görevler',     icon: '📜', x: 238, z: 116, w: 8,  d: 6,  doorX: 238, doorZ: 121,   roof: '#8f6b47', wall: '#e9dcc5', hasInterior: false, actionLabel: 'Görev Tablosu' },
   { id: 'wheel',        name: 'Günlük Çarkıfelek',   icon: '🎡', x: 282, z: 116, w: 7,  d: 6,  doorX: 282, doorZ: 121,   roof: '#d96b6b', wall: '#f7efe0', hasInterior: false, actionLabel: 'Çarkıfeleği Çevir' },
-  { id: 'homestead',    name: 'Çiftlik Köşkü & Evim',icon: '🏡', x: 37,  z: 30,  w: 32, d: 22, doorX: 37,  doorZ: 43,    roof: '#b56357', wall: '#f2dfb8', hasInterior: true,  actionLabel: 'Eve Gir' },
+  { id: 'homestead',    name: 'Çiftlik Köşkü & Evim',icon: '🏡', x: 44,  z: 31,  w: 46, d: 23, doorX: 34,  doorZ: 44,    roof: '#b56357', wall: '#f2dfb8', hasInterior: true,  actionLabel: 'Eve Gir' },
   { id: 'cabin',        name: 'Hayvan Kulübesi',     icon: '🐾', x: 96,  z: 32,  w: 13, d: 11, doorX: 96,  doorZ: 40,    roof: '#9e7452', wall: '#e6d5b8', hasInterior: false, actionLabel: 'Yoldaşlar & Kulübe' },
-  { id: 'halisaha',     name: 'Halısaha (1v1)',      icon: '⚽', x: 68,  z: 152, w: 38, d: 24, doorX: 90,  doorZ: 152,   roof: '#3e8c52', wall: '#6b7e6d', hasInterior: false, actionLabel: 'Maça Gir (Kafa Topu)' },
+  { id: 'halisaha',     name: 'Halısaha (1v1)',      icon: '⚽', x: 116, z: 282, w: 38, d: 24, doorX: 116, doorZ: 267,   roof: '#3e8c52', wall: '#6b7e6d', hasInterior: false, actionLabel: 'Maça Gir (Kafa Topu)' },
   { id: 'blacksmith',   name: 'Demirci',             icon: '🔨', x: 166, z: 156, w: 24, d: 18, doorX: 166, doorZ: 168,   roof: '#5e5b58', wall: '#e3dcd0', hasInterior: true,  actionLabel: 'Atölyeye Gir' },
-  { id: 'camp',         name: 'Kamp & Dev Sinema',   icon: '🏕️', x: 64,  z: 290, w: 92, d: 74, screenX: 23.5, screenZ: 290, screenRotY: Math.PI * 0.5, fireX: 74, fireZ: 290, doorX: 70, doorZ: 290, roof: '#c78a4e', wall: '#efe2cb', hasInterior: false, actionLabel: 'Kamp & YouTube Sinema' },
-  { id: 'amphitheater', name: 'Amfi DJ Sahnesi',     icon: '🎵', x: 192, z: 252, w: 74, d: 48, doorX: 192, doorZ: 231,   djSpotX: 192, djSpotZ: 235.5, djSpotY: 1.38, roof: '#6e5f8f', wall: '#ebe2d0', hasInterior: false, actionLabel: 'DJ Sahnesi & Müzik' },
+  { id: 'camp',         name: 'Kamp & Dev Sinema',   icon: '🏕️', x: 48,  z: 264, w: 62, d: 52, screenX: 23.5, screenZ: 264, screenRotY: Math.PI * 0.5, fireX: 33.8, fireZ: 264, doorX: 64, doorZ: 264, roof: '#c78a4e', wall: '#efe2cb', hasInterior: false, actionLabel: 'Kamp & YouTube Sinema' },
+  { id: 'amphitheater', name: 'Amfi DJ Sahnesi',     icon: '🎵', x: AMFI_POSE.x, z: AMFI_POSE.z, rotY: AMFI_POSE.rotY, w: 74, d: 48, doorX: _amfiDoor.x, doorZ: _amfiDoor.z, djSpotX: _amfiDjSpot.x, djSpotZ: _amfiDjSpot.z, djSpotY: 1.38, roof: '#6e5f8f', wall: '#ebe2d0', hasInterior: false, actionLabel: 'DJ Sahnesi & Müzik' },
   { id: 'market',       name: 'Pazar',               icon: '🛒', x: 356, z: 86,  w: 28, d: 18, doorX: 356, doorZ: 98,    roof: '#5b7d94', wall: '#f2ede2', hasInterior: true,  actionLabel: 'Pazara Gir' },
   { id: 'arcade',       name: 'Oyun Salonu',         icon: '🕹️', x: 364, z: 150, w: 26, d: 18, doorX: 349, doorZ: 150,   roof: '#68548c', wall: '#e7e0ec', hasInterior: true,  actionLabel: 'Oyun Salonuna Gir' },
   { id: 'garage',       name: 'Araba Garajı',        icon: '🔧', x: 462, z: 118, w: 32, d: 22, doorX: 444, doorZ: 122,   carStartX: 462, carStartZ: 120, roof: '#4d6575', wall: '#dfd8cd', hasInterior: true, actionLabel: 'Garaja Gir & Modifiye' },
-  { id: 'cafe',         name: 'Sahil Kafesi',        icon: '☕', x: 392, z: 204, w: 28, d: 19, doorX: 392, doorZ: 213.2, roof: '#b8845a', wall: '#f5ecd9', hasInterior: true,  actionLabel: 'Kafeye Gir' },
+  { id: 'cafe',         name: 'Sahil Kafesi',        icon: '☕', x: 356, z: 214, w: 28, d: 19, doorX: 356, doorZ: 223.2, roof: '#b8845a', wall: '#f5ecd9', hasInterior: true,  actionLabel: 'Kafeye Gir' },
 ];
 
-// Road segments extending smoothly to every building door & crossing the 4 arched footbridges
+// Road segments extending smoothly to every building door & crossing the 5 arched footbridges
 export const ROADS = [
   // Plaza to Townhall (North)
   { ax: 260, az: 148, bx: 260, bz: 77,  halfW: 6.2 },
   // Plaza to Market (NE) — stays south of compact Wheel (282, 116)
   { ax: 278, az: 132, bx: 356, bz: 98,  halfW: 4.8 },
-  // Market to Garage pedestrian entrance (East)
+  // Market to Garage pedestrian entrance (East, over bridge_east_market at 404.0, 111.1)
   { ax: 356, az: 98,  bx: 444, bz: 122, halfW: 4.8 },
-  // Plaza to Arcade (East, over bridge_east_main at x=317.8, z=149)
+  // Plaza to Arcade (East — NO river crossing anymore!)
   { ax: 286, az: 149, bx: 349, bz: 150, halfW: 5.0 },
-  // Arcade to Garage pedestrian entrance
+  // Arcade to Garage pedestrian entrance (over bridge_east_main at 408.0, 136.3)
   { ax: 374, az: 148, bx: 444, bz: 124, halfW: 4.6 },
-  // Arcade to Cafe stairs (SE)
-  { ax: 358, az: 156, bx: 392, bz: 216, halfW: 4.8 },
-  // Plaza to Pier entrance (SE, over bridge_east_se at x=311.5, z=204)
+  // Arcade to Cafe stairs (SE — NO river crossing!)
+  { ax: 354, az: 158, bx: 356, bz: 226, halfW: 4.8 },
+  // Plaza to Pier entrance (SE — ZERO river / ZERO bridge needed!)
   { ax: 276, az: 170, bx: 326, bz: 244, halfW: 5.0 },
-  // Cafe to Pier
-  { ax: 392, az: 216, bx: 332, bz: 242, halfW: 4.6 },
+  // Cafe to Pier (short waterfront stroll!)
+  { ax: 356, az: 226, bx: 332, bz: 242, halfW: 4.6 },
   // Plaza NW to Healing Lagoon stepping stones (166, 58)
   { ax: 242, az: 132, bx: 166, bz: 60,  halfW: 4.6 },
-  // Lagoon shore to Hayvan Kulübesi & top-left Homestead (over new RED bridge_nw_lagoon at 130.5, 55.5)
+  // Lagoon shore to Hayvan Kulübesi & top-left 46u Homestead (over bridge_nw_lagoon at 130.5, 55.5)
   { ax: 166, az: 60.0, bx: 135, bz: 56.0, halfW: 4.4 },
   { ax: 135, az: 56.0, bx: 126, bz: 55.0, halfW: 4.4 },
   { ax: 126, az: 55.0, bx: 96,  bz: 46.5, halfW: 4.3 },
-  { ax: 96,  az: 46.5, bx: 37,  bz: 43.5, halfW: 4.6 },
-  // Walkable lane between Homestead & 50-plot Farm down to Halısaha!
-  { ax: 37,  az: 46,  bx: 74,  bz: 54,  halfW: 4.2 },
-  { ax: 74,  az: 54,  bx: 74,  bz: 136, halfW: 4.5 },
-  { ax: 74,  az: 136, bx: 90,  bz: 152, halfW: 4.5 },
+  { ax: 96,  az: 46.5, bx: 34,  bz: 45.0, halfW: 4.6 },
+  // Walkable courtyard lane between Homestead & shifted 50-plot Farm (z: 78) down to west meadow
+  { ax: 34,  az: 46,  bx: 76,  bz: 55,  halfW: 4.2 },
+  { ax: 76,  az: 55,  bx: 76,  bz: 156, halfW: 4.5 },
   // Plaza to Blacksmith (SW)
   { ax: 234, az: 154, bx: 166, bz: 168, halfW: 4.8 },
-  // Blacksmith to Halısaha (over bridge_west_smith at x=125, z=158)
-  { ax: 154, az: 164, bx: 90,  bz: 152, halfW: 4.5 },
-  // Blacksmith to Wider Amphitheater (South)
-  { ax: 166, az: 168, bx: 192, bz: 231, halfW: 4.8 },
-  // Plaza SW directly to Amphitheater
-  { ax: 244, az: 172, bx: 204, bz: 231, halfW: 4.8 },
-  // Amphitheater to bottom-left 32-seat Cinema (stops at east/north clearing edge)
-  { ax: 158, az: 256, bx: 84,  bz: 286, halfW: 5.0 },
-  // Halısaha down to bottom-left Cinema
-  { ax: 82,  az: 166, bx: 74,  bz: 264, halfW: 4.4 },
+  // Blacksmith to west lane & road (over bridge_west_smith at 132.0, 160.0)
+  { ax: 166, az: 168, bx: 76,  bz: 156, halfW: 4.5 },
+  // Blacksmith to diagonal Amphitheater
+  { ax: 166, az: 168, bx: _amfiDoor.x, bz: _amfiDoor.z, halfW: 4.8 },
+  // Plaza SW directly to diagonal Amphitheater
+  { ax: 244, az: 172, bx: _amfiDoor.x, bz: _amfiDoor.z, halfW: 4.8 },
+  // Amphitheater over bridge_sw_camp (158.0, 256.0) to Halısaha (116, 267) & Cinema (64, 264)
+  { ax: _amfiDoor.x, az: _amfiDoor.z, bx: 158, bz: 256, halfW: 4.8 },
+  { ax: 158, az: 256, bx: 116, bz: 267, halfW: 4.8 },
+  { ax: 116, az: 267, bx: 64,  bz: 264, halfW: 4.8 },
+  // West lane down to Dev Sinema & Halısaha
+  { ax: 76,  az: 156, bx: 76,  bz: 262, halfW: 4.4 },
 ];
 
 export function isPlazaWallGap(angle) {
@@ -332,15 +364,16 @@ function computeCenteredPlazaBenches() {
   });
 }
 
+// 32 Cinema seats sitting directly on flat dirt ground (NO green terrace blocks!)
 const CINEMA_SEATS = [];
-const CINEMA_Z_OFFS = [-15.8, -11.5, -7.2, -2.9, 2.9, 7.2, 11.5, 15.8];
+const CINEMA_Z_OFFS = [-14.4, -10.4, -6.4, -2.4, 2.4, 6.4, 10.4, 14.4];
 for (let row = 0; row < 4; row++) {
-  const x = Math.round((42.5 + row * 5.2) * 10) / 10; // 42.5, 47.7, 52.9, 58.1 (close to screen at x=23.5!)
-  const floorY = Math.round((0.45 + row * 0.65) * 100) / 100; // 0.45, 1.10, 1.75, 2.40
-  const y = Math.round((floorY + 0.72) * 100) / 100;
+  const x = Math.round((43.0 + row * 5.0) * 10) / 10; // 43.0, 48.0, 53.0, 58.0 (campfire sits at x=33.8 between screen & row 1!)
+  const floorY = 0.06;
+  const y = 0.78;
   for (let col = 0; col < 8; col++) {
     const zOff = CINEMA_Z_OFFS[col];
-    const z = Math.round((290 + zOff) * 10) / 10;
+    const z = Math.round((264 + zOff) * 10) / 10;
     CINEMA_SEATS.push({
       id: `cin_${row * 8 + col + 1}`,
       x,
@@ -349,26 +382,42 @@ for (let row = 0; row < 4; row++) {
       floorY,
       row,
       lookX: 23.5,
-      lookZ: Math.round((290 + zOff * 0.65) * 10) / 10,
+      lookZ: Math.round((264 + zOff * 0.65) * 10) / 10,
       kind: 'cinema',
     });
   }
 }
 
-export const CAMP_SEATS = [
-  ...CINEMA_SEATS, // 32 Cinema seats (4 rows × 8)!
+// Diagonal Amphitheater local seat positions transformed into world coords via AMFI_POSE
+const DJ_LOCAL_SEATS = [
+  { id: 'dj_1',  lx: -24, lz: 1,  y: 0.78 },
+  { id: 'dj_2',  lx: -12, lz: 4,  y: 0.78 },
+  { id: 'dj_3',  lx: 0,   lz: 5,  y: 0.78 },
+  { id: 'dj_4',  lx: 12,  lz: 4,  y: 0.78 },
+  { id: 'dj_5',  lx: 24,  lz: 1,  y: 0.78 },
+  { id: 'dj_6',  lx: -27, lz: 9,  y: 1.24 },
+  { id: 'dj_7',  lx: -14, lz: 12, y: 1.24 },
+  { id: 'dj_8',  lx: 0,   lz: 13, y: 1.24 },
+  { id: 'dj_9',  lx: 14,  lz: 12, y: 1.24 },
+  { id: 'dj_10', lx: 27,  lz: 9,  y: 1.24 },
+];
 
-  // Wider open-air DJ Amphitheater seats (2 curved grass-grounded tiers facing (192, 235.5))
-  { id: 'dj_1',  x: 168, z: 253, y: 0.78, lookX: 192, lookZ: 235.5, kind: 'dj' },
-  { id: 'dj_2',  x: 180, z: 256, y: 0.78, lookX: 192, lookZ: 235.5, kind: 'dj' },
-  { id: 'dj_3',  x: 192, z: 257, y: 0.78, lookX: 192, lookZ: 235.5, kind: 'dj' },
-  { id: 'dj_4',  x: 204, z: 256, y: 0.78, lookX: 192, lookZ: 235.5, kind: 'dj' },
-  { id: 'dj_5',  x: 216, z: 253, y: 0.78, lookX: 192, lookZ: 235.5, kind: 'dj' },
-  { id: 'dj_6',  x: 165, z: 261, y: 1.24, lookX: 192, lookZ: 235.5, kind: 'dj' },
-  { id: 'dj_7',  x: 178, z: 264, y: 1.24, lookX: 192, lookZ: 235.5, kind: 'dj' },
-  { id: 'dj_8',  x: 192, z: 265, y: 1.24, lookX: 192, lookZ: 235.5, kind: 'dj' },
-  { id: 'dj_9',  x: 206, z: 264, y: 1.24, lookX: 192, lookZ: 235.5, kind: 'dj' },
-  { id: 'dj_10', x: 219, z: 261, y: 1.24, lookX: 192, lookZ: 235.5, kind: 'dj' },
+export const CAMP_SEATS = [
+  ...CINEMA_SEATS, // 32 Cinema seats (4 rows × 8) on flat dirt ground!
+
+  // Wider diagonal open-air DJ Amphitheater seats facing the rotated DJ booth
+  ...DJ_LOCAL_SEATS.map((s) => {
+    const wp = amfiLocalToWorld(s.lx, s.lz);
+    return {
+      id: s.id,
+      x: wp.x,
+      z: wp.z,
+      y: s.y,
+      lookX: _amfiDjSpot.x,
+      lookZ: _amfiDjSpot.z,
+      kind: 'dj',
+    };
+  }),
 
   // 4 Mathematically Centered Plaza Ring Wall Benches + 2 Off-Road Scenic Benches
   ...computeCenteredPlazaBenches(),
@@ -376,33 +425,30 @@ export const CAMP_SEATS = [
   { id: 'bench_river',  x: 304.0, z: 152.0, y: 0.80, lookX: 318.0, lookZ: 152.0, kind: 'bench' },
 ];
 
-// Soft-feathered dirt yards (NO amphitheater apron so grass stays natural!)
+// Soft-feathered dirt yards (compact cinema dirt apron so corners grow lush 3D grass!)
 export const DIRT_APRONS = [
   { x: 166, z: 169, rx: 14.5, rz: 9.0 },  // Blacksmith front yard
-  { x: 37,  z: 45,  rx: 13.0, rz: 6.2 },  // Homestead front porch apron
+  { x: 34,  z: 46,  rx: 14.5, rz: 6.4 },  // Homestead front porch apron
   { x: 96,  z: 42,  rx: 10.0, rz: 5.4 },  // Hayvan Kulübesi approach apron
-  { x: 56,  z: 290, rx: 32.0, rz: 27.0 }, // Bottom-left rotated 32-seat cinema yard
+  { x: 47,  z: 264, rx: 18.5, rz: 18.0 }, // Compact cinema dirt clearing (corners stay grassy!)
   { x: 356, z: 100, rx: 12.0, rz: 6.0 },  // Market stalls apron
   { x: 444, z: 124, rx: 9.5,  rz: 8.5 },  // Garage pedestrian driveway apron
-  { x: 392, z: 216, rx: 9.5,  rz: 5.5 },  // Cafe front stairs apron
+  { x: 356, z: 226, rx: 9.5,  rz: 5.5 },  // Cafe front stairs apron
 ];
 
-// Low decorative stone walls & open-gated accents (keeps farm lane 100% open!)
+// Low decorative stone walls & open-gated accents (hall_l_wall & hall_r_wall removed!)
 export const WALLS = [
-  { id: 'hall_l_wall',  x: 230, z: 66,   w: 16, d: 2.2, h: 3.0, style: 'stone' },
-  { id: 'hall_r_wall',  x: 290, z: 66,   w: 16, d: 2.2, h: 3.0, style: 'stone' },
   { id: 'smith_fence',  x: 147, z: 156,  w: 1.6, d: 15, h: 2.2, style: 'fence' },
   { id: 'market_wall',  x: 380, z: 85,   w: 14, d: 2.2, h: 2.9, style: 'stone' },
-  { id: 'sw_cliff_w',   x: 26,  z: 329,  w: 12, d: 5.5, h: 4.5, style: 'rock' },
   { id: 'ne_rock',      x: 472, z: 54,   w: 18, d: 12, h: 4.2, style: 'rock' },
 ];
 
-// Custom rustic timber fences matching the exact user-drawn layout around Farm & Hayvan Kulübesi
+// Custom rustic timber fences matching the exact user-drawn layout around shifted Farm (z=78) & Hayvan Kulübesi
 export const CUSTOM_FENCES = [
   // L-fence along bottom (South) & right (East) edges of the 50-plot Farm
-  { id: 'farm_south_fence',      ax: 17.5,  az: 81.4, bx: 68.6,  bz: 81.4 },
-  { id: 'farm_east_fence',       ax: 68.6,  az: 81.4, bx: 68.6,  bz: 56.0 },
-  // Purple fence south of the kennel road connecting into the SW post of the new RED bridge (125.6, 59.4)
+  { id: 'farm_south_fence',      ax: 17.0,  az: 91.4, bx: 68.8,  bz: 91.4 },
+  { id: 'farm_east_fence',       ax: 68.8,  az: 91.4, bx: 68.8,  bz: 65.5 },
+  // Purple fence south of the kennel road connecting into the SW post of bridge_nw_lagoon (125.6, 59.4)
   { id: 'kennel_purple_fence_a', ax: 80.5,  az: 54.0, bx: 113.5, bz: 54.6 },
   { id: 'kennel_purple_fence_b', ax: 113.5, az: 54.6, bx: 125.6, bz: 59.4 },
 ];
@@ -429,6 +475,16 @@ export function isRoadOrPlaza(x, z, pad = 0) {
 
 export function isBuildingFootprint(x, z, pad = 0) {
   for (const b of BUILDINGS) {
+    if (b.id === 'camp') {
+      // Only clear the inner screen & seating dirt box so corners around Dev Sinema grow lush 3D grass!
+      if (x >= 20 - pad && x <= 62 + pad && z >= 245 - pad && z <= 283 + pad) return true;
+      continue;
+    }
+    if (b.id === 'amphitheater') {
+      const { lx, lz } = amfiWorldToLocal(x, z);
+      if (Math.abs(lx) <= 33 + pad && lz >= -23 - pad && lz <= 16.5 + pad) return true;
+      continue;
+    }
     if (
       x >= b.x - b.w * 0.5 - pad &&
       x <= b.x + b.w * 0.5 + pad &&
@@ -477,7 +533,7 @@ export function isSeaWater(x, z) {
   return z > coastZ(x);
 }
 
-// Smooth walkable ground elevation for stairs, pier, DJ stage, cafe porch & arched river footbridges!
+// Smooth walkable ground elevation for stairs, pier, diagonal DJ stage, cafe porch & arched river footbridges!
 export function getTownWalkHeight(x, z) {
   if (isOnPier(x, z)) return 1.12;
 
@@ -488,50 +544,34 @@ export function getTownWalkHeight(x, z) {
     return 0.06 + brHit.bridge.archH * Math.cos(t * Math.PI * 0.5);
   }
 
-  // DJ Amphitheater wide stage deck (w:26, d:8.4 centered at 192, 235.5) + front/rear stairs!
-  if (Math.abs(x - 192) <= 12.6 && z >= 231.5 && z <= 239.5) return 1.38;
-  if (Math.abs(x - 192) <= 4.8 && z > 239.5 && z <= 243.0) {
-    const t = (z - 239.5) / 3.5;
-    return 1.38 + (0.06 - 1.38) * t;
-  }
-  if (Math.abs(x - 192) <= 4.8 && z >= 228.0 && z < 231.5) {
-    const t = (z - 228.0) / 3.5;
-    return 0.06 + (1.38 - 0.06) * t;
-  }
-
-  // Sahil Kafesi front wooden veranda & steps!
-  if (Math.abs(x - 392) <= 11.5 && z >= 209.5 && z <= 216.5) {
-    if (z <= 213.5) return 0.86;
-    const t = (216.5 - z) / 3.0;
-    return 0.06 + (0.86 - 0.06) * t;
-  }
-
-  // 4-tier terraced grass open-air cinema seating (x: 38.0..64.5, z: 270.0..310.0)
-  if (x >= 38.0 && x <= 64.5 && z >= 270.0 && z <= 310.0) {
-    const zEdge = Math.min(z - 270.0, 310.0 - z);
-    const zBlend = Math.min(1, Math.max(0, zEdge / 2.2));
-    let h = 0.06;
-    if (x < 40.0) {
-      h = 0.06 + ((x - 38.0) / 2.0) * (0.45 - 0.06);
-    } else if (x <= 60.6) {
-      const rowIdx = Math.min(3, Math.max(0, Math.floor((x - 40.0) / 5.2)));
-      const rowStart = 40.0 + rowIdx * 5.2;
-      const frac = (x - rowStart) / 5.2;
-      const curY = 0.45 + rowIdx * 0.65;
-      const nextY = rowIdx < 3 ? curY + 0.65 : curY;
-      h = frac > 0.82 && rowIdx < 3 ? curY + ((frac - 0.82) / 0.18) * (nextY - curY) : curY;
-    } else {
-      h = 2.40 + ((x - 60.6) / (64.5 - 60.6)) * (0.06 - 2.40);
+  // Diagonal DJ Amphitheater wide stage deck (local w:26, d:8.4 centered at lx=0, lz=-16.5) + front/rear stairs!
+  {
+    const { lx, lz } = amfiWorldToLocal(x, z);
+    if (Math.abs(lx) <= 12.6 && lz >= -20.5 && lz <= -12.5) return 1.38;
+    if (Math.abs(lx) <= 4.8 && lz > -12.5 && lz <= -9.0) {
+      const t = (lz - -12.5) / 3.5;
+      return 1.38 + (0.06 - 1.38) * t;
     }
-    return 0.06 + (h - 0.06) * zBlend;
+    if (Math.abs(lx) <= 4.8 && lz >= -24.0 && lz < -20.5) {
+      const t = (lz - -24.0) / 3.5;
+      return 0.06 + (1.38 - 0.06) * t;
+    }
+  }
+
+  // Sahil Kafesi front wooden veranda & steps (dynamic based on cafe BUILDING coords!)
+  const cafeB = BUILDINGS.find((b) => b.id === 'cafe');
+  if (cafeB && Math.abs(x - cafeB.x) <= 11.5 && z >= cafeB.z + 5.5 && z <= cafeB.z + 12.5) {
+    if (z <= cafeB.z + 9.5) return 0.86;
+    const t = (cafeB.z + 12.5 - z) / 3.0;
+    return 0.06 + (0.86 - 0.06) * t;
   }
 
   return 0.06;
 }
 
-// Free 2D sea navigation collision check for Town Sandal boat
+// Free 2D sea navigation collision check for Town Sandal boat (extended SW coast!)
 export function isTownBoatBlocked(x, z, radius = 3.8) {
-  if (x < 200 || x > WORLD_W - 14 || z < 210 || z > WORLD_H - 10) return true;
+  if (x < 85 || x > WORLD_W - 14 || z < 210 || z > WORLD_H - 10) return true;
   if (z <= coastZ(x) + radius + 1.5) return true;
   const { u, v } = pierUV(x, z);
   if (u >= -0.05 && u <= 1.06 && Math.abs(v) <= PIER_HW + radius + 0.6) return true;
@@ -543,16 +583,15 @@ export function isBlockedForPlayer(x, z, radius = 1.6) {
   if (x < PLAYER_BOUNDS.minX || x > PLAYER_BOUNDS.maxX || z < PLAYER_BOUNDS.minZ || z > PLAYER_BOUNDS.maxZ) {
     return true;
   }
-  // Prevent squeezing behind/left of top-left Homestead
-  if (x < 54 && z < 39) return true;
-  // Car-only eastern race road past Garage exit turn
-  if (x > 480 && Math.abs(z - GARAGE_RACE_ROAD.az) < 8) return true;
-  if (x < 33 && z > 325) return true;
+  // Prevent squeezing behind top-left widened Homestead
+  if (x < 68 && z < 21) return true;
+  // SW cinema fence line
+  if (x < 74 && z > 302.8) return true;
 
   // Sea water unless on the diagonal wooden pier
   if (isSeaWater(x, z) && !isOnPier(x, z)) return true;
 
-  // Meandering rivers blocked UNLESS walking over one of the 6 arched footbridges!
+  // Meandering rivers blocked UNLESS walking over one of the 5 arched footbridges!
   if (isInsideRiver(x, z, -0.3) && !getBridgeAt(x, z, 0.9)) return true;
 
   // Circular Plaza Stone Wall (open wherever a road intersects!)
@@ -577,20 +616,20 @@ export function isBlockedForPlayer(x, z, radius = 1.6) {
       continue;
     }
     if (b.id === 'camp') {
-      if (x > 19.5 && x < 27.0 && z > 265.0 && z < 315.0) return true;
+      if (x > 19.5 && x < 27.0 && z > 239.0 && z < 289.0) return true;
       if (Math.hypot(x - b.fireX, z - b.fireZ) < 2.6 + radius * 0.6) return true;
       continue;
     }
     if (b.id === 'amphitheater') {
+      const { lx, lz } = amfiWorldToLocal(x, z);
       // Block vertical non-stair edges of stage box so player walks UP the wide front/rear stairs!
-      if (x > 178.5 && x < 205.5 && z > 231.0 && z < 240.0) {
-        const onDeck = Math.abs(x - 192) <= 12.2 && z >= 231.8 && z <= 239.2;
-        const onStair = Math.abs(x - 192) <= 4.6;
+      if (Math.abs(lx) < 13.5 && lz > -21.0 && lz < -12.0) {
+        const onDeck = Math.abs(lx) <= 12.2 && lz >= -20.2 && lz <= -12.8;
+        const onStair = Math.abs(lx) <= 4.6;
         if (!onDeck && !onStair) return true;
       }
-      // Speaker towers
-      if (x > 171 && x < 176 && z > 232 && z < 239) return true;
-      if (x > 208 && x < 213 && z > 232 && z < 239) return true;
+      // Speaker towers in local coords (lx: ±18.5)
+      if (Math.abs(lx) > 16.0 && Math.abs(lx) < 21.0 && lz > -20.0 && lz < -13.0) return true;
       continue;
     }
     if (b.id === 'cabin') {
@@ -599,8 +638,8 @@ export function isBlockedForPlayer(x, z, radius = 1.6) {
       continue;
     }
     if (b.id === 'cafe') {
-      // Allow walking up front veranda stairs (z: 210..216) right to the cafe door!
-      if (x > b.x - b.w * 0.44 - radius && x < b.x + b.w * 0.44 + radius && z > b.z - b.d * 0.28 - radius && z <= 209.5) {
+      // Allow walking up front veranda stairs (z: b.z + 5.5 .. b.z + 12.5) right to the cafe door!
+      if (x > b.x - b.w * 0.44 - radius && x < b.x + b.w * 0.44 + radius && z > b.z - b.d * 0.28 - radius && z <= b.z + 5.5) {
         return true;
       }
       continue;

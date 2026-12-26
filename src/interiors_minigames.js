@@ -1,5 +1,5 @@
 // Self-contained Layered 2.5D Interiors & Interactive Minigames Overlay Module for SCI Glade
-import { BUILDINGS } from './config.js?v=3d8';
+import { BUILDINGS } from './config.js?v=3d9';
 
 const STYLE_TAG_ID = 'sci-glade-interiors-minigames-css';
 
@@ -1606,8 +1606,7 @@ export function createInteriorsAndMinigames({
   // 2. ARABA GARAJI + PLAYABLE DRAG / SOKAK YARIŞI
   // ============================================================================
   function renderGarage() {
-    mountInteriorLayerToggles();
-    mountLayeredInteriorCanvas(bodyEl, 'garage');
+    layersEl.innerHTML = '';
 
     const controlsWrap = document.createElement('div');
     controlsWrap.className = 'sci-im-grid-2';
@@ -2566,8 +2565,7 @@ export function createInteriorsAndMinigames({
   // 6. OYUN SALONU (LAYERED 2.5D ARCADE + 5 PLAYABLE QUICK GAMES)
   // ============================================================================
   function renderArcade(initialGame = null) {
-    mountInteriorLayerToggles();
-    mountLayeredInteriorCanvas(bodyEl, 'arcade');
+    layersEl.innerHTML = '';
 
     const tabs = [
       { id: 'bj',   label: '🃏 Blackjack' },
@@ -3045,12 +3043,7 @@ export function createInteriorsAndMinigames({
       });
 
       if (tab === 'house') {
-        mountInteriorLayerToggles();
-        const prevLen = activeCleanupFns.length;
-        mountLayeredInteriorCanvas(content, 'house');
-        if (activeCleanupFns.length > prevLen) {
-          localCleanup = activeCleanupFns.pop();
-        }
+        layersEl.innerHTML = '';
 
         const card = document.createElement('div');
         card.className = 'sci-im-card';
@@ -3185,8 +3178,7 @@ export function createInteriorsAndMinigames({
   }
 
   function renderCafe() {
-    mountInteriorLayerToggles();
-    mountLayeredInteriorCanvas(bodyEl, 'cafe');
+    layersEl.innerHTML = '';
 
     const items = [
       { name: 'Türk Kahvesi', price: 45, msg: 'Közde Türk kahvesi hazır.' },
@@ -3752,8 +3744,43 @@ export function createInteriorsAndMinigames({
     setState(fresh);
   }
 
+  function openNpcCallPrompt(npcStatus, onCallClick = () => {}) {
+    runActiveCleanups();
+    csLayer.classList.remove('is-open');
+    state.openId = `npc_call_${npcStatus.id}`;
+    bodyEl.innerHTML = '';
+    layersEl.innerHTML = '';
+    modalEl.classList.remove('theme-parchment');
+    iconEl.textContent = '📞';
+    titleEl.textContent = `${npcStatus.name} — Dükkan Dışında`;
+    subEl.textContent = npcStatus.roleLabel;
+
+    const card = document.createElement('div');
+    card.className = 'sci-im-card';
+    card.style.cssText = 'text-align:center;padding:28px 20px;display:flex;flex-direction:column;align-items:center;gap:14px;';
+    card.innerHTML = `
+      <div style="font-size:44px;line-height:1;">📞</div>
+      <div style="font-size:16px;font-weight:700;">${npcStatus.name} şu an kasabada geziyor!</div>
+      <div style="font-size:13px;opacity:0.82;max-width:380px;">
+        Dükkan tezgahındaki telefondan arayabilirsin. Birazdan kapıdan girip tezgaha geçecek.
+      </div>
+      <div style="display:flex;gap:10px;">
+        <button class="sci-im-btn accent-emerald" data-npc-call>📞 Telefon Et</button>
+        <button class="sci-im-btn secondary" data-npc-wait>Beklemeden Kapat</button>
+      </div>
+    `;
+    card.querySelector('[data-npc-call]').addEventListener('click', () => {
+      closeAll();
+      onCallClick();
+    });
+    card.querySelector('[data-npc-wait]').addEventListener('click', closeAll);
+    bodyEl.appendChild(card);
+    backdrop.classList.add('is-open');
+  }
+
   return {
     openBuilding,
+    openNpcCallPrompt,
     openCharacterCreator,
     closeAll,
     isOpen,

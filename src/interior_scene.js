@@ -1,18 +1,20 @@
 // Walkable 3D Tiny Glade Cutaway Room Interiors for SCI Glade 2.5D
 // Exports buildInteriorScene(THREE, textures) covering all 7 enterable Town buildings.
 
-export const INT_W = 34;
-export const INT_H = 24;
-export const EXIT_POS = { x: 17, z: 21.5 };
+export const INT_W = 46;
+export const INT_H = 32;
+export const EXIT_POS = { x: 23, z: 29.0 };
+const OFF_X = 6;
+const OFF_Z = 2;
 
 const WALL_H = 9.5;
 const WALL_T = 1.15;
 
 const WALK_BOUNDS = {
-  minX: 2.2,
-  maxX: 31.8,
-  minZ: 2.5,
-  maxZ: 22.2,
+  minX: 2.4,
+  maxX: 43.6,
+  minZ: 2.6,
+  maxZ: 29.8,
 };
 
 const NEON_HEX_MAP = {
@@ -1573,21 +1575,21 @@ export function buildInteriorScene(THREE, textures = {}) {
       roomGroup.add(makeBox(qw, 0.56, WALL_T + 0.22, quoinMat, INT_W - 0.62, y, INT_H - 0.4));
     }
 
-    // Half-timber vertical posts along back wall
-    for (const px of [1.2, 7.6, 13.4, 20.6, 26.4, 32.8]) {
+    // Half-timber vertical posts along widened 46u back wall
+    for (const px of [1.2, 8.6, 16.0, 23.0, 30.0, 37.4, 44.8]) {
       roomGroup.add(makeBox(0.36, WALL_H, 0.26, timberMat, px, WALL_H * 0.5, WALL_T + 0.02));
     }
     // Horizontal upper tie-beam on back wall
     roomGroup.add(makeBox(INT_W - 1.2, 0.32, 0.24, timberMat, INT_W * 0.5, 7.85, WALL_T + 0.02));
     // Diagonal timber braces on back outer bays
-    for (const [bx, dir] of [[4.4, 1], [29.6, -1]]) {
+    for (const [bx, dir] of [[4.9, 1], [41.1, -1]]) {
       const brace = makeBox(0.22, 2.3, 0.18, timberMat, bx, 6.75, WALL_T + 0.03);
       brace.rotation.z = dir * 0.72;
       roomGroup.add(brace);
     }
 
     // Side wall vertical half-timber posts & stubby cutaway ceiling corbels
-    for (const pz of [5.8, 12.2, 18.2]) {
+    for (const pz of [6.5, 13.5, 20.5, 27.0]) {
       roomGroup.add(makeBox(0.26, WALL_H, 0.36, timberMat, WALL_T + 0.02, WALL_H * 0.5, pz));
       roomGroup.add(makeBox(0.26, WALL_H, 0.36, timberMat, INT_W - WALL_T - 0.02, WALL_H * 0.5, pz));
       // Corbel brackets hinting at ceiling framing without blocking sightlines
@@ -1599,21 +1601,22 @@ export function buildInteriorScene(THREE, textures = {}) {
     for (const bz of [1.8, 4.6]) {
       roomGroup.add(makeBox(INT_W - 1.2, 0.44, 0.48, timberMat, INT_W * 0.5, WALL_H - 0.18, bz, true, false));
     }
-    for (const rx of [6.0, 12.5, 21.5, 28.0]) {
+    for (const rx of [7.5, 17.5, 28.5, 38.5]) {
       const rafter = makeBox(0.32, 0.34, 6.2, timberMat, rx, WALL_H + 0.12, 3.1, true, false);
       rafter.rotation.x = 0.08;
       roomGroup.add(rafter);
     }
 
-    // Low cutaway front threshold wall along z = INT_H (leaves doorway opening at x = 13.6..20.4!)
+    // Low cutaway front threshold wall centered on EXIT_POS.x (23.0)
     const frontH = 0.88;
-    roomGroup.add(makeBox(12.8, frontH, 0.86, dadoMat, 6.8, frontH * 0.5, INT_H - 0.4));
-    roomGroup.add(makeBox(12.8, 0.2, 1.02, capStoneMat, 6.8, frontH + 0.08, INT_H - 0.4));
-    roomGroup.add(makeBox(12.8, frontH, 0.86, dadoMat, INT_W - 6.8, frontH * 0.5, INT_H - 0.4));
-    roomGroup.add(makeBox(12.8, 0.2, 1.02, capStoneMat, INT_W - 6.8, frontH + 0.08, INT_H - 0.4));
+    const sideFrontW = (INT_W - 7.4) * 0.5;
+    roomGroup.add(makeBox(sideFrontW, frontH, 0.86, dadoMat, sideFrontW * 0.5, frontH * 0.5, INT_H - 0.4));
+    roomGroup.add(makeBox(sideFrontW, 0.2, 1.02, capStoneMat, sideFrontW * 0.5, frontH + 0.08, INT_H - 0.4));
+    roomGroup.add(makeBox(sideFrontW, frontH, 0.86, dadoMat, INT_W - sideFrontW * 0.5, frontH * 0.5, INT_H - 0.4));
+    roomGroup.add(makeBox(sideFrontW, 0.2, 1.02, capStoneMat, INT_W - sideFrontW * 0.5, frontH + 0.08, INT_H - 0.4));
     // Timber doorway jamb stubs framing exit opening
-    roomGroup.add(makeBox(0.46, 1.55, 0.96, timberMat, 13.35, 0.78, INT_H - 0.4));
-    roomGroup.add(makeBox(0.46, 1.55, 0.96, timberMat, 20.65, 0.78, INT_H - 0.4));
+    roomGroup.add(makeBox(0.46, 1.55, 0.96, timberMat, EXIT_POS.x - 3.65, 0.78, INT_H - 0.4));
+    roomGroup.add(makeBox(0.46, 1.55, 0.96, timberMat, EXIT_POS.x + 3.65, 0.78, INT_H - 0.4));
     // Brass doorway threshold strip
     const brassMat = stdMat({ color: '#d4ab53', roughness: 0.32, metalness: 0.78 });
     roomGroup.add(makeBox(6.8, 0.08, 0.65, brassMat, EXIT_POS.x, 0.04, INT_H - 0.36));
@@ -1654,31 +1657,31 @@ export function buildInteriorScene(THREE, textures = {}) {
       animState.exitBadge = badge;
     }
 
-    // Sunlit leaded windows tailored per building mood
+    // Sunlit leaded windows tailored per building mood (centered on 46u back wall)
     if (buildingId === 'homestead') {
-      addWindowAndShaft(roomGroup, { x: 10.5, y: 5.5, z: WALL_T, side: 'back', w: 3.4, h: 4.1, theme });
-      addWindowAndShaft(roomGroup, { x: 23.5, y: 5.5, z: WALL_T, side: 'back', w: 3.4, h: 4.1, theme });
-      addWindowAndShaft(roomGroup, { x: WALL_T, y: 5.4, z: 9.2, side: 'left', w: 3.6, h: 4.0, theme });
-      addWindowAndShaft(roomGroup, { x: INT_W - WALL_T, y: 5.4, z: 9.2, side: 'right', w: 3.6, h: 4.0, theme });
+      addWindowAndShaft(roomGroup, { x: 14.5, y: 5.5, z: WALL_T, side: 'back', w: 3.4, h: 4.1, theme });
+      addWindowAndShaft(roomGroup, { x: 31.5, y: 5.5, z: WALL_T, side: 'back', w: 3.4, h: 4.1, theme });
+      addWindowAndShaft(roomGroup, { x: WALL_T, y: 5.4, z: 11.2, side: 'left', w: 3.6, h: 4.0, theme });
+      addWindowAndShaft(roomGroup, { x: INT_W - WALL_T, y: 5.4, z: 11.2, side: 'right', w: 3.6, h: 4.0, theme });
     } else if (buildingId === 'cafe' || buildingId === 'market') {
-      addWindowAndShaft(roomGroup, { x: 6.2, y: 5.6, z: WALL_T, side: 'back', w: 3.8, h: 4.2, theme });
-      addWindowAndShaft(roomGroup, { x: 27.8, y: 5.6, z: WALL_T, side: 'back', w: 3.8, h: 4.2, theme });
-      addWindowAndShaft(roomGroup, { x: WALL_T, y: 5.5, z: 10.0, side: 'left', w: 4.4, h: 4.2, theme });
-      addWindowAndShaft(roomGroup, { x: INT_W - WALL_T, y: 5.5, z: 10.0, side: 'right', w: 4.4, h: 4.2, theme });
+      addWindowAndShaft(roomGroup, { x: 8.5, y: 5.6, z: WALL_T, side: 'back', w: 3.8, h: 4.2, theme });
+      addWindowAndShaft(roomGroup, { x: 37.5, y: 5.6, z: WALL_T, side: 'back', w: 3.8, h: 4.2, theme });
+      addWindowAndShaft(roomGroup, { x: WALL_T, y: 5.5, z: 12.0, side: 'left', w: 4.4, h: 4.2, theme });
+      addWindowAndShaft(roomGroup, { x: INT_W - WALL_T, y: 5.5, z: 12.0, side: 'right', w: 4.4, h: 4.2, theme });
     } else if (buildingId === 'townhall') {
-      addWindowAndShaft(roomGroup, { x: 17.0, y: 5.7, z: WALL_T, side: 'back', w: 5.4, h: 4.8, theme });
-      addWindowAndShaft(roomGroup, { x: WALL_T, y: 5.6, z: 9.5, side: 'left', w: 4.2, h: 4.4, theme });
-      addWindowAndShaft(roomGroup, { x: INT_W - WALL_T, y: 5.6, z: 9.5, side: 'right', w: 4.2, h: 4.4, theme });
+      addWindowAndShaft(roomGroup, { x: 23.0, y: 5.7, z: WALL_T, side: 'back', w: 5.4, h: 4.8, theme });
+      addWindowAndShaft(roomGroup, { x: WALL_T, y: 5.6, z: 11.5, side: 'left', w: 4.2, h: 4.4, theme });
+      addWindowAndShaft(roomGroup, { x: INT_W - WALL_T, y: 5.6, z: 11.5, side: 'right', w: 4.2, h: 4.4, theme });
     } else if (buildingId === 'garage') {
-      addWindowAndShaft(roomGroup, { x: 17.0, y: 6.2, z: WALL_T, side: 'back', w: 6.6, h: 2.8, theme });
-      addWindowAndShaft(roomGroup, { x: WALL_T, y: 6.0, z: 17.5, side: 'left', w: 4.2, h: 2.6, theme });
+      addWindowAndShaft(roomGroup, { x: 23.0, y: 6.2, z: WALL_T, side: 'back', w: 6.6, h: 2.8, theme });
+      addWindowAndShaft(roomGroup, { x: WALL_T, y: 6.0, z: 20.5, side: 'left', w: 4.2, h: 2.6, theme });
     } else if (buildingId === 'arcade') {
-      addWindowAndShaft(roomGroup, { x: 10.2, y: 6.0, z: WALL_T, side: 'back', w: 3.4, h: 3.0, theme });
-      addWindowAndShaft(roomGroup, { x: WALL_T, y: 6.0, z: 10.0, side: 'left', w: 3.4, h: 3.0, theme });
-      addWindowAndShaft(roomGroup, { x: INT_W - WALL_T, y: 6.0, z: 15.5, side: 'right', w: 3.4, h: 3.0, theme });
+      addWindowAndShaft(roomGroup, { x: 14.0, y: 6.0, z: WALL_T, side: 'back', w: 3.4, h: 3.0, theme });
+      addWindowAndShaft(roomGroup, { x: WALL_T, y: 6.0, z: 12.0, side: 'left', w: 3.4, h: 3.0, theme });
+      addWindowAndShaft(roomGroup, { x: INT_W - WALL_T, y: 6.0, z: 18.5, side: 'right', w: 3.4, h: 3.0, theme });
     } else if (buildingId === 'blacksmith') {
-      addWindowAndShaft(roomGroup, { x: 20.4, y: 5.8, z: WALL_T, side: 'back', w: 3.0, h: 3.0, theme });
-      addWindowAndShaft(roomGroup, { x: INT_W - WALL_T, y: 5.6, z: 13.0, side: 'right', w: 3.4, h: 3.2, theme });
+      addWindowAndShaft(roomGroup, { x: 27.5, y: 5.8, z: WALL_T, side: 'back', w: 3.0, h: 3.0, theme });
+      addWindowAndShaft(roomGroup, { x: INT_W - WALL_T, y: 5.6, z: 15.0, side: 'right', w: 3.4, h: 3.2, theme });
     }
 
     // Soft interior fill light tinted subtly for room mood
@@ -2256,26 +2259,26 @@ export function buildInteriorScene(THREE, textures = {}) {
     sp.position.set(17.0, 4.1, 1.48);
     roomGroup.add(sp);
 
-    // --- 2-Post Hydraulic Mechanic Lift + Live Customizable Sports Car ---
+    // --- 2-Post Hydraulic Mechanic Lift + Live Customizable Sports Car (grouped rigidly so expandZ moves together!) ---
     const bayX = 17.0;
     const bayZ = 10.6;
     const liftY = 1.65;
+    const liftBay = new THREE.Group();
+    liftBay.position.set(bayX, 0, bayZ);
 
-    for (const pz of [bayZ - 2.95, bayZ + 2.95]) {
-      roomGroup.add(makeBox(1.5, 0.22, 1.2, steelMat, bayX, 0.11, pz));
-      roomGroup.add(makeBox(0.58, 6.2, 0.58, postBlue, bayX, 3.1, pz));
-      // Hydraulic sliding carriage + yellow swing arms cradling car
-      const dir = pz < bayZ ? 1 : -1;
-      roomGroup.add(makeBox(0.84, 1.05, 0.84, safetyYellow, bayX, liftY, pz));
+    for (const dpz of [-2.95, 2.95]) {
+      liftBay.add(makeBox(1.5, 0.22, 1.2, steelMat, 0, 0.11, dpz));
+      liftBay.add(makeBox(0.58, 6.2, 0.58, postBlue, 0, 3.1, dpz));
+      const dir = dpz < 0 ? 1 : -1;
+      liftBay.add(makeBox(0.84, 1.05, 0.84, safetyYellow, 0, liftY, dpz));
       for (const ax of [-1.45, 1.45]) {
-        const arm = makeBox(2.2, 0.18, 0.22, safetyYellow, bayX + ax * 0.68, liftY - 0.16, pz + dir * 1.15);
+        const arm = makeBox(2.2, 0.18, 0.22, safetyYellow, ax * 0.68, liftY - 0.16, dpz + dir * 1.15);
         arm.rotation.y = (ax < 0 ? 1 : -1) * dir * 0.55;
-        roomGroup.add(arm);
-        roomGroup.add(makeCyl(0.2, 0.2, 0.14, 10, tireMat, bayX + ax * 1.15, liftY - 0.04, bayZ + dir * 1.12));
+        liftBay.add(arm);
+        liftBay.add(makeCyl(0.2, 0.2, 0.14, 10, tireMat, ax * 1.15, liftY - 0.04, dir * 1.12));
       }
     }
-    // Overhead equalizer crossbar beam
-    roomGroup.add(makeBox(0.45, 0.36, 6.5, postBlue, bayX, 6.2, bayZ));
+    liftBay.add(makeBox(0.45, 0.36, 6.5, postBlue, 0, 6.2, 0));
 
     // Soft neon underglow pool on concrete floor directly under lifted car
     const neonPoolMat = basicMat({
@@ -2288,16 +2291,16 @@ export function buildInteriorScene(THREE, textures = {}) {
     });
     const neonPool = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(8.6, 5.2)), neonPoolMat);
     neonPool.rotation.x = -Math.PI * 0.5;
-    neonPool.position.set(bayX, 0.06, bayZ);
-    roomGroup.add(neonPool);
+    neonPool.position.set(0, 0.06, 0);
+    liftBay.add(neonPool);
 
     const neonLight = new THREE.PointLight(0x22d3ee, 1.65, 12, 1.5);
-    neonLight.position.set(bayX, 0.9, bayZ);
-    roomGroup.add(neonLight);
+    neonLight.position.set(0, 0.9, 0);
+    liftBay.add(neonLight);
 
     // Hero 3D Customizable Sports Car (facing +X toward Garage Bay Exit!)
     const car = new THREE.Group();
-    car.position.set(bayX, liftY, bayZ);
+    car.position.set(0, liftY, 0);
     car.rotation.y = Math.PI * 0.5; // +Z nose points toward +X!
 
     const bodyMat = stdMat({ color: '#e63946', roughness: 0.24, metalness: 0.55 });
@@ -2374,7 +2377,8 @@ export function buildInteriorScene(THREE, textures = {}) {
         car.add(w);
       }
     }
-    roomGroup.add(car);
+    liftBay.add(car);
+    roomGroup.add(liftBay);
     animState.carRefs = { bodyMat, neonPoolMat, neonStripMat, neonLight, hoodDecalMat, roofDecalMat, decalTex: null };
     applyGarageStyle(currentGarageStyle);
 
@@ -2913,6 +2917,7 @@ export function buildInteriorScene(THREE, textures = {}) {
 
     const theme = BUILDING_THEMES[id];
     buildRoomShell(theme, id);
+    const shellChildCount = roomGroup.children.length;
 
     if (id === 'homestead') buildHomestead(theme);
     else if (id === 'cafe') buildCafe();
@@ -2921,6 +2926,80 @@ export function buildInteriorScene(THREE, textures = {}) {
     else if (id === 'blacksmith') buildBlacksmith();
     else if (id === 'market') buildMarket();
     else if (id === 'townhall') buildTownHall();
+
+    // Wall-preserving piecewise expansion into spacious 46×32 room (keeps wall-mounted props & garage bayDoor flush!)
+    const expandX = (x34) => {
+      if (x34 <= 2.0) return x34;                 // left-wall strips/banners stay flush
+      if (x34 >= INT_W - 2.5) return x34;         // already using INT_W (e.g. garage bayDoor)
+      if (x34 >= 32.0) return x34 + (INT_W - 34); // right-wall strips/banners stay flush
+      return 2.8 + ((x34 - 2.0) / 30.0) * (INT_W - 5.6); // 17 -> 23, wide airy aisles!
+    };
+    const expandZ = (z24) => {
+      if (z24 <= 5.5) return z24;                 // back-wall signs, fireplace, counters & shelves stay flush!
+      return 5.5 + ((z24 - 5.5) / 16.5) * (INT_H - 8.0); // spread mid/front room across 32u depth!
+    };
+
+    for (let i = shellChildCount; i < roomGroup.children.length; i++) {
+      const ch = roomGroup.children[i];
+      ch.position.x = expandX(ch.position.x);
+      ch.position.z = expandZ(ch.position.z);
+    }
+    for (const c of colliders) {
+      const cx = (c.minX + c.maxX) * 0.5;
+      const hw = (c.maxX - c.minX) * 0.5;
+      const cz = (c.minZ + c.maxZ) * 0.5;
+      const hd = (c.maxZ - c.minZ) * 0.5;
+      const ncx = expandX(cx);
+      const ncz = expandZ(cz);
+      c.minX = ncx - hw;
+      c.maxX = ncx + hw;
+      c.minZ = ncz - hd;
+      c.maxZ = ncz + hd;
+    }
+    for (const it of interactables) {
+      it.x = expandX(it.x);
+      it.z = expandZ(it.z);
+    }
+    for (const s of seats) {
+      s.x = expandX(s.x);
+      s.z = expandZ(s.z);
+      s.lookX = expandX(s.lookX);
+      s.lookZ = expandZ(s.lookZ);
+    }
+    for (const sp of animState.sparks) {
+      sp.ox = expandX(sp.ox);
+      sp.oz = expandZ(sp.oz);
+    }
+
+    // 3D Vintage Desk Telephone prop accurately placed on each NPC shop counter in 46×32 coords
+    const PHONE_SPOTS = {
+      cafe:       { x: 27.6, y: 2.42, z: 4.95 },
+      arcade:     { x: 25.8, y: 2.32, z: 4.25 },
+      townhall:   { x: 25.6, y: 2.90, z: 5.05 },
+      market:     { x: 16.6, y: 2.12, z: 5.45 },
+      blacksmith: { x: 21.8, y: 1.38, z: 12.8 },
+      garage:     { x: 16.2, y: 1.92, z: 2.95 },
+    };
+    const pSpot = PHONE_SPOTS[id];
+    if (pSpot) {
+      const phoneG = new THREE.Group();
+      const bodyMat = stdMat({ color: '#c83232', roughness: 0.35, metalness: 0.15 });
+      const brassP = stdMat({ color: '#e6c15c', roughness: 0.28, metalness: 0.8 });
+      phoneG.add(makeBox(0.85, 0.36, 0.72, bodyMat, 0, 0.18, 0));
+      const handset = makeCyl(0.14, 0.14, 0.92, 8, bodyMat, 0, 0.56, 0.0);
+      handset.rotation.z = Math.PI * 0.5;
+      phoneG.add(handset);
+      phoneG.add(makeCyl(0.16, 0.16, 0.08, 10, brassP, 0, 0.26, 0.34));
+      const halo = new THREE.Mesh(
+        trackGeo(new THREE.RingGeometry(0.58, 0.78, 24)),
+        basicMat({ color: 0xffd27a, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending })
+      );
+      halo.rotation.x = -Math.PI * 0.5;
+      halo.position.y = 0.04;
+      phoneG.add(halo);
+      phoneG.position.set(pSpot.x, pSpot.y, pSpot.z);
+      roomGroup.add(phoneG);
+    }
 
     return { buildingId: activeBuildingId, seatsCount: seats.length, interactablesCount: interactables.length };
   }
@@ -3063,10 +3142,21 @@ export function buildInteriorScene(THREE, textures = {}) {
   // Initialize default room cleanly
   configureInterior('homestead');
 
+  // In-room 3D shopkeeper NPC controller (stands at counter on_duty, walks in from door when summoned!)
+  let roomNpc = null;
+  function setNpcActor(actorObj) {
+    if (roomNpc?.group && roomNpc.group.parent) roomNpc.group.parent.remove(roomNpc.group);
+    roomNpc = actorObj || null;
+    if (roomNpc?.group) {
+      root.add(roomNpc.group);
+    }
+  }
+
   return {
     root,
     configureInterior,
     setGarageCarStyle,
+    setNpcActor,
     isBlocked,
     getInteractable,
     getSeats,
@@ -3074,5 +3164,7 @@ export function buildInteriorScene(THREE, textures = {}) {
     INT_W,
     INT_H,
     EXIT_POS,
+    OFF_X,
+    OFF_Z,
   };
 }
