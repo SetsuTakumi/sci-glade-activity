@@ -1,4 +1,4 @@
-import * as THREE from '../vendor/three.module.min.js?v=3d7';
+import * as THREE from '../vendor/three.module.min.js?v=3d8';
 import {
   WORLD_W,
   WORLD_H,
@@ -15,7 +15,7 @@ import {
   isBlockedForPlayer,
   isTownBoatBlocked,
   isOnPier,
-} from './config.js?v=3d7';
+} from './config.js?v=3d8';
 import {
   EXP_W,
   EXP_H,
@@ -31,19 +31,19 @@ import {
   PICKAXE_DEFS,
   ORES,
   getZoneById,
-} from './planets_combat_config.js?v=3d7';
-import * as textures from './textures.js?v=3d7';
-import { buildTerrainAndWater } from './terrain_water.js?v=3d7';
-import { buildStructuresAndLights } from './buildings.js?v=3d7';
-import { buildFoliageAndWeather } from './foliage_weather.js?v=3d7';
-import { buildInteractiveFarm } from './farm_system.js?v=3d7';
-import { buildCustomizableCharacter, CHARACTER_CATALOG } from './character.js?v=3d7';
-import { buildExpeditionScene } from './expedition_scene.js?v=3d7';
-import { buildMineScene } from './mine_scene.js?v=3d7';
-import { buildInteriorScene } from './interior_scene.js?v=3d7';
-import { createLoLCombat } from './lol_combat.js?v=3d7';
-import { createInteriorsAndMinigames } from './interiors_minigames.js?v=3d7';
-import { createLiveBridge } from './live_bridge.js?v=3d7';
+} from './planets_combat_config.js?v=3d8';
+import * as textures from './textures.js?v=3d8';
+import { buildTerrainAndWater } from './terrain_water.js?v=3d8';
+import { buildStructuresAndLights } from './buildings.js?v=3d8';
+import { buildFoliageAndWeather } from './foliage_weather.js?v=3d8';
+import { buildInteractiveFarm } from './farm_system.js?v=3d8';
+import { buildCustomizableCharacter, CHARACTER_CATALOG } from './character.js?v=3d8';
+import { buildExpeditionScene } from './expedition_scene.js?v=3d8';
+import { buildMineScene } from './mine_scene.js?v=3d8';
+import { buildInteriorScene } from './interior_scene.js?v=3d8';
+import { createLoLCombat } from './lol_combat.js?v=3d8';
+import { createInteriorsAndMinigames } from './interiors_minigames.js?v=3d8';
+import { createLiveBridge } from './live_bridge.js?v=3d8';
 
 const SAVE_KEY = 'sci_glade_3d_state_v1';
 
@@ -56,6 +56,7 @@ const mpStatusPillEl = document.getElementById('mp-status-pill');
 const btnAdminPanelEl = document.getElementById('btn-admin-panel');
 const btnExitInteriorEl = document.getElementById('btn-exit-interior');
 const promptEl = document.getElementById('interact-prompt');
+const promptKeyEl = document.getElementById('prompt-key');
 const promptTextEl = document.getElementById('prompt-text');
 const layerListEl = document.getElementById('layer-list');
 const layerPanelEl = document.getElementById('layer-panel');
@@ -128,7 +129,7 @@ function addCoins(delta) {
 
 // Renderer (optimized pixel ratio & fast PCF shadow map for smooth 60 FPS inside Discord Electron)
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -144,7 +145,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xcde6ef);
 scene.fog = new THREE.FogExp2(0xcde6ef, 0.0017);
 
-const camera = new THREE.PerspectiveCamera(27, window.innerWidth / window.innerHeight, 1, 1150);
+const camera = new THREE.PerspectiveCamera(27, window.innerWidth / window.innerHeight, 1.2, 560);
 const BASE_CAM_OFFSET = new THREE.Vector3(0, 74, 146);
 const EXP_CAM_OFFSET = new THREE.Vector3(0, 70, 132);
 const MINE_CAM_OFFSET = new THREE.Vector3(0, 62, 114);
@@ -158,7 +159,16 @@ const cinemaBarEl = document.getElementById('cinema-bar');
 const cinemaYtInputEl = document.getElementById('cinema-yt-input');
 const cinemaYtPlayEl = document.getElementById('cinema-yt-play');
 const cinemaYtStopEl = document.getElementById('cinema-yt-stop');
+const cinemaCenterBtnEl = document.getElementById('cinema-center-btn');
 const cinemaStandBtnEl = document.getElementById('cinema-stand-btn');
+
+let cinemaLookYaw = 0;
+let cinemaLookPitch = 0;
+let cinemaZoom = 1.0;
+let cinemaDragging = false;
+let cinemaDragX = 0;
+let cinemaDragY = 0;
+let uiTick = 0;
 
 let activeSeat = null;
 let inHealingPool = false;
@@ -222,15 +232,76 @@ function standFromSeat() {
     const len = Math.hypot(dx, dz) || 1;
     player.x = activeSeat.x + (dx / len) * 2.4;
     player.z = activeSeat.z + (dz / len) * 2.4;
+  } else if (activeSeat.kind === 'cinema') {
+    player.x = Math.min(65, activeSeat.x + 2.4);
+    player.z = activeSeat.z;
+    playerMesh.visible = true;
+    cinemaDragging = false;
+    if (camera.view) {
+      camera.clearViewOffset();
+      camera.updateProjectionMatrix();
+    }
+    renderer.shadowMap.needsUpdate = true;
   } else {
     player.z += 2.8;
   }
   activeSeat = null;
   setCinemaFocusMode(false);
 }
+cinemaCenterBtnEl?.addEventListener('click', () => {
+  cinemaLookYaw = 0;
+  cinemaLookPitch = 0;
+  cinemaZoom = 1.0;
+});
 cinemaStandBtnEl.addEventListener('click', standFromSeat);
 
 const cProjVec = new THREE.Vector3();
+const cCamVec = new THREE.Vector3();
+
+// Exact 3×3 projective homography mapping (0,0),(W,0),(0,H),(W,H) -> quad corners via CSS matrix3d
+function solveLinear8(A, b) {
+  const n = 8;
+  const M = A.map((row, i) => [...row, b[i]]);
+  for (let col = 0; col < n; col++) {
+    let pivot = col;
+    for (let r = col + 1; r < n; r++) {
+      if (Math.abs(M[r][col]) > Math.abs(M[pivot][col])) pivot = r;
+    }
+    if (Math.abs(M[pivot][col]) < 1e-10) return null;
+    if (pivot !== col) {
+      const tmp = M[col];
+      M[col] = M[pivot];
+      M[pivot] = tmp;
+    }
+    const div = M[col][col];
+    for (let j = col; j <= n; j++) M[col][j] /= div;
+    for (let r = 0; r < n; r++) {
+      if (r === col) continue;
+      const factor = M[r][col];
+      for (let j = col; j <= n; j++) M[r][j] -= factor * M[col][j];
+    }
+  }
+  return M.map((row) => row[n]);
+}
+
+function computeQuadMatrix3d(srcW, srcH, dst) {
+  const src = [[0, 0], [srcW, 0], [0, srcH], [srcW, srcH]];
+  const A = [];
+  const b = [];
+  for (let i = 0; i < 4; i++) {
+    const [x, y] = src[i];
+    const [u, v] = dst[i];
+    A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]);
+    b.push(u);
+    A.push([0, 0, 0, x, y, 1, -v * x, -v * y]);
+    b.push(v);
+  }
+  const h = solveLinear8(A, b);
+  if (!h) return null;
+  const [h0, h1, h2, h3, h4, h5, h6, h7] = h;
+  return `matrix3d(${h0.toFixed(6)},${h3.toFixed(6)},0,${h6.toFixed(6)},${h1.toFixed(6)},${h4.toFixed(6)},0,${h7.toFixed(6)},0,0,1,0,${h2.toFixed(2)},${h5.toFixed(2)},0,1)`;
+}
+
 function updateProjectedCinemaScreen() {
   const show = Boolean(cinemaPlaying && currentSceneName === 'town' && townLayers.layer08_buildings?.visible && !ui.isOpen() && !adminOpen);
   if (!show) {
@@ -242,31 +313,39 @@ function updateProjectedCinemaScreen() {
     cinemaYtWrapEl.style.display = 'none';
     return;
   }
+  const pts3 = [corners.tl, corners.tr, corners.bl, corners.br];
+  for (let i = 0; i < 4; i++) {
+    cCamVec.copy(pts3[i]).applyMatrix4(camera.matrixWorldInverse);
+    if (cCamVec.z > -0.75) {
+      cinemaYtWrapEl.style.display = 'none';
+      return;
+    }
+  }
   const w = window.innerWidth;
   const h = window.innerHeight;
   const proj = (v) => {
     cProjVec.copy(v).project(camera);
-    return { x: (cProjVec.x * 0.5 + 0.5) * w, y: (-cProjVec.y * 0.5 + 0.5) * h, z: cProjVec.z };
+    return [(cProjVec.x * 0.5 + 0.5) * w, (-cProjVec.y * 0.5 + 0.5) * h];
   };
   const tl = proj(corners.tl);
   const tr = proj(corners.tr);
   const bl = proj(corners.bl);
   const br = proj(corners.br);
-  const minX = Math.min(tl.x, bl.x);
-  const maxX = Math.max(tr.x, br.x);
-  const minY = Math.min(tl.y, tr.y);
-  const maxY = Math.max(bl.y, br.y);
-  const sw = maxX - minX;
-  const sh = maxY - minY;
-  if (tl.z > 1 || tr.z > 1 || sw < 60 || sh < 34 || maxX < 0 || minX > w || maxY < 0 || minY > h) {
+  const minX = Math.min(tl[0], tr[0], bl[0], br[0]);
+  const maxX = Math.max(tl[0], tr[0], bl[0], br[0]);
+  const minY = Math.min(tl[1], tr[1], bl[1], br[1]);
+  const maxY = Math.max(tl[1], tr[1], bl[1], br[1]);
+  if (maxX - minX < 40 || maxY - minY < 24 || maxX < 0 || minX > w || maxY < 0 || minY > h) {
+    cinemaYtWrapEl.style.display = 'none';
+    return;
+  }
+  const matStr = computeQuadMatrix3d(960, 540, [tl, tr, bl, br]);
+  if (!matStr) {
     cinemaYtWrapEl.style.display = 'none';
     return;
   }
   cinemaYtWrapEl.style.display = 'block';
-  cinemaYtWrapEl.style.left = `${minX.toFixed(1)}px`;
-  cinemaYtWrapEl.style.top = `${minY.toFixed(1)}px`;
-  cinemaYtWrapEl.style.width = `${sw.toFixed(1)}px`;
-  cinemaYtWrapEl.style.height = `${sh.toFixed(1)}px`;
+  cinemaYtWrapEl.style.transform = matStr;
 }
 
 // Weather presets
@@ -389,7 +468,8 @@ scene.add(combatRoot);
 
 let playerHp = 100;
 const playerMaxHp = 100;
-let activeHand = 'sword';
+let activeHand = 'gun';
+let lmbHeld = false;
 let gunLevel = 1;
 let swordLevel = 1;
 let pickaxeLevel = 1;
@@ -447,7 +527,7 @@ for (let i = 0; i < GALACTIC_ZONES.length; i++) {
 for (const g of GUN_DEFS) {
   const o = document.createElement('option');
   o.value = String(g.level);
-  o.textContent = `Q: ${g.level === 0 ? 'Yok' : `Lv.${g.level} ${g.name}`}`;
+  o.textContent = `Sol: ${g.level === 0 ? 'Yok' : `Lv.${g.level} ${g.name}`}`;
   if (g.level === gunLevel) o.selected = true;
   selGunEl.appendChild(o);
 }
@@ -485,16 +565,32 @@ selSwordEl.addEventListener('change', () => { swordLevel = Number(selSwordEl.val
 selPickEl.addEventListener('change', () => { pickaxeLevel = Number(selPickEl.value); persistLocalState(); });
 
 function setActiveHand(hand) {
-  activeHand = hand === 'pickaxe' ? 'pickaxe' : 'sword';
-  slotSwordEl.classList.toggle('active', activeHand === 'sword');
+  activeHand = hand === 'pickaxe' ? 'pickaxe' : 'gun';
+  slotQEl.classList.toggle('active', activeHand === 'gun');
   slotPickaxeEl.classList.toggle('active', activeHand === 'pickaxe');
+  slotSwordEl.classList.remove('active');
 }
-slotSwordEl.addEventListener('click', () => setActiveHand('sword'));
+function fireGunAt(wx, wz) {
+  if (adminFlags.zeroQCd) lolCombat.resetQCooldown?.();
+  if (lolCombat.castQ(wx, wz, gunLevel)) {
+    actionAnimType = 'q_cast';
+    actionAnimTimer = 0.18;
+  }
+}
+function slashSwordAt(wx, wz) {
+  const res = lolCombat.swingPrimary(wx, wz, 'sword', swordLevel, pickaxeLevel);
+  if (res?.chase) chaseTarget = res.chase;
+  else if (res?.chaseTarget) chaseTarget = res;
+  actionAnimType = 'sword';
+  actionAnimTimer = 0.24;
+}
+slotQEl.addEventListener('click', () => setActiveHand('gun'));
 slotPickaxeEl.addEventListener('click', () => setActiveHand('pickaxe'));
-slotQEl.addEventListener('click', () => {
-  if (currentSceneName === 'town') return;
-  const pt = getAimWorldPoint();
-  if (pt) lolCombat.castQ(pt.x, pt.z, gunLevel);
+slotSwordEl.addEventListener('click', () => {
+  if (currentSceneName === 'expedition' || currentSceneName === 'mine') {
+    const pt = getAimWorldPoint();
+    if (pt) slashSwordAt(pt.x, pt.z);
+  }
 });
 document.getElementById('btn-respawn-mobs').addEventListener('click', () => {
   const zone = getZoneById(currentZoneId);
@@ -696,7 +792,7 @@ function rebuildJumpBar() {
       { label: '⛲ Meydan', x: 260, z: 164 },
       { label: '🎡 Çarkıfelek', x: 282, z: 124 },
       { label: '⚽ Halısaha', x: 96, z: 152 },
-      { label: '🎬 Sinema', x: 68, z: 298 },
+      { label: '🎬 Sinema', x: 66, z: 290 },
       { label: '🎵 Amfi DJ', x: 192, z: 248 },
       { label: '☕ Kafe', x: 392, z: 218 },
       { label: '🔧 Garaj', x: 444, z: 126 },
@@ -806,7 +902,7 @@ function switchScene(targetName, opts = {}) {
     lolCombat.spawnMobsForZone(zone, { count: 5, isMine: false, floorDepth: 1 });
     statZoneLabelEl.textContent = 'DALGA'; statZoneValEl.textContent = 'HAZIR';
     zoom = 1.0; camTarget.set(player.x, 0, player.z);
-    controlsHintEl.innerHTML = '<strong>Sağ Tık:</strong> Hareket · <strong>Q:</strong> Hızlı Ezreal-Q · <strong>S:</strong> Dur<br><strong>Sol Tık [1]:</strong> Kılıç · <strong>[2]:</strong> Kazma (Sadece Maden)';
+    controlsHintEl.innerHTML = '<strong>Sağ Tık:</strong> Hareket · <strong>S:</strong> Dur · <strong>Sol Tık [1]:</strong> Hızlı Silah<br><strong>E:</strong> Kılıç · <strong>[2]:</strong> Kazma · <strong>F:</strong> Etkileşim';
     showToast(`${zone.ico} ${zone.planet} · ${zone.name} (${zone.mult.toFixed(1)}x)`);
   } else if (targetName === 'interior') {
     const bId = opts.buildingId || 'homestead';
@@ -837,7 +933,7 @@ function switchScene(targetName, opts = {}) {
     lolCombat.spawnMobsForZone(zone, { count: 4 + (mineFloor % 3), isMine: true, floorDepth: mineFloor });
     statZoneLabelEl.textContent = 'MADEN'; statZoneValEl.textContent = `KAT ${mineFloor}`;
     zoom = 0.96; camTarget.set(player.x, 0, player.z);
-    controlsHintEl.innerHTML = '<strong>Sağ Tık:</strong> Hareket · <strong>Q:</strong> Hızlı Ezreal-Q · <strong>Sol Tık [2]:</strong> Maden Kaz<br><strong>E:</strong> Çıkış / Alt Kata İn';
+    controlsHintEl.innerHTML = '<strong>Sağ Tık:</strong> Hareket · <strong>Sol Tık [1]:</strong> Hızlı Silah · <strong>E:</strong> Kılıç<br><strong>[2]:</strong> Kazma (Maden) · <strong>F:</strong> Çıkış / Alt Kat';
     showToast(`⛏️ ${zone.planet} Madeni — Kat ${mineFloor}`);
   }
   applyAtmosphere();
@@ -1173,6 +1269,13 @@ function getAimWorldPoint(clientX = virtMouseX, clientY = virtMouseY) {
 }
 
 window.addEventListener('mousemove', (e) => {
+  if (cinemaDragging && activeSeat?.kind === 'cinema') {
+    cinemaLookYaw = Math.max(-2.95, Math.min(2.95, cinemaLookYaw + (e.clientX - cinemaDragX) * 0.0045));
+    cinemaLookPitch = Math.max(-0.62, Math.min(0.62, cinemaLookPitch - (e.clientY - cinemaDragY) * 0.0038));
+    cinemaDragX = e.clientX;
+    cinemaDragY = e.clientY;
+    return;
+  }
   if (document.pointerLockElement === canvas && pointerLockEnabled) {
     virtMouseX = Math.max(0, Math.min(window.innerWidth, virtMouseX + e.movementX * mouseSens));
     virtMouseY = Math.max(0, Math.min(window.innerHeight, virtMouseY + e.movementY * mouseSens));
@@ -1183,10 +1286,24 @@ window.addEventListener('mousemove', (e) => {
   lolCursorEl.style.left = `${virtMouseX}px`;
   lolCursorEl.style.top = `${virtMouseY}px`;
 });
+window.addEventListener('mouseup', (e) => {
+  if (e.button === 0) lmbHeld = false;
+  cinemaDragging = false;
+});
+window.addEventListener('blur', () => {
+  lmbHeld = false;
+  cinemaDragging = false;
+});
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 canvas.addEventListener('mousedown', (e) => {
   if ((ui.isOpen() && !characterStudioOpen) || adminOpen || garageDrive.active) return;
+  if (activeSeat?.kind === 'cinema') {
+    cinemaDragging = true;
+    cinemaDragX = e.clientX;
+    cinemaDragY = e.clientY;
+    return;
+  }
   const pt = getAimWorldPoint(e.clientX, e.clientY);
   if (!pt) return;
 
@@ -1207,14 +1324,15 @@ canvas.addEventListener('mousedown', (e) => {
       return;
     }
   } else if (e.button === 0 && currentSceneName !== 'town' && !player.inBoat) {
-    const res = lolCombat.swingPrimary(pt.x, pt.z, activeHand, swordLevel, pickaxeLevel);
-    if (res?.chaseTarget) chaseTarget = res;
-    if (activeHand === 'sword') {
-      actionAnimType = 'sword';
-      actionAnimTimer = 0.24;
-    } else {
+    lmbHeld = true;
+    if (activeHand === 'pickaxe') {
+      const res = lolCombat.swingPrimary(pt.x, pt.z, 'pickaxe', swordLevel, pickaxeLevel);
+      if (res?.chase) chaseTarget = res.chase;
+      else if (res?.chaseTarget) chaseTarget = res;
       actionAnimType = 'pickaxe';
       actionAnimTimer = 0.24;
+    } else {
+      fireGunAt(pt.x, pt.z);
     }
   }
 });
@@ -1226,24 +1344,33 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && characterStudioOpen) characterStudioOpen = false;
   if ((ui.isOpen() && !characterStudioOpen) || adminOpen) return;
 
-  if (currentSceneName !== 'town') {
-    if (e.code === 'Digit1') setActiveHand('sword');
+  if (currentSceneName === 'expedition' || currentSceneName === 'mine') {
+    if (e.code === 'Digit1') setActiveHand('gun');
     if (e.code === 'Digit2') setActiveHand('pickaxe');
     if (e.code === 'KeyS' && !keys.KeyW && !keys.KeyA && !keys.KeyD) { player.target = null; chaseTarget = null; }
     if (e.code === 'KeyQ') {
       const pt = getAimWorldPoint();
-      if (pt) {
-        if (adminFlags.zeroQCd) lolCombat.resetQCooldown?.();
-        lolCombat.castQ(pt.x, pt.z, gunLevel);
-        if (gunLevel > 0) { actionAnimType = 'q_cast'; actionAnimTimer = 0.32; }
+      if (pt && !player.inBoat) fireGunAt(pt.x, pt.z);
+    }
+    if (e.code === 'KeyE') {
+      if (player.inBoat && activeInteract) activeInteract.action();
+      else if (!player.inBoat) {
+        const pt = getAimWorldPoint();
+        if (pt) slashSwordAt(pt.x, pt.z);
       }
     }
+    if (e.code === 'KeyF' && activeInteract) activeInteract.action();
+  } else {
+    if ((e.code === 'KeyE' || e.code === 'KeyF') && activeInteract) activeInteract.action();
   }
-  if (e.code === 'KeyE' && activeInteract) activeInteract.action();
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 window.addEventListener('wheel', (e) => {
   if ((ui.isOpen() && !characterStudioOpen) || adminOpen) return;
+  if (activeSeat?.kind === 'cinema') {
+    cinemaZoom = Math.max(0.76, Math.min(1.32, cinemaZoom - e.deltaY * 0.0006));
+    return;
+  }
   zoom = Math.max(0.55, Math.min(1.6, zoom + e.deltaY * 0.0007));
 }, { passive: true });
 
@@ -1339,7 +1466,14 @@ function updateInteractionPrompt() {
               activeSeat = nearSeat;
               player.x = nearSeat.x; player.z = nearSeat.z; player.target = null;
               player.facing = Math.atan2(nearSeat.lookX - nearSeat.x, nearSeat.lookZ - nearSeat.z);
-              if (nearSeat.kind === 'cinema') setCinemaFocusMode(true);
+              if (nearSeat.kind === 'cinema') {
+                cinemaLookYaw = 0;
+                cinemaLookPitch = 0;
+                cinemaZoom = 1.0;
+                playerMesh.visible = false;
+                renderer.shadowMap.needsUpdate = true;
+                setCinemaFocusMode(true);
+              }
             },
           };
         } else {
@@ -1442,6 +1576,9 @@ function updateInteractionPrompt() {
     else activeInteract = null;
   }
 
+  if (promptKeyEl) {
+    promptKeyEl.textContent = (currentSceneName === 'expedition' || currentSceneName === 'mine') && !player.inBoat ? 'F' : 'E';
+  }
   if (activeInteract && activeSeat?.kind !== 'cinema') {
     promptTextEl.textContent = activeInteract.text;
     promptEl.classList.add('show');
@@ -1453,6 +1590,7 @@ promptEl.addEventListener('click', () => activeInteract && activeInteract.action
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
+  if (activeSeat?.kind !== 'cinema' && camera.view) camera.clearViewOffset();
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
@@ -1530,26 +1668,41 @@ function animate() {
     }
   }
 
-  // Farm seed picker auto-shows near the 50-plot Farm
-  if (currentSceneName === 'town' && activeSeat?.kind !== 'cinema') {
-    const nearFarm = Math.hypot(player.x - FARM_PLOT.x, player.z - FARM_PLOT.z) < 34;
-    seedBarEl.classList.toggle('show', nearFarm);
-    if (nearFarm) {
-      const fs = farm.getStats();
-      seedStatsEl.textContent = `${fs.planted}/${fs.total} (${fs.ready} hazır)`;
+  // Farm seed picker auto-shows near the 50-plot Farm (throttled every 3rd frame)
+  uiTick++;
+  if ((uiTick % 3) === 0) {
+    if (currentSceneName === 'town' && activeSeat?.kind !== 'cinema') {
+      const nearFarm = Math.hypot(player.x - FARM_PLOT.x, player.z - FARM_PLOT.z) < 34;
+      seedBarEl.classList.toggle('show', nearFarm);
+      if (nearFarm) {
+        const fs = farm.getStats();
+        seedStatsEl.textContent = `${fs.planted}/${fs.total} (${fs.ready} hazır)`;
+      }
+    } else {
+      seedBarEl.classList.remove('show');
     }
-  } else {
-    seedBarEl.classList.remove('show');
   }
 
   // Player movement
   const speedMult = adminFlags.fastMove ? 2.5 : 1.0;
   if ((!ui.isOpen() || characterStudioOpen) && !adminOpen) {
     let ix = 0, iz = 0;
-    if (keys.KeyW || keys.ArrowUp) iz -= 1;
-    if (keys.KeyS || keys.ArrowDown) iz += 1;
-    if (keys.KeyA || keys.ArrowLeft) ix -= 1;
-    if (keys.KeyD || keys.ArrowRight) ix += 1;
+    if (activeSeat?.kind === 'cinema') {
+      // Arrow keys turn head freely without standing up; only WASD stands & walks away!
+      if (keys.ArrowLeft) cinemaLookYaw = Math.max(-2.95, cinemaLookYaw - 1.65 * dt);
+      if (keys.ArrowRight) cinemaLookYaw = Math.min(2.95, cinemaLookYaw + 1.65 * dt);
+      if (keys.ArrowUp) cinemaLookPitch = Math.min(0.62, cinemaLookPitch + 1.25 * dt);
+      if (keys.ArrowDown) cinemaLookPitch = Math.max(-0.62, cinemaLookPitch - 1.25 * dt);
+      if (keys.KeyW) iz -= 1;
+      if (keys.KeyS) iz += 1;
+      if (keys.KeyA) ix -= 1;
+      if (keys.KeyD) ix += 1;
+    } else {
+      if (keys.KeyW || keys.ArrowUp) iz -= 1;
+      if (keys.KeyS || keys.ArrowDown) iz += 1;
+      if (keys.KeyA || keys.ArrowLeft) ix -= 1;
+      if (keys.KeyD || keys.ArrowRight) ix += 1;
+    }
 
     if (ix !== 0 || iz !== 0) {
       if (activeSeat) standFromSeat();
@@ -1671,57 +1824,91 @@ function animate() {
   const maxW = currentSceneName === 'town' ? WORLD_W : currentSceneName === 'expedition' ? EXP_W : MINE_W;
   const maxH = currentSceneName === 'town' ? WORLD_H : currentSceneName === 'expedition' ? EXP_H : MINE_H;
 
-  // Smooth FOV widening for 32-seat Cinema Focus Mode + 1.5x Giant Screen (restores 27 when standing!)
-  targetFov = activeSeat?.kind === 'cinema' ? 36 : 27;
-  if (Math.abs(camera.fov - targetFov) > 0.05) {
-    camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6);
-    camera.updateProjectionMatrix();
-  }
+  // First-person zero-keystone Cinema camera OR standard camera framing
+  if (activeSeat?.kind === 'cinema') {
+    const eyeX = activeSeat.x;
+    const eyeY = activeSeat.y + 1.78;
+    const eyeZ = activeSeat.z;
+    const screenFrontX = 23.86;
+    const screenCenterY = 13.525;
+    const screenCenterZ = 290.0;
+    const distD = Math.max(12, eyeX - screenFrontX);
+    const halfFrustumH = (24.75 / (0.84 * cinemaZoom)) * 0.5;
+    targetFov = Math.max(28, Math.min(84, (2 * Math.atan(halfFrustumH / distD) * 180) / Math.PI));
+    if (Math.abs(camera.fov - targetFov) > 0.02) {
+      camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 10);
+    }
 
-  // Camera framing (Character Studio close-up, Cinema Focus framing ALL 32 seats + giant 48×27 screen, Interior cutaway, or 2.5D follow)
-  if (characterStudioOpen) {
-    const tPos = new THREE.Vector3(player.x + 2.8, playerMesh.position.y + 3.0, player.z);
-    camTarget.lerp(tPos, Math.min(1, dt * 8));
-    camera.position.lerp(new THREE.Vector3(player.x + STUDIO_CAM_OFFSET.x, playerMesh.position.y + STUDIO_CAM_OFFSET.y, player.z + STUDIO_CAM_OFFSET.z), Math.min(1, dt * 8));
-    camera.lookAt(camTarget);
-  } else if (activeSeat?.kind === 'cinema') {
-    const target = new THREE.Vector3(68, 10.8, 284);
-    camTarget.lerp(target, Math.min(1, dt * 6));
-    camera.position.lerp(new THREE.Vector3(68, 27.5, 394), Math.min(1, dt * 6));
-    camera.lookAt(camTarget);
-  } else if (currentSceneName === 'interior') {
-    const ix = interior.INT_W * 0.5 + (player.x - interior.INT_W * 0.5) * 0.25;
-    const iz = interior.INT_H * 0.48 + (player.z - interior.INT_H * 0.5) * 0.22;
-    camTarget.lerp(new THREE.Vector3(ix, 1.8, iz), Math.min(1, dt * 7));
-    camera.position.lerp(new THREE.Vector3(ix, 26.5, iz + 36.0), Math.min(1, dt * 7));
+    const fwdWeight = Math.max(0, Math.cos(cinemaLookYaw)) * Math.max(0, Math.cos(cinemaLookPitch));
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const frustumH = 2 * halfFrustumH;
+    const frustumW = frustumH * (w / Math.max(1, h));
+    const shiftX = ((eyeZ - screenCenterZ) / frustumW) * w * fwdWeight;
+    const shiftY = -((screenCenterY - 0.35 - eyeY) / frustumH) * h * fwdWeight;
+    camera.setViewOffset(w, h, shiftX, shiftY, w, h);
+
+    const cp = Math.cos(cinemaLookPitch);
+    const dirX = -cp * Math.cos(cinemaLookYaw);
+    const dirY = Math.sin(cinemaLookPitch);
+    const dirZ = -cp * Math.sin(cinemaLookYaw);
+    camera.position.set(eyeX, eyeY, eyeZ);
+    camTarget.set(eyeX + dirX * 20, eyeY + dirY * 20, eyeZ + dirZ * 20);
     camera.lookAt(camTarget);
   } else {
-    const off = currentSceneName === 'town' ? BASE_CAM_OFFSET : currentSceneName === 'expedition' ? EXP_CAM_OFFSET : MINE_CAM_OFFSET;
-    const padX = currentSceneName === 'mine' ? 34 : 74;
-    const padZ = currentSceneName === 'mine' ? 28 : 54;
-    const desiredX = Math.max(padX * zoom * 0.7, Math.min(maxW - padX * zoom * 0.7, player.x));
-    const desiredZ = Math.max(padZ * zoom * 0.7, Math.min(maxH - padZ * 0.55 * zoom, player.z));
-    const lerpK = Math.min(1, dt * 7 * camFollowSpeed);
-    camTarget.x += (desiredX - camTarget.x) * lerpK;
-    camTarget.y += (0 - camTarget.y) * lerpK;
-    camTarget.z += (desiredZ - camTarget.z) * lerpK;
-    camera.position.set(camTarget.x + off.x * zoom, camTarget.y + off.y * zoom, camTarget.z + off.z * zoom);
-    camera.lookAt(camTarget);
+    if (camera.view) {
+      camera.clearViewOffset();
+      camera.updateProjectionMatrix();
+    }
+    if (!garageDrive.active && !playerMesh.visible) playerMesh.visible = true;
+
+    targetFov = 27;
+    if (Math.abs(camera.fov - targetFov) > 0.05) {
+      camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6);
+      camera.updateProjectionMatrix();
+    }
+
+    if (characterStudioOpen) {
+      const tPos = new THREE.Vector3(player.x + 2.8, playerMesh.position.y + 3.0, player.z);
+      camTarget.lerp(tPos, Math.min(1, dt * 8));
+      camera.position.lerp(new THREE.Vector3(player.x + STUDIO_CAM_OFFSET.x, playerMesh.position.y + STUDIO_CAM_OFFSET.y, player.z + STUDIO_CAM_OFFSET.z), Math.min(1, dt * 8));
+      camera.lookAt(camTarget);
+    } else if (currentSceneName === 'interior') {
+      const ix = interior.INT_W * 0.5 + (player.x - interior.INT_W * 0.5) * 0.25;
+      const iz = interior.INT_H * 0.48 + (player.z - interior.INT_H * 0.5) * 0.22;
+      camTarget.lerp(new THREE.Vector3(ix, 1.8, iz), Math.min(1, dt * 7));
+      camera.position.lerp(new THREE.Vector3(ix, 26.5, iz + 36.0), Math.min(1, dt * 7));
+      camera.lookAt(camTarget);
+    } else {
+      const off = currentSceneName === 'town' ? BASE_CAM_OFFSET : currentSceneName === 'expedition' ? EXP_CAM_OFFSET : MINE_CAM_OFFSET;
+      const padX = currentSceneName === 'mine' ? 34 : 74;
+      const padZ = currentSceneName === 'mine' ? 28 : 54;
+      const desiredX = Math.max(padX * zoom * 0.7, Math.min(maxW - padX * zoom * 0.7, player.x));
+      const desiredZ = Math.max(padZ * zoom * 0.7, Math.min(maxH - padZ * 0.55 * zoom, player.z));
+      const lerpK = Math.min(1, dt * 7 * camFollowSpeed);
+      camTarget.x += (desiredX - camTarget.x) * lerpK;
+      camTarget.y += (0 - camTarget.y) * lerpK;
+      camTarget.z += (desiredZ - camTarget.z) * lerpK;
+      camera.position.set(camTarget.x + off.x * zoom, camTarget.y + off.y * zoom, camTarget.z + off.z * zoom);
+      camera.lookAt(camTarget);
+    }
   }
 
-  // Snap shadow frustum to 2.0u steps & re-render shadows only on movement/scene/weather change
+  // Snap shadow frustum to 3.5u steps & skip moving while looking around in Cinema (0 shadow re-renders!)
   const p = WEATHER_PRESETS[currentWeather] || WEATHER_PRESETS.sunny;
-  const sx = Math.round(camTarget.x / 2) * 2;
-  const sz = Math.round(camTarget.z / 2) * 2;
-  if (sx !== lastShadowX || sz !== lastShadowZ) {
-    lastShadowX = sx;
-    lastShadowZ = sz;
-    sunLight.target.position.set(sx, 0, sz);
-    sunLight.position.set(sx + p.sunPos[0] * 0.55, p.sunPos[1] * 0.65, sz + p.sunPos[2] * 0.55);
-    renderer.shadowMap.needsUpdate = true;
+  if (activeSeat?.kind !== 'cinema') {
+    const sx = Math.round(camTarget.x / 3.5) * 3.5;
+    const sz = Math.round(camTarget.z / 3.5) * 3.5;
+    if (sx !== lastShadowX || sz !== lastShadowZ) {
+      lastShadowX = sx;
+      lastShadowZ = sz;
+      sunLight.target.position.set(sx, 0, sz);
+      sunLight.position.set(sx + p.sunPos[0] * 0.55, p.sunPos[1] * 0.65, sz + p.sunPos[2] * 0.55);
+      renderer.shadowMap.needsUpdate = true;
+    }
   }
 
-  updateInteractionPrompt();
+  if ((uiTick % 3) === 0) updateInteractionPrompt();
 
   const beat = musicPlaying ? (0.5 + 0.5 * Math.sin(simTime * 6.8)) : 0;
   const opts = {
@@ -1746,6 +1933,9 @@ function animate() {
     if (currentSceneName === 'expedition') expedition.update(simTime, dt, opts);
     else mine.update(simTime, dt, opts);
     const aimPt = getAimWorldPoint();
+    if (lmbHeld && activeHand === 'gun' && !ui.isOpen() && !adminOpen && !player.inBoat && aimPt) {
+      fireGunAt(aimPt.x, aimPt.z);
+    }
     lolCombat.setAimPreview(showAimLine && !ui.isOpen() && !adminOpen && !player.inBoat, aimPt?.x || player.x, aimPt?.z || player.z, gunLevel);
     lolCombat.update(simTime, dt, {
       camera, player, zone, width: window.innerWidth, height: window.innerHeight,
@@ -1758,7 +1948,7 @@ function animate() {
     else qCdOverlayEl.style.display = 'none';
   }
 
-  liveBridge.updateRemotes(simTime, dt, camera, currentSceneName, activeSeat?.kind === 'cinema' || ui.isOpen() || adminOpen);
+  liveBridge.updateRemotes(simTime, dt, camera, currentSceneName, ui.isOpen() || adminOpen);
 
   renderer.render(scene, camera);
   updateBuildingLabels();
@@ -1773,14 +1963,29 @@ function freezeStaticTownMatrices() {
     townLayers.layer04_roadsPlaza,
     townLayers.layer05a_waterfallDry,
     townLayers.layer06_pier,
+    townLayers.layer07_wallsDecor,
+    townLayers.layer08_buildings,
+    townLayers.layer09_lights,
     townLayers.layer10_foliage,
     townLayers.layer11_borderForest,
   ];
+  const hasNoFreezeAncestor = (node, root) => {
+    let cur = node;
+    while (cur && cur !== root) {
+      if (cur === terrain.boatMesh || cur === townPortal || cur.userData?.noBatch || cur.userData?.noFreeze) {
+        return true;
+      }
+      cur = cur.parent;
+    }
+    return false;
+  };
   for (const grp of staticLayers) {
     if (!grp) continue;
     grp.traverse((obj) => {
-      if (obj === terrain.boatMesh || obj.userData?.noBatch || obj.userData?.noFreeze) return;
+      if (obj === grp) return;
+      if (hasNoFreezeAncestor(obj, grp)) return;
       if (obj.isMesh || obj.isInstancedMesh) {
+        obj.updateMatrix();
         obj.matrixAutoUpdate = false;
       }
     });

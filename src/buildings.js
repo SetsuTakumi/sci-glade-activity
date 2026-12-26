@@ -1,5 +1,5 @@
-import * as THREE_DEFAULT from '../vendor/three.module.min.js?v=3d7';
-import { BUILDINGS, WALLS, CUSTOM_FENCES, PLAZA, PLAZA_WALL_R, isPlazaWallGap, PLAYER_BOUNDS, CAMP_SEATS, coastZ, WATERFALL, GARAGE_RACE_ROAD } from './config.js?v=3d7';
+import * as THREE_DEFAULT from '../vendor/three.module.min.js?v=3d8';
+import { BUILDINGS, WALLS, CUSTOM_FENCES, PLAZA, PLAZA_WALL_R, isPlazaWallGap, PLAYER_BOUNDS, CAMP_SEATS, coastZ, WATERFALL, GARAGE_RACE_ROAD } from './config.js?v=3d8';
 
 /**
  * Tiny Glade-inspired 2.5D Three.js Town Structures, Walls, Props & Lights
@@ -223,22 +223,32 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     opacity: 0.84,
   });
 
+  const wallMatCache = new Map();
   function makeWallMat(hex) {
+    const key = String(hex).toLowerCase();
+    if (wallMatCache.has(key)) return wallMatCache.get(key);
     const tex = getPlasterTex(hex);
-    return new THREE.MeshStandardMaterial({
+    const mat = new THREE.MeshStandardMaterial({
       color: tex ? 0xffffff : new THREE.Color(hex),
       map: tex || null,
       roughness: 0.88,
     });
+    wallMatCache.set(key, mat);
+    return mat;
   }
 
+  const roofMatCache = new Map();
   function makeRoofMat(hex) {
+    const key = String(hex).toLowerCase();
+    if (roofMatCache.has(key)) return roofMatCache.get(key);
     const tex = getRoofTex(hex);
-    return new THREE.MeshStandardMaterial({
+    const mat = new THREE.MeshStandardMaterial({
       color: tex ? 0xffffff : new THREE.Color(hex),
       map: tex || null,
       roughness: 0.78,
     });
+    roofMatCache.set(key, mat);
+    return mat;
   }
 
   function enableShadows(obj, cast = true, receive = true) {
@@ -263,6 +273,10 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
   const fountainJets = [];
   const fountainRipples = [];
   const fountainStreams = [];
+  let fountainStreamMat = null;
+  let fountainStreamCoreMat = null;
+  let fountainJetsInst = null;
+  const fountainDummy = new THREE.Object3D();
   let fountainFlowTex = null;
   let fountainBellTex = null;
   let fountainBellMesh = null;
@@ -859,7 +873,12 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     root.traverse((obj) => {
       if (!obj.isMesh || !targetSet.has(obj.geometry)) return;
       if (hasNoBatchAncestor(obj)) return;
-      const key = `${obj.geometry.uuid}:${obj.material.uuid}`;
+      const wp = new THREE.Vector3();
+      obj.getWorldPosition(wp);
+      const cellX = Math.min(3, Math.max(0, Math.floor(wp.x / 130)));
+      const cellZ = Math.min(2, Math.max(0, Math.floor(wp.z / 115)));
+      const cellIdx = cellZ * 4 + cellX;
+      const key = `${cellIdx}:${obj.geometry.uuid}:${obj.material.uuid}`;
       let b = buckets.get(key);
       if (!b) {
         b = { geo: obj.geometry, mat: obj.material, mats: [] };
@@ -874,16 +893,34 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       if (obj.parent) obj.parent.remove(obj);
     }
 
+    const bCenter = new THREE.Vector3();
     for (const b of buckets.values()) {
       if (b.mats.length < 2) continue;
       const inst = new THREE.InstancedMesh(b.geo, b.mat, b.mats.length);
       const isTinyDecor = b.geo === ivyLeafGeo || b.geo === blossomGeo;
       inst.castShadow = !isTinyDecor;
       inst.receiveShadow = !isTinyDecor;
+      let minX = Infinity, minY = Infinity, minZ = Infinity;
+      let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
       for (let i = 0; i < b.mats.length; i++) {
         inst.setMatrixAt(i, b.mats[i]);
+        bCenter.setFromMatrixPosition(b.mats[i]);
+        if (bCenter.x < minX) minX = bCenter.x;
+        if (bCenter.y < minY) minY = bCenter.y;
+        if (bCenter.z < minZ) minZ = bCenter.z;
+        if (bCenter.x > maxX) maxX = bCenter.x;
+        if (bCenter.y > maxY) maxY = bCenter.y;
+        if (bCenter.z > maxZ) maxZ = bCenter.z;
       }
+      const cx = (minX + maxX) * 0.5;
+      const cy = (minY + maxY) * 0.5;
+      const cz = (minZ + maxZ) * 0.5;
+      const rad = Math.hypot(maxX - cx, maxY - cy, maxZ - cz) + 4.0;
+      inst.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), rad);
+      inst.frustumCulled = true;
       inst.instanceMatrix.needsUpdate = true;
+      inst.matrixAutoUpdate = false;
+      inst.updateMatrix();
       root.add(inst);
     }
   }
@@ -1842,6 +1879,8 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       opacity: 0.42,
       depthWrite: false,
     });
+    fountainStreamMat = streamMat;
+    fountainStreamCoreMat = streamCoreMat;
 
     const numArcs = 8;
     for (let i = 0; i < numArcs; i++) {
@@ -1884,17 +1923,13 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     });
     const dropGeo = new THREE.SphereGeometry(0.082, 5, 4);
 
-    // 32 arc-following fine mist droplets (2 per jet × 16 jets)
+    // 32 arc-following fine mist droplets (2 per jet × 16 jets) + 32 splash/mist droplets -> 1 InstancedMesh!
     for (let i = 0; i < numArcs; i++) {
       const aTop = (i / numArcs) * Math.PI * 2;
       const aMid = aTop + Math.PI / numArcs;
       for (let k = 0; k < 2; k++) {
-        const dm = new THREE.Mesh(dropGeo, dropMat);
-        dm.userData.noRaycast = true;
-        g.add(dm);
         fountainJets.push({
           kind: 'arc',
-          mesh: dm,
           angle: aTop,
           r0: 0.24, r1: 1.92,
           y0: 4.78, yPeak: 5.75, y1: 3.08,
@@ -1904,12 +1939,8 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
         });
       }
       for (let k = 0; k < 2; k++) {
-        const dm = new THREE.Mesh(dropGeo, dropMat);
-        dm.userData.noRaycast = true;
-        g.add(dm);
         fountainJets.push({
           kind: 'arc',
-          mesh: dm,
           angle: aMid,
           r0: 2.24, r1: 4.46,
           y0: 3.06, yPeak: 3.75, y1: 1.08,
@@ -1923,12 +1954,8 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     for (let i = 0; i < 32; i++) {
       const ang = (i / 32) * Math.PI * 2 + randRange(-0.08, 0.08);
       const isOuter = i % 2 === 0;
-      const dm = new THREE.Mesh(dropGeo, dropMat);
-      dm.userData.noRaycast = true;
-      g.add(dm);
       fountainJets.push({
         kind: 'mist',
-        mesh: dm,
         angle: ang,
         baseR: isOuter ? 4.42 : 3.08,
         driftR: randRange(0.18, 0.55),
@@ -1938,6 +1965,15 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
         speed: randRange(1.1, 1.9),
       });
     }
+    fountainJetsInst = new THREE.InstancedMesh(dropGeo, dropMat, fountainJets.length);
+    fountainJetsInst.castShadow = false;
+    fountainJetsInst.receiveShadow = false;
+    fountainJetsInst.userData.noRaycast = true;
+    fountainJetsInst.userData.noBatch = true;
+    fountainJetsInst.userData.noFreeze = true;
+    fountainJetsInst.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 3.0, 0), 6.5);
+    fountainJetsInst.frustumCulled = true;
+    g.add(fountainJetsInst);
 
     // 4. Animated Concentric Basin Ripple Rings (lower basin & mid bowl!)
     const rippleGeo = new THREE.RingGeometry(0.92, 1.0, 28);
@@ -3545,22 +3581,34 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     const g = new THREE.Group();
     g.position.set(b.x, 0, b.z);
 
-    const scrWX = b.screenX !== undefined ? b.screenX : 68;
-    const scrWZ = b.screenZ !== undefined ? b.screenZ : 264;
-    const fireWX = b.fireX !== undefined ? b.fireX : 68;
-    const fireWZ = b.fireZ !== undefined ? b.fireZ : 285;
+    const scrWX = b.screenX !== undefined ? b.screenX : 23.5;
+    const scrWZ = b.screenZ !== undefined ? b.screenZ : 290;
+    const scrRotY = b.screenRotY !== undefined ? b.screenRotY : Math.PI * 0.5;
+    const fireWX = b.fireX !== undefined ? b.fireX : 74;
+    const fireWZ = b.fireZ !== undefined ? b.fireZ : 290;
 
-    // Spacious soft earthy meadow clearings around campfire, 32-seat cinema & giant 32×18 screen
+    // Spacious soft earthy meadow clearings around rotated cinema, 4-tier terrace & campfire
     const earthMat = new THREE.MeshStandardMaterial({ color: 0xa68e6d, roughness: 0.96 });
     const mainClearing = new THREE.Mesh(new THREE.CylinderGeometry(36.0, 38.2, 0.14, 40), earthMat);
-    mainClearing.scale.set(1.26, 1, 0.94);
-    mainClearing.position.set(0, 0.02, 5.5);
+    mainClearing.scale.set(1.05, 1, 1.05);
+    mainClearing.position.set(-4, 0.02, 0);
     g.add(mainClearing);
 
     const screenPad = new THREE.Mesh(new THREE.CylinderGeometry(20.5, 21.8, 0.12, 26), earthMat);
-    screenPad.scale.set(1.8, 1, 0.45);
+    screenPad.scale.set(0.45, 1, 1.75);
     screenPad.position.set(scrWX - b.x, 0.02, scrWZ - b.z);
     g.add(screenPad);
+
+    // 4-Tier Timber-Retained Grass Amphitheater Terrace (x: 42.5..58.1 facing WEST toward screen!)
+    const turfMat = new THREE.MeshStandardMaterial({ color: 0x5c9648, roughness: 0.92 });
+    for (let row = 0; row < 4; row++) {
+      const wx = 42.5 + row * 5.2;
+      const tierH = 0.45 + row * 0.65;
+      const rx = wx - b.x;
+      g.add(makeBox(5.3, tierH, 37.2, turfMat, rx, tierH * 0.5, 0));
+      g.add(makeBox(0.32, tierH + 0.06, 37.6, timberMat, rx - 2.65, tierH * 0.5, 0));
+      g.add(makeBox(1.8, 0.12, 3.4, warmWoodMat, rx - 2.1, tierH + 0.02, 0));
+    }
 
     // Helper: Flapping Pastel Canvas A-Frame Tent
     function createCanvasTent(colorHex, trimHex) {
@@ -3640,12 +3688,12 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       return tg;
     }
 
-    // 4 flapping pastel canvas tents nestled safely outside all 32 seats & wider 48u screen
+    // 4 flapping pastel canvas tents nestled safely outside the West screen, 32 terraced seats & open NE meadow
     const tentPlacements = [
-      { wx: 27,  wz: 277, rotY: 0.95,  color: 0xa5ccb6, trim: 0x6f8f7d }, // Sage-mint (NW)
-      { wx: 26,  wz: 317, rotY: 2.35,  color: 0xebb68d, trim: 0x9c6d4e }, // Peach-apricot (SW clear of bounds)
-      { wx: 109, wz: 275, rotY: -1.0,  color: 0xc2b2e0, trim: 0x7d6da1 }, // Soft lavender (NE)
-      { wx: 114, wz: 306, rotY: -1.9,  color: 0x9ecbe0, trim: 0x5c89a1 }, // Sky-cream (East flank)
+      { wx: 36, wz: 257, rotY: 0.35,  color: 0xa5ccb6, trim: 0x6f8f7d }, // Sage-mint (NW)
+      { wx: 38, wz: 322, rotY: 2.75,  color: 0xebb68d, trim: 0x9c6d4e }, // Peach-apricot (SW)
+      { wx: 86, wz: 263, rotY: -0.55, color: 0xc2b2e0, trim: 0x7d6da1 }, // Soft lavender (NE)
+      { wx: 88, wz: 316, rotY: -2.45, color: 0x9ecbe0, trim: 0x5c89a1 }, // Sky-cream (SE)
     ];
     for (const tp of tentPlacements) {
       const tent = createCanvasTent(tp.color, tp.trim);
@@ -3654,39 +3702,40 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       g.add(tent);
     }
 
-    // --- GIANT 1.5x (48.0u × 27.0u, 16:9) Timber-Framed Outdoor Cinema Screen centered at WORLD (b.screenX, 0, b.screenZ) ---
-    const screenW = 48.0;
-    const screenH = 27.0;
-    const screenCenterY = 2.4 + screenH * 0.5; // 15.9 (bottom 2.4, top 29.4)
+    // --- GIANT 16:9 (44.0u × 24.75u) Rotated Timber-Framed Outdoor Cinema Screen on West Border facing East (+X) ---
+    const screenW = 44.0;
+    const screenH = 24.75;
+    const screenCenterY = 1.15 + screenH * 0.5; // 13.525 (bottom 1.15, top 25.9)
 
     const screenGroup = new THREE.Group();
     screenGroup.position.set(scrWX - b.x, 0, scrWZ - b.z);
+    screenGroup.rotation.y = scrRotY;
 
     // Wide sturdy timber stage deck grounded below y=0
-    screenGroup.add(makeBox(54.0, 1.2, 6.2, warmWoodMat, 0, 0.35, -0.35));
-    screenGroup.add(makeBox(55.0, 0.24, 6.6, timberMat, 0, 0.96, -0.35));
-    screenGroup.add(makeBox(53.0, 0.78, 5.4, limestoneC, 0, 0.08, -0.35));
+    screenGroup.add(makeBox(50.0, 1.2, 6.2, warmWoodMat, 0, 0.35, -0.35));
+    screenGroup.add(makeBox(51.0, 0.24, 6.6, timberMat, 0, 0.96, -0.35));
+    screenGroup.add(makeBox(49.0, 0.78, 5.4, limestoneC, 0, 0.08, -0.35));
 
     // Heavy twin log uprights & rear diagonal braces anchored in limestone footings
-    for (const sx of [-25.1, 25.1]) {
-      screenGroup.add(makeBox(2.35, 0.78, 2.35, limestoneC, sx, 1.0, 0));
-      const upright = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.96, 30.8, 12), timberMat);
-      upright.position.set(sx, 15.8, 0);
+    for (const sx of [-23.1, 23.1]) {
+      screenGroup.add(makeBox(2.25, 0.78, 2.25, limestoneC, sx, 1.0, 0));
+      const upright = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.92, 27.4, 12), timberMat);
+      upright.position.set(sx, 14.0, 0);
       screenGroup.add(upright);
-      for (const cy of [4.5, 15.5, 26.5]) {
-        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.92, 0.36, 12), ironMat);
+      for (const cy of [3.8, 13.8, 23.8]) {
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 0.88, 0.34, 12), ironMat);
         band.position.set(sx, cy, 0);
         screenGroup.add(band);
       }
-      screenGroup.add(makeBox(1.7, 0.72, 1.7, limestoneC, sx, 1.0, -3.4));
-      const brace = makeBox(0.65, 17.5, 0.65, timberMat, sx, 8.8, -1.9);
+      screenGroup.add(makeBox(1.65, 0.72, 1.65, limestoneC, sx, 1.0, -3.4));
+      const brace = makeBox(0.62, 16.0, 0.62, timberMat, sx, 8.2, -1.9);
       brace.rotation.x = 0.28;
       screenGroup.add(brace);
     }
 
-    screenGroup.add(makeBox(52.8, 1.2, 1.2, timberMat, 0, 30.15, 0));
-    screenGroup.add(makeBox(50.2, 0.78, 0.92, timberMat, 0, 2.05, 0));
-    screenGroup.add(makeBox(53.8, 0.38, 2.5, warmWoodMat, 0, 30.82, 0.3));
+    screenGroup.add(makeBox(48.8, 1.15, 1.15, timberMat, 0, 26.55, 0));
+    screenGroup.add(makeBox(46.2, 0.75, 0.92, timberMat, 0, 0.85, 0));
+    screenGroup.add(makeBox(49.8, 0.36, 2.4, warmWoodMat, 0, 27.15, 0.3));
 
     screenGroup.add(makeBox(screenW + 1.3, screenH + 1.1, 0.5, timberMat, 0, screenCenterY, -0.02));
     screenGroup.add(makeBox(screenW + 0.44, screenH + 0.34, 0.16, darkStoneMat, 0, screenCenterY, 0.22));
@@ -3718,28 +3767,46 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     cinemaScreenMesh.position.set(0, screenCenterY, 0.36);
     screenGroup.add(cinemaScreenMesh);
 
+    const cosR = Math.cos(scrRotY);
+    const sinR = Math.sin(scrRotY);
     const socketMat = new THREE.MeshStandardMaterial({ color: 0xf0e8d4, roughness: 0.45 });
-    for (let i = 0; i <= 24; i++) {
-      const lx = -24.1 + (i / 24) * 48.2;
-      const ly = 29.75;
+    for (let i = 0; i <= 22; i++) {
+      const lx = -22.1 + (i / 22) * 44.2;
+      const ly = 26.25;
       const lz = 0.72;
       const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.18, 7, 6), socketMat);
       bulb.position.set(lx, ly, lz);
       screenGroup.add(bulb);
-      smallBulbAnchors.push({ x: scrWX + lx, y: ly, z: scrWZ + lz, color: 0xffd57c, size: 0.2, haloScale: 1.45, haloOp: 0.72 });
+      smallBulbAnchors.push({
+        x: scrWX + lx * cosR + lz * sinR,
+        y: ly,
+        z: scrWZ - lx * sinR + lz * cosR,
+        color: 0xffd57c,
+        size: 0.2,
+        haloScale: 1.45,
+        haloOp: 0.72,
+      });
     }
-    for (const sx of [-24.6, 24.6]) {
+    for (const sx of [-22.6, 22.6]) {
       for (let j = 0; j < 8; j++) {
-        const ly = 3.8 + j * 3.5;
+        const ly = 2.6 + j * 3.2;
         const lz = 0.72;
         const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.17, 7, 6), socketMat);
         bulb.position.set(sx, ly, lz);
         screenGroup.add(bulb);
-        smallBulbAnchors.push({ x: scrWX + sx, y: ly, z: scrWZ + lz, color: 0xffd57c, size: 0.19, haloScale: 1.3, haloOp: 0.66 });
+        smallBulbAnchors.push({
+          x: scrWX + sx * cosR + lz * sinR,
+          y: ly,
+          z: scrWZ - sx * sinR + lz * cosR,
+          color: 0xffd57c,
+          size: 0.19,
+          haloScale: 1.3,
+          haloOp: 0.66,
+        });
       }
     }
 
-    for (const sx of [-25.3, 25.3]) {
+    for (const sx of [-23.3, 23.3]) {
       screenGroup.add(makeBox(0.56, 1.55, 0.56, timberMat, sx, 1.75, 2.0));
     }
 
@@ -3912,24 +3979,25 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
 
     CAMP_SEATS.filter((s) => s.kind === 'cinema').forEach((seat, idx) => {
       const seatRotY = Math.atan2(seat.lookX - seat.x, seat.lookZ - seat.z);
-      const bench = createCinemaLoungeSeat(seat.y, cushionPalette[idx % cushionPalette.length]);
-      bench.position.set(seat.x - b.x, 0, seat.z - b.z);
+      const localFloorY = seat.floorY || 0;
+      const bench = createCinemaLoungeSeat(0.72, cushionPalette[idx % cushionPalette.length]);
+      bench.position.set(seat.x - b.x, localFloorY, seat.z - b.z);
       bench.rotation.y = seatRotY;
       g.add(bench);
 
       const spec = spectatorSpecs[seat.id];
       if (spec) {
-        const sp = createSeatedSpectator({ ...spec, seatY: seat.y });
-        sp.group.position.set(seat.x - b.x, 0, seat.z - b.z);
+        const sp = createSeatedSpectator({ ...spec, seatY: 0.72 });
+        sp.group.position.set(seat.x - b.x, localFloorY, seat.z - b.z);
         sp.group.rotation.y = seatRotY;
         g.add(sp.group);
         ambientSpectators.push({ group: sp.group, head: sp.head, phase: spec.phase, x: seat.x, z: seat.z });
       }
     });
 
-    // --- Festoon String Lights Draped Between Timber Poles Framing the Spacious 32-Seat Cinema Meadow ---
+    // --- Festoon String Lights Framing North, South & East Flanks (leaves West screen & East entrance open!) ---
     const poleCoords = [
-      [-31, -29], [-40, -6], [-41, 22], [-18, 28], [18, 28], [41, 22], [40, -6], [31, -29],
+      [-35, -26], [-16, -27], [4, -26], [21, -20], [21, 20], [4, 26], [-16, 27], [-35, 26],
     ];
     for (const [px, pz] of poleCoords) {
       g.add(makeBox(0.75, 0.38, 0.75, limestoneC, px, 0.14, pz));
@@ -3943,7 +4011,7 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
 
     const ropeMat = new THREE.MeshStandardMaterial({ color: 0x2a2522, roughness: 0.85 });
     const stringLinks = [
-      [0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7],
+      [0, 1], [1, 2], [2, 3], [4, 5], [5, 6], [6, 7],
     ];
     for (const [ia, ib] of stringLinks) {
       const [ax, az] = poleCoords[ia];
@@ -3975,9 +4043,9 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       }
     }
 
-    // Small firewood rack beside West flank
+    // Small firewood rack beside the eastern campfire
     const woodRack = new THREE.Group();
-    woodRack.position.set(-32.5, 0, -14.5);
+    woodRack.position.set(15.0, 0, 7.0);
     woodRack.rotation.y = 0.4;
     for (let row = 0; row < 3; row++) {
       for (let i = 0; i < 4; i++) {
@@ -5310,49 +5378,150 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     const wq = new THREE.Quaternion();
     const normalOffset = new THREE.Vector3();
 
-    // 1. Warm Emissive Window Panes (+0.08 normal offset in front of every window recess)
+    // 1. Batched Warm Emissive Window Panes (merged by color/opacity bucket -> ~4 draw calls instead of 85!)
+    const winBuckets = new Map();
     for (const wa of windowAnchors) {
       wa.mesh.getWorldPosition(wp);
       wa.mesh.getWorldQuaternion(wq);
       normalOffset.set(0, 0, 0.08).applyQuaternion(wq);
 
+      const key = `${wa.color}|${wa.dayOpacity}|${wa.nightOpacity}`;
+      let b = winBuckets.get(key);
+      if (!b) {
+        b = { color: wa.color, dayOp: wa.dayOpacity, nightOp: wa.nightOpacity, geos: [] };
+        winBuckets.set(key, b);
+      }
+      const rawGeo = wa.isCircle
+        ? new THREE.CircleGeometry(wa.w * 0.5, 16)
+        : new THREE.PlaneGeometry(wa.w * 0.96, wa.h * 0.96);
+      const g = rawGeo.index ? rawGeo.toNonIndexed() : rawGeo;
+      if (rawGeo.index) rawGeo.dispose();
+      const wm = new THREE.Matrix4().compose(
+        wp.clone().add(normalOffset),
+        wq.clone(),
+        new THREE.Vector3(1, 1, 1)
+      );
+      g.applyMatrix4(wm);
+      b.geos.push(g);
+    }
+    for (const b of winBuckets.values()) {
+      let totalV = 0;
+      for (const g of b.geos) totalV += g.attributes.position.count;
+      const pos = new Float32Array(totalV * 3);
+      let off = 0;
+      for (const g of b.geos) {
+        pos.set(g.attributes.position.array, off * 3);
+        off += g.attributes.position.count;
+        g.dispose();
+      }
+      const merged = new THREE.BufferGeometry();
+      merged.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      merged.computeBoundingSphere();
       const mat = new THREE.MeshBasicMaterial({
-        color: wa.color,
+        color: b.color,
         transparent: true,
-        opacity: wa.dayOpacity,
+        opacity: b.dayOp,
         side: THREE.FrontSide,
         depthWrite: false,
       });
-      const geo = wa.isCircle
-        ? new THREE.CircleGeometry(wa.w * 0.5, 20)
-        : new THREE.PlaneGeometry(wa.w * 0.96, wa.h * 0.96);
-
-      const glowMesh = new THREE.Mesh(geo, mat);
-      glowMesh.position.copy(wp).add(normalOffset);
-      glowMesh.quaternion.copy(wq);
+      const glowMesh = new THREE.Mesh(merged, mat);
+      glowMesh.frustumCulled = true;
+      glowMesh.matrixAutoUpdate = false;
+      glowMesh.updateMatrix();
       layer09_lights.add(glowMesh);
-
-      dynamicWindowMaterials.push({ mat, dayOp: wa.dayOpacity, nightOp: wa.nightOpacity });
+      dynamicWindowMaterials.push({ mat, dayOp: b.dayOp, nightOp: b.nightOp });
     }
 
     // 2. Streetlamp, Cafe Deck, Arcade Marquee, Wheel & Halısaha Floodlight Ground Pools + Bulb Halos
-    for (const la of streetLampAnchors) {
-      const tex = la.isNeon ? neonPinkGlowTex : warmGlowTex;
-      const pool = makeRadialPool(la.x, la.groundY, la.z, la.radius, la.color, tex, la.isFloodlight ? 0.36 : 0.52);
+    // Static warm ground pools merged into 2 draw calls; static bulb cores/halos folded into smallBulbAnchors!
+    const staticLampPoolGeos = [];
+    const staticFloodPoolGeos = [];
+    const pushMergedPoolGeo = (arr, x, y, z, radius) => {
+      const raw = new THREE.PlaneGeometry(radius * 2, radius * 2);
+      raw.rotateX(-Math.PI * 0.5);
+      raw.translate(x, y, z);
+      const g = raw.index ? raw.toNonIndexed() : raw;
+      if (raw.index) raw.dispose();
+      arr.push(g);
+    };
+    const finalizeMergedPool = (arr, baseOp) => {
+      if (!arr.length) return;
+      let totalV = 0;
+      for (const g of arr) totalV += g.attributes.position.count;
+      const pos = new Float32Array(totalV * 3);
+      const uv = new Float32Array(totalV * 2);
+      let off = 0;
+      for (const g of arr) {
+        const vc = g.attributes.position.count;
+        pos.set(g.attributes.position.array, off * 3);
+        if (g.attributes.uv) uv.set(g.attributes.uv.array, off * 2);
+        off += vc;
+        g.dispose();
+      }
+      const merged = new THREE.BufferGeometry();
+      merged.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      merged.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      merged.computeBoundingSphere();
+      const mat = new THREE.MeshBasicMaterial({
+        map: warmGlowTex,
+        color: 0xffcf78,
+        transparent: true,
+        opacity: baseOp,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -3,
+      });
+      const mesh = new THREE.Mesh(merged, mat);
+      mesh.frustumCulled = true;
+      mesh.matrixAutoUpdate = false;
+      mesh.updateMatrix();
+      layer09_lights.add(mesh);
+      dynamicGlowPools.push({
+        poolMesh: mesh,
+        poolMat: mat,
+        haloSprite: null,
+        haloMat: null,
+        bulbCore: null,
+        basePoolOp: baseOp,
+        baseHaloOp: 0,
+        followObj: null,
+      });
+    };
 
+    for (const la of streetLampAnchors) {
       const bx = la.bulbX !== undefined ? la.bulbX : la.x;
       const bz = la.bulbZ !== undefined ? la.bulbZ : la.z;
-      const halo = makeGlowSprite(bx, la.bulbY, bz, la.isFloodlight ? 3.2 : 1.75, la.color, tex, 0.8);
+      if (!la.isNeon && !la.followObj) {
+        pushMergedPoolGeo(la.isFloodlight ? staticFloodPoolGeos : staticLampPoolGeos, la.x, la.groundY, la.z, la.radius);
+        smallBulbAnchors.push({
+          x: bx,
+          y: la.bulbY,
+          z: bz,
+          color: la.color || 0xfff0c2,
+          size: la.isFloodlight ? 0.16 : 0.13,
+          haloScale: la.isFloodlight ? 3.2 : 1.75,
+          haloOp: 0.80,
+        });
+        continue;
+      }
 
-      // Physical glowing bulb core inside streetlamp cages (only visible when layer09 is active!)
+      const tex = la.isNeon ? neonPinkGlowTex : warmGlowTex;
+      const pool = makeRadialPool(la.x, la.groundY, la.z, la.radius, la.color, tex, la.isFloodlight ? 0.36 : 0.52);
+      const halo = makeGlowSprite(bx, la.bulbY, bz, la.isFloodlight ? 3.2 : 1.75, la.color, tex, 0.8);
       let bulbCore = null;
       if (!la.isFloodlight && !la.isNeon) {
         const coreMat = new THREE.MeshBasicMaterial({ color: 0xfff0c2 });
         bulbCore = new THREE.Mesh(new THREE.SphereGeometry(0.13, 6, 5), coreMat);
         bulbCore.position.set(bx, la.bulbY, bz);
+        bulbCore.userData.noFreeze = true;
         layer09_lights.add(bulbCore);
       }
-
+      if (la.followObj) {
+        pool.plane.userData.noFreeze = true;
+        halo.sprite.userData.noFreeze = true;
+      }
       dynamicGlowPools.push({
         poolMesh: pool.plane,
         poolMat: pool.mat,
@@ -5364,6 +5533,8 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
         followObj: la.followObj || null,
       });
     }
+    finalizeMergedPool(staticLampPoolGeos, 0.52);
+    finalizeMergedPool(staticFloodPoolGeos, 0.36);
 
     // Fountain subtle shimmering water glow pool
     const fntB = findBuilding('fountain');
@@ -5628,33 +5799,12 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       followObj: null,
     });
 
-    // 6. Low-Cost Distance-Culled Key PointLights (castShadow = false) for Smooth WebGL Shading!
-    const p1 = new THREE.PointLight(0xffcb78, 0, 62, 1.55); // Central Plaza & Fountain
-    p1.position.set(PLAZA.x, 8.5, PLAZA.z + 4);
-
-    const p2 = new THREE.PointLight(0xb27aff, 0, 62, 1.55); // Wider DJ Amphitheater stage
-    p2.position.set(ampB.x, 7.8, ampB.z + ampStageZLocal + 5.0);
-
-    const p3 = new THREE.PointLight(0xff722c, 0, 40, 1.65); // Blacksmith Forge glow
-    p3.position.set(fx + 1, 5.2, fz + 2);
-
-    const p4 = new THREE.PointLight(0xffc987, 0, 68, 1.55); // East District (Arcade / Cafe / Garage)
-    p4.position.set(394, 8.5, 162);
-
-    const p5 = new THREE.PointLight(0xff893b, 0, 64, 1.55); // Bottom-left Campfire & Cinema Screen (kept active in cinema!)
-    p5.position.set(cfx, 6.8, cfz - 7.5);
-
-    layer09_lights.add(p1, p2, p3, p4, p5);
-    keyPointLights = [
-      { light: p1, dayInt: 0.0, nightInt: 1.45, flicker: false, x: PLAZA.x, z: PLAZA.z + 4 },
-      { light: p2, dayInt: 0.15, nightInt: 1.55, flicker: true, x: ampB.x, z: ampB.z + ampStageZLocal + 5.0 },
-      { light: p3, dayInt: 0.35, nightInt: 1.55, flicker: true, x: fx + 1, z: fz + 2 },
-      { light: p4, dayInt: 0.0, nightInt: 1.35, flicker: false, x: 394, z: 162 },
-      { light: p5, dayInt: 0.3, nightInt: 1.85, flicker: true, x: cfx, z: cfz - 7.5, keepInCinema: true },
-    ];
+    // 6. Removed dynamic PointLights (eliminates mid-walk GLSL shader recompilation stutter across 68k grass + 2.7k trees!)
+    // Warm glow pools, emissive windows, bulb halos, campfire flames & DJ spotlights provide full atmospheric lighting at 0 PBR loop cost.
+    keyPointLights = [];
   }
 
-  // Universal static mesh merger by material (collapses ~2,400 static building/prop meshes into ~35 draw calls!)
+  // Spatially chunked (4×3) static mesh merger by material (enables crisp frustum culling & ~60% fewer rendered building tris!)
   function mergeStaticMeshesByMaterial(root, skipGeos = new Set()) {
     root.updateMatrixWorld(true);
     const invRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
@@ -5668,15 +5818,20 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     };
     const buckets = new Map();
     const toRemove = [];
+    const wpTmp = new THREE.Vector3();
     root.traverse((obj) => {
       if (!obj.isMesh || obj.isInstancedMesh || obj.isSprite || obj.isPoints) return;
       if (hasNoBatchAncestor(obj)) return;
       if (!obj.geometry || skipGeos.has(obj.geometry) || !obj.geometry.attributes?.position) return;
       const mat = Array.isArray(obj.material) ? null : obj.material;
       if (!mat) return;
+      obj.getWorldPosition(wpTmp);
+      const cellX = Math.min(3, Math.max(0, Math.floor(wpTmp.x / 130)));
+      const cellZ = Math.min(2, Math.max(0, Math.floor(wpTmp.z / 115)));
+      const cellIdx = cellZ * 4 + cellX;
       const hasUv = Boolean(obj.geometry.attributes.uv);
       const hasCol = Boolean(obj.geometry.attributes.color);
-      const key = `${mat.uuid}|${hasUv ? 1 : 0}|${hasCol ? 1 : 0}`;
+      const key = `${cellIdx}|${mat.uuid}|${hasUv ? 1 : 0}|${hasCol ? 1 : 0}`;
       let b = buckets.get(key);
       if (!b) {
         b = { mat, hasUv, hasCol, castShadow: false, receiveShadow: false, geos: [] };
@@ -5717,9 +5872,13 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       merged.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
       if (uv) merged.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
       if (col) merged.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      merged.computeBoundingSphere();
       const mesh = new THREE.Mesh(merged, b.mat);
       mesh.castShadow = b.castShadow;
       mesh.receiveShadow = b.receiveShadow;
+      mesh.frustumCulled = true;
+      mesh.updateMatrix();
+      mesh.matrixAutoUpdate = false;
       root.add(mesh);
     }
   }
@@ -5730,18 +5889,23 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
   buildLayer09();
 
   // Protect animated/dynamic hierarchies before instancing/merging static geometry
-  for (const obj of [wheelRotor, wheelClapper, clockHourHand, clockMinuteHand, swingingLanternPivot, garageCarGroup, cinemaScreenMesh, fountainBellMesh]) {
-    if (obj) obj.userData.noBatch = true;
+  for (const obj of [wheelRotor, wheelClapper, clockHourHand, clockMinuteHand, swingingLanternPivot, garageCarGroup, garageCarNeonHolder, cinemaScreenMesh, fountainBellMesh, fountainJetsInst]) {
+    if (obj) {
+      obj.userData.noBatch = true;
+      obj.userData.noFreeze = true;
+    }
   }
-  for (const an of kennelAnimals) if (an.group) an.group.userData.noBatch = true;
-  for (const sp of ambientSpectators) if (sp.group) sp.group.userData.noBatch = true;
-  for (const tt of djTurntables) tt.userData.noBatch = true;
-  for (const sc of djSpeakerCones) sc.userData.noBatch = true;
-  for (const fj of fountainJets) if (fj.mesh) fj.mesh.userData.noBatch = true;
-  for (const fr of fountainRipples) if (fr.mesh) fr.mesh.userData.noBatch = true;
-  for (const fs of fountainStreams) {
-    if (fs.mesh) fs.mesh.userData.noBatch = true;
-    if (fs.core) fs.core.userData.noBatch = true;
+  for (const an of kennelAnimals) if (an.group) { an.group.userData.noBatch = true; an.group.userData.noFreeze = true; }
+  for (const sp of ambientSpectators) if (sp.group) { sp.group.userData.noBatch = true; sp.group.userData.noFreeze = true; }
+  for (const tt of djTurntables) { tt.userData.noBatch = true; tt.userData.noFreeze = true; }
+  for (const sc of djSpeakerCones) { sc.userData.noBatch = true; sc.userData.noFreeze = true; }
+  for (const fr of fountainRipples) if (fr.mesh) { fr.mesh.userData.noBatch = true; fr.mesh.userData.noFreeze = true; }
+  for (const fl of campfireFlames) if (fl.mesh) fl.mesh.userData.noFreeze = true;
+  for (const em of forgeEmbers) if (em.sprite) em.sprite.userData.noFreeze = true;
+  for (const p of smokePuffs) if (p.sprite) p.sprite.userData.noFreeze = true;
+  for (const sp of djSpotlights) {
+    if (sp.pivot) sp.pivot.userData.noFreeze = true;
+    if (sp.floorMesh) sp.floorMesh.userData.noFreeze = true;
   }
 
   const clothGeoSet = new Set(clothAnimations.map((c) => c.geo).filter(Boolean));
@@ -5977,48 +6141,48 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       sp.head.rotation.z = Math.cos(time * 0.9 + sp.phase) * 0.035;
     }
 
-    // 3. Realistic Fountain: Flowing TubeGeometry Streams, Shimmering Overflow Bell, 64 Fine Mist/Droplet Particles & Concentric Basin Ripples
-    if (fountainFlowTex) {
-      fountainFlowTex.offset.x = -(time * 2.4) % 1;
-    }
-    if (fountainBellTex) {
-      fountainBellTex.offset.y = (time * 1.15) % 1;
-    }
-    if (fountainBellMesh) {
-      fountainBellMesh.material.opacity = 0.50 + 0.08 * Math.sin(time * 3.8);
-    }
-    if (fountainStreams.length > 0) {
-      fountainStreams[0].mesh.material.opacity = 0.68 + 0.14 * Math.sin(time * 4.8);
-      fountainStreams[0].core.material.opacity = 0.34 + 0.16 * Math.sin(time * 6.9);
-    }
-    for (const jet of fountainJets) {
-      if (jet.kind === 'mist') {
-        const u = (time * jet.speed + jet.phase) % 1;
-        const r = jet.baseR + jet.driftR * u;
-        const y = jet.baseY + Math.sin(u * Math.PI) * jet.hopH;
-        jet.mesh.position.set(Math.cos(jet.angle) * r, y, Math.sin(jet.angle) * r);
-        const s = 0.48 + 0.55 * Math.sin(u * Math.PI);
-        jet.mesh.scale.setScalar(s);
-      } else {
-        const u = (time * jet.speed + jet.phase) % 1;
-        const r = jet.r0 + (jet.r1 - jet.r0) * u;
-        const linY = jet.y0 + (jet.y1 - jet.y0) * u;
-        const arcBoost = Math.sin(u * Math.PI) * (jet.yPeak - (jet.y0 + jet.y1) * 0.5);
-        const ang = jet.angle + Math.sin(u * 6.0) * (jet.jitter || 0) * 0.12;
-        jet.mesh.position.set(Math.cos(ang) * r, linY + arcBoost, Math.sin(ang) * r);
-        const s = 0.55 + 0.5 * Math.sin(u * Math.PI);
-        jet.mesh.scale.setScalar(s);
+    // 3. Realistic Fountain (distance-culled when >125u from Plaza!)
+    const nearPlaza = Math.hypot(px - PLAZA.x, pz - PLAZA.z) < 125;
+    if (nearPlaza) {
+      if (fountainFlowTex) fountainFlowTex.offset.x = -(time * 2.4) % 1;
+      if (fountainBellTex) fountainBellTex.offset.y = (time * 1.15) % 1;
+      if (fountainBellMesh) fountainBellMesh.material.opacity = 0.50 + 0.08 * Math.sin(time * 3.8);
+      if (fountainStreamMat) fountainStreamMat.opacity = 0.68 + 0.14 * Math.sin(time * 4.8);
+      if (fountainStreamCoreMat) fountainStreamCoreMat.opacity = 0.34 + 0.16 * Math.sin(time * 6.9);
+      if (fountainJetsInst) {
+        for (let i = 0; i < fountainJets.length; i++) {
+          const jet = fountainJets[i];
+          if (jet.kind === 'mist') {
+            const u = (time * jet.speed + jet.phase) % 1;
+            const r = jet.baseR + jet.driftR * u;
+            const y = jet.baseY + Math.sin(u * Math.PI) * jet.hopH;
+            fountainDummy.position.set(Math.cos(jet.angle) * r, y, Math.sin(jet.angle) * r);
+            fountainDummy.scale.setScalar(0.48 + 0.55 * Math.sin(u * Math.PI));
+          } else {
+            const u = (time * jet.speed + jet.phase) % 1;
+            const r = jet.r0 + (jet.r1 - jet.r0) * u;
+            const linY = jet.y0 + (jet.y1 - jet.y0) * u;
+            const arcBoost = Math.sin(u * Math.PI) * (jet.yPeak - (jet.y0 + jet.y1) * 0.5);
+            const ang = jet.angle + Math.sin(u * 6.0) * (jet.jitter || 0) * 0.12;
+            fountainDummy.position.set(Math.cos(ang) * r, linY + arcBoost, Math.sin(ang) * r);
+            fountainDummy.scale.setScalar(0.55 + 0.5 * Math.sin(u * Math.PI));
+          }
+          fountainDummy.updateMatrix();
+          fountainJetsInst.setMatrixAt(i, fountainDummy.matrix);
+        }
+        fountainJetsInst.instanceMatrix.needsUpdate = true;
+      }
+      for (const rp of fountainRipples) {
+        const u = (time * rp.speed + rp.phase) % 1;
+        const r = rp.minR + (rp.maxR - rp.minR) * u;
+        rp.mesh.scale.set(r, 1, r);
+        rp.mat.opacity = Math.sin(u * Math.PI) * 0.46;
       }
     }
-    for (const rp of fountainRipples) {
-      const u = (time * rp.speed + rp.phase) % 1;
-      const r = rp.minR + (rp.maxR - rp.minR) * u;
-      rp.mesh.scale.set(r, 1, r);
-      rp.mat.opacity = Math.sin(u * Math.PI) * 0.46;
-    }
 
-    // 4. Spinning Wheel of Fortune (faster if hovered!) + Clapper Tick (16 brass pegs) + Townhall Clock + Questboard Lantern
-    if (wheelRotor) {
+    // 4. Spinning Wheel of Fortune (distance-culled when >125u) + DJ Turntables (distance-culled when >130u)
+    const nearWheel = Math.hypot(px - 282, pz - 116) < 125;
+    if (wheelRotor && nearWheel) {
       const wheelHovered =
         opts.hoveredId === 'wheel' ||
         opts.hoveredBuildingId === 'wheel' ||
@@ -6033,13 +6197,15 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       wheelRotor.updateMatrixWorld(true);
     }
 
-    // Subtle live DJ turntable rotation & bass speaker thump
-    for (const tt of djTurntables) {
-      tt.rotation.y += safeDt * 2.1;
-    }
-    const bassPulse = 1 + Math.max(0, Math.min(1.4, musicBeat)) * 0.09;
-    for (const cone of djSpeakerCones) {
-      cone.scale.set(bassPulse, 1, bassPulse);
+    const nearDj = Math.hypot(px - 192, pz - 245) < 130;
+    if (nearDj) {
+      for (const tt of djTurntables) {
+        tt.rotation.y += safeDt * 2.1;
+      }
+      const bassPulse = 1 + Math.max(0, Math.min(1.4, musicBeat)) * 0.09;
+      for (const cone of djSpeakerCones) {
+        cone.scale.set(bassPulse, 1, bassPulse);
+      }
     }
 
     if (clockMinuteHand && clockHourHand) {
@@ -6102,52 +6268,59 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
         carNeonStripMat.opacity = Math.min(1, neonPulse + 0.25);
       }
 
-      // Blacksmith Forge Ember Flicker & Rising Sparks (active day & night!)
-      const forgeFlicker = 0.82 + 0.18 * Math.sin(time * 11.3) * Math.cos(time * 7.7);
-      if (forgeCoalGlowMat) forgeCoalGlowMat.opacity = 0.85 * forgeFlicker;
-      if (forgeGlowHalo) forgeGlowHalo.mat.opacity = (0.45 + 0.45 * targetGlow) * forgeFlicker;
-      for (const em of forgeEmbers) {
-        const u = (time * 0.75 + em.phase) % 1;
-        em.sprite.position.y = 1.8 + u * 2.3;
-        em.sprite.position.x += Math.sin(time * 5 + em.phase * 9) * 0.004;
-        em.mat.opacity = (1 - u) * 0.85;
+      // Blacksmith Forge Ember Flicker & Rising Sparks (distance-culled when >115u!)
+      const nearForge = Math.hypot(px - 166, pz - 156) < 115;
+      if (nearForge) {
+        const forgeFlicker = 0.82 + 0.18 * Math.sin(time * 11.3) * Math.cos(time * 7.7);
+        if (forgeCoalGlowMat) forgeCoalGlowMat.opacity = 0.85 * forgeFlicker;
+        if (forgeGlowHalo) forgeGlowHalo.mat.opacity = (0.45 + 0.45 * targetGlow) * forgeFlicker;
+        for (const em of forgeEmbers) {
+          const u = (time * 0.75 + em.phase) % 1;
+          em.sprite.position.y = 1.8 + u * 2.3;
+          em.sprite.position.x += Math.sin(time * 5 + em.phase * 9) * 0.004;
+          em.mat.opacity = (1 - u) * 0.85;
+        }
       }
 
-      // Dancing Campfire Flames
-      const fireFlicker = 0.85 + 0.15 * Math.sin(time * 13.5 + Math.cos(time * 8.1));
-      if (campfirePoolMat) {
-        campfirePoolMat.opacity = (0.32 + 0.48 * Math.max(0.3, targetGlow)) * fireFlicker;
-      }
-      for (const fl of campfireFlames) {
-        const sY = 0.82 + 0.34 * Math.sin(time * fl.speed + fl.phase);
-        const sXZ = 0.88 + 0.16 * Math.cos(time * fl.speed * 0.8 + fl.phase);
-        fl.mesh.scale.set(sXZ, sY, sXZ);
-        fl.mesh.position.y = 0.32 + (fl.baseH * sY) * 0.45;
-        fl.mesh.rotation.z = Math.sin(time * 6.2 + fl.phase) * (0.12 + windStrength * 0.14);
-      }
-
-      // Open-Air DJ Amphitheater LED Equalizer Bars & Stage-Edge Sweeping Upward Beams
-      const beatBoost = 0.65 + Math.max(0, Math.min(1.4, musicBeat)) * 0.75;
-      for (const eq of djEqBarMeshes) {
-        const wave = 0.5 + 0.5 * Math.sin(time * 4.4 + eq.col * 0.85);
-        const colLevel = Math.min(1.0, (0.25 + wave * 0.55) * (0.6 + musicBeat * 0.65));
-        const activeThreshold = (eq.row + 0.35) / eq.rows;
-        eq.mat.opacity = colLevel >= activeThreshold
-          ? (0.55 + 0.42 * Math.max(0.35, targetGlow))
-          : 0.1;
+      // Dancing Campfire Flames (distance-culled when >125u & not in cinema)
+      if (inCinema || Math.hypot(px - campFireX, pz - campFireZ) < 125) {
+        const fireFlicker = 0.85 + 0.15 * Math.sin(time * 13.5 + Math.cos(time * 8.1));
+        if (campfirePoolMat) {
+          campfirePoolMat.opacity = (0.32 + 0.48 * Math.max(0.3, targetGlow)) * fireFlicker;
+        }
+        for (const fl of campfireFlames) {
+          const sY = 0.82 + 0.34 * Math.sin(time * fl.speed + fl.phase);
+          const sXZ = 0.88 + 0.16 * Math.cos(time * fl.speed * 0.8 + fl.phase);
+          fl.mesh.scale.set(sXZ, sY, sXZ);
+          fl.mesh.position.y = 0.32 + (fl.baseH * sY) * 0.45;
+          fl.mesh.rotation.z = Math.sin(time * 6.2 + fl.phase) * (0.12 + windStrength * 0.14);
+        }
       }
 
-      for (const sp of djSpotlights) {
-        const swingX = Math.sin(time * 1.45 + sp.phase) * 0.42;
-        const tiltZ = 0.24 + Math.cos(time * 1.1 + sp.phase) * 0.18;
-        sp.pivot.rotation.z = swingX;
-        sp.pivot.rotation.x = tiltZ;
+      // Open-Air DJ Amphitheater LED Equalizer Bars & Stage-Edge Sweeping Upward Beams (distance-culled when >130u)
+      if (nearDj) {
+        const beatBoost = 0.65 + Math.max(0, Math.min(1.4, musicBeat)) * 0.75;
+        for (const eq of djEqBarMeshes) {
+          const wave = 0.5 + 0.5 * Math.sin(time * 4.4 + eq.col * 0.85);
+          const colLevel = Math.min(1.0, (0.25 + wave * 0.55) * (0.6 + musicBeat * 0.65));
+          const activeThreshold = (eq.row + 0.35) / eq.rows;
+          eq.mat.opacity = colLevel >= activeThreshold
+            ? (0.55 + 0.42 * Math.max(0.35, targetGlow))
+            : 0.1;
+        }
 
-        const coneVis = (0.09 + 0.25 * Math.max(0.28, targetGlow)) * beatBoost;
-        sp.mat.opacity = Math.min(0.52, coneVis);
-        sp.floorMat.opacity = Math.min(0.7, coneVis * 1.45);
-        sp.floorMesh.position.x = sp.baseX - Math.sin(swingX) * 4.5;
-        sp.floorMesh.position.z = sp.baseZ + Math.sin(tiltZ) * 3.8;
+        for (const sp of djSpotlights) {
+          const swingX = Math.sin(time * 1.45 + sp.phase) * 0.42;
+          const tiltZ = 0.24 + Math.cos(time * 1.1 + sp.phase) * 0.18;
+          sp.pivot.rotation.z = swingX;
+          sp.pivot.rotation.x = tiltZ;
+
+          const coneVis = (0.09 + 0.25 * Math.max(0.28, targetGlow)) * beatBoost;
+          sp.mat.opacity = Math.min(0.52, coneVis);
+          sp.floorMat.opacity = Math.min(0.7, coneVis * 1.45);
+          sp.floorMesh.position.x = sp.baseX - Math.sin(swingX) * 4.5;
+          sp.floorMesh.position.z = sp.baseZ + Math.sin(tiltZ) * 3.8;
+        }
       }
 
       // Distance-Culled Key PointLights (toggle visible = dist < 135; keep cinema/campfire active in cinema!)
@@ -6223,8 +6396,8 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
   function getCinemaScreenCorners() {
     if (!cinemaScreenMesh) return null;
     cinemaScreenMesh.updateWorldMatrix(true, false);
-    const hw = 48.0 * 0.5;
-    const hh = 27.0 * 0.5;
+    const hw = 44.0 * 0.5;
+    const hh = 24.75 * 0.5;
     return {
       tl: cinemaScreenMesh.localToWorld(new THREE.Vector3(-hw, hh, 0)),
       tr: cinemaScreenMesh.localToWorld(new THREE.Vector3(hw, hh, 0)),

@@ -1,4 +1,4 @@
-import * as THREE_MODULE from '../vendor/three.module.min.js?v=3d7';
+import * as THREE_MODULE from '../vendor/three.module.min.js?v=3d8';
 import {
   EXP_ARENA,
   EXP_W,
@@ -7,7 +7,7 @@ import {
   SWORD_DEFS,
   PICKAXE_DEFS,
   ORES,
-} from './planets_combat_config.js?v=3d7';
+} from './planets_combat_config.js?v=3d8';
 
 const DEFAULT_FONT = "'Inter', 'Segoe UI', system-ui, sans-serif";
 
@@ -2485,7 +2485,7 @@ export function createLoLCombat(THREE_ARG, options = {}) {
 
       // Clicking a mob with pickaxe warns clearly and NEVER damages it
       if (clickedMob && !clickedOre) {
-        onToast?.('⛏️ Kazma sadece madenlere vurur! Yaratıklar için [1] Kılıç veya [Q] Silah.');
+        onToast?.('⛏️ Kazma sadece madenlere vurur! Yaratıklar için [Sol Tık] Silah veya [E] Kılıç.');
         return { hit: false, blockedByTool: true, type: 'pickaxe' };
       }
 

@@ -64,11 +64,11 @@ export function getZoneById(id) {
 // Modular Ezreal-Q style gun definitions (ready for future weapon patterns!)
 export const GUN_DEFS = [
   { level: 0, name: 'Silah Yok',            pattern: 'none',         dmg: 0,   cd: 0.60, cdRefund: 0,    castTime: 0.08, speed: 0,   range: 0,  width: 0,    pierce: 0, aoeSplash: 0,   color: '#64748b' },
-  { level: 1, name: 'Mistik Tabanca',       pattern: 'mystic_bolt',  dmg: 26,  cd: 0.55, cdRefund: 0.22, castTime: 0.07, speed: 88,  range: 40, width: 1.1,  pierce: 1, aoeSplash: 0,   color: '#60a5fa' },
-  { level: 2, name: 'Çift Atış Karabin',    pattern: 'twin_bolt',    dmg: 36,  cd: 0.58, cdRefund: 0.24, castTime: 0.08, speed: 90,  range: 38, width: 1.15, pierce: 1, aoeSplash: 0,   color: '#fb923c' },
-  { level: 3, name: 'Rün İğnesi (SMG)',     pattern: 'mystic_bolt',  dmg: 52,  cd: 0.42, cdRefund: 0.18, castTime: 0.06, speed: 98,  range: 42, width: 1.05, pierce: 1, aoeSplash: 0,   color: '#38bdf8' },
-  { level: 4, name: 'Güneş Mızrağı Tüfeği', pattern: 'pierce_lance', dmg: 78,  cd: 0.52, cdRefund: 0.22, castTime: 0.07, speed: 104, range: 46, width: 1.2,  pierce: 2, aoeSplash: 0,   color: '#facc15' },
-  { level: 5, name: 'Hiçlik Plazma Topu',   pattern: 'arcane_orb',   dmg: 115, cd: 0.48, cdRefund: 0.22, castTime: 0.07, speed: 96,  range: 45, width: 1.45, pierce: 2, aoeSplash: 2.8, color: '#c084fc' },
+  { level: 1, name: 'Mistik Tabanca',       pattern: 'mystic_bolt',  dmg: 26,  cd: 0.23, cdRefund: 0.09, castTime: 0.03,  speed: 98,  range: 40, width: 1.1,  pierce: 1, aoeSplash: 0,   color: '#60a5fa' },
+  { level: 2, name: 'Çift Atış Karabin',    pattern: 'twin_bolt',    dmg: 36,  cd: 0.25, cdRefund: 0.10, castTime: 0.035, speed: 100, range: 38, width: 1.15, pierce: 1, aoeSplash: 0,   color: '#fb923c' },
+  { level: 3, name: 'Rün İğnesi (SMG)',     pattern: 'mystic_bolt',  dmg: 52,  cd: 0.17, cdRefund: 0.07, castTime: 0.025, speed: 108, range: 42, width: 1.05, pierce: 1, aoeSplash: 0,   color: '#38bdf8' },
+  { level: 4, name: 'Güneş Mızrağı Tüfeği', pattern: 'pierce_lance', dmg: 78,  cd: 0.21, cdRefund: 0.09, castTime: 0.03,  speed: 114, range: 46, width: 1.2,  pierce: 2, aoeSplash: 0,   color: '#facc15' },
+  { level: 5, name: 'Hiçlik Plazma Topu',   pattern: 'arcane_orb',   dmg: 115, cd: 0.20, cdRefund: 0.09, castTime: 0.03,  speed: 106, range: 45, width: 1.45, pierce: 2, aoeSplash: 2.8, color: '#c084fc' },
 ];
 
 // Sword definitions (Left Click when Sword is active — never hits ore veins)

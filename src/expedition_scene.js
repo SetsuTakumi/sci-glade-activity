@@ -1,6 +1,6 @@
 // SCI Glade 2.5D Draft — Expedition Planet Scene (9 Independent Layer Groups)
 // Supports instant zero-rebuild planet theme switching across all 20 GALACTIC_ZONES.
-import * as THREE_MOD from '../vendor/three.module.min.js?v=3d7';
+import * as THREE_MOD from '../vendor/three.module.min.js?v=3d8';
 import {
   EXP_W,
   EXP_H,
@@ -13,7 +13,7 @@ import {
   EXP_LAYER_DEFS,
   GALACTIC_ZONES,
   ORES,
-} from './planets_combat_config.js?v=3d7';
+} from './planets_combat_config.js?v=3d8';
 
 const SEA_Y = -0.35;
 const PIER_DECK_Y = 1.05;

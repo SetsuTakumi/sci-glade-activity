@@ -230,7 +230,7 @@ export const BUILDINGS = [
   { id: 'cabin',        name: 'Hayvan Kulübesi',     icon: '🐾', x: 96,  z: 32,  w: 13, d: 11, doorX: 96,  doorZ: 40,    roof: '#9e7452', wall: '#e6d5b8', hasInterior: false, actionLabel: 'Yoldaşlar & Kulübe' },
   { id: 'halisaha',     name: 'Halısaha (1v1)',      icon: '⚽', x: 68,  z: 152, w: 38, d: 24, doorX: 90,  doorZ: 152,   roof: '#3e8c52', wall: '#6b7e6d', hasInterior: false, actionLabel: 'Maça Gir (Kafa Topu)' },
   { id: 'blacksmith',   name: 'Demirci',             icon: '🔨', x: 166, z: 156, w: 24, d: 18, doorX: 166, doorZ: 168,   roof: '#5e5b58', wall: '#e3dcd0', hasInterior: true,  actionLabel: 'Atölyeye Gir' },
-  { id: 'camp',         name: 'Kamp & Dev Sinema',   icon: '🏕️', x: 68,  z: 294, w: 98, d: 76, screenX: 68, screenZ: 264, fireX: 68, fireZ: 285, doorX: 68, doorZ: 289, roof: '#c78a4e', wall: '#efe2cb', hasInterior: false, actionLabel: 'Kamp & YouTube Sinema' },
+  { id: 'camp',         name: 'Kamp & Dev Sinema',   icon: '🏕️', x: 64,  z: 290, w: 92, d: 74, screenX: 23.5, screenZ: 290, screenRotY: Math.PI * 0.5, fireX: 74, fireZ: 290, doorX: 70, doorZ: 290, roof: '#c78a4e', wall: '#efe2cb', hasInterior: false, actionLabel: 'Kamp & YouTube Sinema' },
   { id: 'amphitheater', name: 'Amfi DJ Sahnesi',     icon: '🎵', x: 192, z: 252, w: 74, d: 48, doorX: 192, doorZ: 231,   djSpotX: 192, djSpotZ: 235.5, djSpotY: 1.38, roof: '#6e5f8f', wall: '#ebe2d0', hasInterior: false, actionLabel: 'DJ Sahnesi & Müzik' },
   { id: 'market',       name: 'Pazar',               icon: '🛒', x: 356, z: 86,  w: 28, d: 18, doorX: 356, doorZ: 98,    roof: '#5b7d94', wall: '#f2ede2', hasInterior: true,  actionLabel: 'Pazara Gir' },
   { id: 'arcade',       name: 'Oyun Salonu',         icon: '🕹️', x: 364, z: 150, w: 26, d: 18, doorX: 349, doorZ: 150,   roof: '#68548c', wall: '#e7e0ec', hasInterior: true,  actionLabel: 'Oyun Salonuna Gir' },
@@ -275,10 +275,10 @@ export const ROADS = [
   { ax: 166, az: 168, bx: 192, bz: 231, halfW: 4.8 },
   // Plaza SW directly to Amphitheater
   { ax: 244, az: 172, bx: 204, bz: 231, halfW: 4.8 },
-  // Amphitheater to bottom-left 32-seat Cinema
-  { ax: 158, az: 256, bx: 108, bz: 286, halfW: 5.0 },
+  // Amphitheater to bottom-left 32-seat Cinema (stops at east/north clearing edge)
+  { ax: 158, az: 256, bx: 84,  bz: 286, halfW: 5.0 },
   // Halısaha down to bottom-left Cinema
-  { ax: 82,  az: 166, bx: 68,  bz: 256, halfW: 4.4 },
+  { ax: 82,  az: 166, bx: 74,  bz: 264, halfW: 4.4 },
 ];
 
 export function isPlazaWallGap(angle) {
@@ -333,20 +333,23 @@ function computeCenteredPlazaBenches() {
 }
 
 const CINEMA_SEATS = [];
+const CINEMA_Z_OFFS = [-15.8, -11.5, -7.2, -2.9, 2.9, 7.2, 11.5, 15.8];
 for (let row = 0; row < 4; row++) {
-  const z = 292 + row * 7;
-  const y = 0.72 + row * 0.06;
-  const xMin = 36 - row * 1.2;
-  const xMax = 100 + row * 1.2;
+  const x = Math.round((42.5 + row * 5.2) * 10) / 10; // 42.5, 47.7, 52.9, 58.1 (close to screen at x=23.5!)
+  const floorY = Math.round((0.45 + row * 0.65) * 100) / 100; // 0.45, 1.10, 1.75, 2.40
+  const y = Math.round((floorY + 0.72) * 100) / 100;
   for (let col = 0; col < 8; col++) {
-    const x = xMin + (col / 7) * (xMax - xMin);
+    const zOff = CINEMA_Z_OFFS[col];
+    const z = Math.round((290 + zOff) * 10) / 10;
     CINEMA_SEATS.push({
       id: `cin_${row * 8 + col + 1}`,
-      x: Math.round(x * 10) / 10,
+      x,
       z,
       y,
-      lookX: 68,
-      lookZ: 264,
+      floorY,
+      row,
+      lookX: 23.5,
+      lookZ: Math.round((290 + zOff * 0.65) * 10) / 10,
       kind: 'cinema',
     });
   }
@@ -378,7 +381,7 @@ export const DIRT_APRONS = [
   { x: 166, z: 169, rx: 14.5, rz: 9.0 },  // Blacksmith front yard
   { x: 37,  z: 45,  rx: 13.0, rz: 6.2 },  // Homestead front porch apron
   { x: 96,  z: 42,  rx: 10.0, rz: 5.4 },  // Hayvan Kulübesi approach apron
-  { x: 68,  z: 294, rx: 38.0, rz: 28.0 }, // Bottom-left 32-seat cinema yard
+  { x: 56,  z: 290, rx: 32.0, rz: 27.0 }, // Bottom-left rotated 32-seat cinema yard
   { x: 356, z: 100, rx: 12.0, rz: 6.0 },  // Market stalls apron
   { x: 444, z: 124, rx: 9.5,  rz: 8.5 },  // Garage pedestrian driveway apron
   { x: 392, z: 216, rx: 9.5,  rz: 5.5 },  // Cafe front stairs apron
@@ -390,7 +393,7 @@ export const WALLS = [
   { id: 'hall_r_wall',  x: 290, z: 66,   w: 16, d: 2.2, h: 3.0, style: 'stone' },
   { id: 'smith_fence',  x: 147, z: 156,  w: 1.6, d: 15, h: 2.2, style: 'fence' },
   { id: 'market_wall',  x: 380, z: 85,   w: 14, d: 2.2, h: 2.9, style: 'stone' },
-  { id: 'sw_cliff_w',   x: 26,  z: 328,  w: 14, d: 7,  h: 4.5, style: 'rock' },
+  { id: 'sw_cliff_w',   x: 26,  z: 329,  w: 12, d: 5.5, h: 4.5, style: 'rock' },
   { id: 'ne_rock',      x: 472, z: 54,   w: 18, d: 12, h: 4.2, style: 'rock' },
 ];
 
@@ -503,6 +506,26 @@ export function getTownWalkHeight(x, z) {
     return 0.06 + (0.86 - 0.06) * t;
   }
 
+  // 4-tier terraced grass open-air cinema seating (x: 38.0..64.5, z: 270.0..310.0)
+  if (x >= 38.0 && x <= 64.5 && z >= 270.0 && z <= 310.0) {
+    const zEdge = Math.min(z - 270.0, 310.0 - z);
+    const zBlend = Math.min(1, Math.max(0, zEdge / 2.2));
+    let h = 0.06;
+    if (x < 40.0) {
+      h = 0.06 + ((x - 38.0) / 2.0) * (0.45 - 0.06);
+    } else if (x <= 60.6) {
+      const rowIdx = Math.min(3, Math.max(0, Math.floor((x - 40.0) / 5.2)));
+      const rowStart = 40.0 + rowIdx * 5.2;
+      const frac = (x - rowStart) / 5.2;
+      const curY = 0.45 + rowIdx * 0.65;
+      const nextY = rowIdx < 3 ? curY + 0.65 : curY;
+      h = frac > 0.82 && rowIdx < 3 ? curY + ((frac - 0.82) / 0.18) * (nextY - curY) : curY;
+    } else {
+      h = 2.40 + ((x - 60.6) / (64.5 - 60.6)) * (0.06 - 2.40);
+    }
+    return 0.06 + (h - 0.06) * zBlend;
+  }
+
   return 0.06;
 }
 
@@ -524,7 +547,7 @@ export function isBlockedForPlayer(x, z, radius = 1.6) {
   if (x < 54 && z < 39) return true;
   // Car-only eastern race road past Garage exit turn
   if (x > 480 && Math.abs(z - GARAGE_RACE_ROAD.az) < 8) return true;
-  if (x < 34 && z > 324) return true;
+  if (x < 33 && z > 325) return true;
 
   // Sea water unless on the diagonal wooden pier
   if (isSeaWater(x, z) && !isOnPier(x, z)) return true;
@@ -554,8 +577,8 @@ export function isBlockedForPlayer(x, z, radius = 1.6) {
       continue;
     }
     if (b.id === 'camp') {
-      if (x > 41 && x < 95 && z > 260 && z < 268) return true;
-      if (Math.hypot(x - 68, z - 285) < 2.6 + radius * 0.6) return true;
+      if (x > 19.5 && x < 27.0 && z > 265.0 && z < 315.0) return true;
+      if (Math.hypot(x - b.fireX, z - b.fireZ) < 2.6 + radius * 0.6) return true;
       continue;
     }
     if (b.id === 'amphitheater') {

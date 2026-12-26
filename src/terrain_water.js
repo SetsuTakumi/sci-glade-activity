@@ -1,6 +1,6 @@
 // Layers 01–06: Base Terrain, Sculpted Beach/Seabed, GLSL Ocean, Roads/Plaza/Farm,
 // Split Dry/Wet Waterfall (05A & 05B), and Exact Diagonal Pier + Bobbing Rowboat (06).
-import * as THREE_MOD from '../vendor/three.module.min.js?v=3d7';
+import * as THREE_MOD from '../vendor/three.module.min.js?v=3d8';
 import {
   WORLD_W,
   WORLD_H,
@@ -24,7 +24,7 @@ import {
   distToSegment,
   isRoadOrPlaza,
   isBuildingFootprint,
-} from './config.js?v=3d7';
+} from './config.js?v=3d8';
 import {
   makeWatercolorGrassTex,
   makeSandSeabedTex,
@@ -34,7 +34,7 @@ import {
   makeWoodPlankTex,
   makeSmokePuffTex,
   makeLightGlowTex,
-} from './textures.js?v=3d7';
+} from './textures.js?v=3d8';
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -2919,6 +2919,7 @@ function buildLayer05bWaterfallWater(THREE, puffTex, glowTex, riverCurves = []) 
 
     const lilyY = 0.10;
     item.position.set(sp.x, lilyY, sp.z);
+    item.userData.noFreeze = true;
     lilyGroup.add(item);
     lilyItems.push({ obj: item, baseX: sp.x, baseZ: sp.z, baseY: lilyY, baseRot: item.rotation.y, phase: lRng() * Math.PI * 2 });
   }
@@ -3681,6 +3682,10 @@ function buildLayer06Pier(THREE, woodTex, glowTex) {
 
   // 5. Charming Oared Wooden Sandal (boatMesh) moored in world coords at BOAT_DOCK ({ x: 368, z: 278 })
   const boatMesh = createCurvedRowboat(THREE, woodTex, darkWoodTex, glowTex);
+  boatMesh.userData.noFreeze = true;
+  if (boatMesh.userData.oarPivots) {
+    for (const { pivot } of boatMesh.userData.oarPivots) pivot.userData.noFreeze = true;
+  }
   group.add(boatMesh);
 
   return { group, boatMesh, pierLanternMat, pierGlowMat };
@@ -3778,51 +3783,56 @@ export function buildTerrainAndWater(THREE = THREE_MOD, textures = null) {
     wu.uNight.value = night;
     wu.uSunColor.value.copy(tmpColor);
 
-    // 3. Animate Rising Translucent Waterfall Mist Puffs & Healing Aqua Sparkle Motes
-    const nightMistFade = lerp(1.0, 0.52, night);
-    for (let i = 0; i < wfBuilt.mistPuffs.length; i++) {
-      const m = wfBuilt.mistPuffs[i];
-      const life = (time * m.speed + m.phase) % 1.0;
-      const easeOut = 1.0 - Math.pow(1.0 - life, 2.0);
+    // 3. Animate Rising Translucent Waterfall Mist Puffs, Aqua Motes & Lilies (distance-culled when >145u from Lagoon!)
+    const px = opts?.playerPos?.x ?? 260;
+    const pz = opts?.playerPos?.z ?? 164;
+    const nearLagoon = Math.hypot(px - WATERFALL.poolX, pz - WATERFALL.poolZ) < 145;
+    if (nearLagoon) {
+      const nightMistFade = lerp(1.0, 0.52, night);
+      for (let i = 0; i < wfBuilt.mistPuffs.length; i++) {
+        const m = wfBuilt.mistPuffs[i];
+        const life = (time * m.speed + m.phase) % 1.0;
+        const easeOut = 1.0 - Math.pow(1.0 - life, 2.0);
 
-      m.sprite.position.set(
-        m.baseX + m.driftX * easeOut + Math.sin(time * 1.4 + i) * 0.25,
-        0.32 + m.riseH * easeOut,
-        m.baseZ + m.driftZ * easeOut
-      );
-
-      const sc = m.baseScale * (0.55 + life * 1.05);
-      m.sprite.scale.set(sc, sc * 0.86, sc);
-
-      const fadeIn = smoothstep(0.0, 0.22, life);
-      const fadeOut = 1.0 - smoothstep(0.48, 1.0, life);
-      m.mat.opacity = 0.34 * fadeIn * fadeOut * nightMistFade;
-    }
-
-    if (wfBuilt.aquaMotes && wfBuilt.mData) {
-      const ap = wfBuilt.aquaMotes.geometry.attributes.position;
-      for (let i = 0; i < wfBuilt.mData.length; i++) {
-        const md = wfBuilt.mData[i];
-        const life = (time * md.speed + md.phase) % 1.0;
-        ap.setXYZ(
-          i,
-          md.bx + Math.sin(time * 1.3 + i * 2.1) * md.drift,
-          0.18 + life * md.rise,
-          md.bz + Math.cos(time * 1.1 + i * 1.7) * md.drift * 0.7
+        m.sprite.position.set(
+          m.baseX + m.driftX * easeOut + Math.sin(time * 1.4 + i) * 0.25,
+          0.32 + m.riseH * easeOut,
+          m.baseZ + m.driftZ * easeOut
         );
-      }
-      ap.needsUpdate = true;
-      wfBuilt.moteMat.opacity = lerp(0.68, 0.92, night) * (0.85 + 0.15 * Math.sin(time * 2.4));
-    }
 
-    // Gentle living bob on floating water lilies & sway on shoreline/riverside cattail reeds
-    if (wfBuilt.lilyItems) {
-      for (let i = 0; i < wfBuilt.lilyItems.length; i++) {
-        const li = wfBuilt.lilyItems[i];
-        li.obj.position.y = (li.baseY ?? 0.095) + Math.sin(time * 1.55 + li.phase) * 0.018;
-        li.obj.position.x = li.baseX + Math.sin(time * 0.55 + li.phase) * 0.10;
-        li.obj.position.z = li.baseZ + Math.cos(time * 0.48 + li.phase) * 0.08;
-        li.obj.rotation.y = li.baseRot + Math.sin(time * 0.35 + li.phase) * 0.05;
+        const sc = m.baseScale * (0.55 + life * 1.05);
+        m.sprite.scale.set(sc, sc * 0.86, sc);
+
+        const fadeIn = smoothstep(0.0, 0.22, life);
+        const fadeOut = 1.0 - smoothstep(0.48, 1.0, life);
+        m.mat.opacity = 0.34 * fadeIn * fadeOut * nightMistFade;
+      }
+
+      if (wfBuilt.aquaMotes && wfBuilt.mData) {
+        const ap = wfBuilt.aquaMotes.geometry.attributes.position;
+        for (let i = 0; i < wfBuilt.mData.length; i++) {
+          const md = wfBuilt.mData[i];
+          const life = (time * md.speed + md.phase) % 1.0;
+          ap.setXYZ(
+            i,
+            md.bx + Math.sin(time * 1.3 + i * 2.1) * md.drift,
+            0.18 + life * md.rise,
+            md.bz + Math.cos(time * 1.1 + i * 1.7) * md.drift * 0.7
+          );
+        }
+        ap.needsUpdate = true;
+        wfBuilt.moteMat.opacity = lerp(0.68, 0.92, night) * (0.85 + 0.15 * Math.sin(time * 2.4));
+      }
+
+      // Gentle living bob on floating water lilies
+      if (wfBuilt.lilyItems) {
+        for (let i = 0; i < wfBuilt.lilyItems.length; i++) {
+          const li = wfBuilt.lilyItems[i];
+          li.obj.position.y = (li.baseY ?? 0.095) + Math.sin(time * 1.55 + li.phase) * 0.018;
+          li.obj.position.x = li.baseX + Math.sin(time * 0.55 + li.phase) * 0.10;
+          li.obj.position.z = li.baseZ + Math.cos(time * 0.48 + li.phase) * 0.08;
+          li.obj.rotation.y = li.baseRot + Math.sin(time * 0.35 + li.phase) * 0.05;
+        }
       }
     }
     if (wfDryBuilt.cattailGroups) {

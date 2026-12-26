@@ -333,10 +333,12 @@
     #loading small { color: #b8c9bc; font-weight: 400; font-size: 12px; }
     /* Projected 3D Camp Cinema YouTube Screen */
     #cinema-yt-wrap {
-      position: fixed; z-index: 17; display: none; overflow: hidden;
+      position: fixed; left: 0; top: 0; width: 960px; height: 540px;
+      z-index: 17; display: none; overflow: hidden;
       border-radius: 6px; border: 2px solid rgba(255, 224, 150, 0.72);
       box-shadow: 0 0 36px rgba(150, 210, 255, 0.45);
       background: #0b0f14; pointer-events: auto;
+      transform-origin: 0 0; will-change: transform;
     }
     #cinema-yt-wrap iframe { width: 100%; height: 100%; border: 0; display: block; }
     .cinema-bar {
@@ -386,6 +388,8 @@
     <input type="text" id="cinema-yt-input" placeholder="YouTube linki veya Video ID..." />
     <button class="btn" id="cinema-yt-play" style="background:rgba(34,197,94,0.28);border-color:rgba(74,222,128,0.6);">Oynat</button>
     <button class="btn" id="cinema-yt-stop" style="display:none;background:rgba(239,68,68,0.28);border-color:rgba(248,113,113,0.6);">Durdur</button>
+    <span style="font-size:11px;color:#cbd5e1;padding:0 4px;">🖱️ Sürükle: Etrafa Bak</span>
+    <button class="btn" id="cinema-center-btn" title="Bakışı Ekrana Sıfırla">🎯 Karşıya Bak</button>
     <button class="btn" id="cinema-stand-btn">Kalk [E]</button>
   </div>
 
@@ -524,15 +528,15 @@
       <div class="hp-meta"><span>CAN</span><span id="hp-text">100 / 100</span></div>
       <div class="hp-bar-bg"><div class="hp-bar-fill" id="hp-fill"></div></div>
     </div>
-    <button class="tool-slot active" id="slot-sword" title="Sol Tık: Kılıç (Sadece yaratıklara vurur)">
-      <span class="skey">1</span><span class="sico">⚔️</span><span>Kılıç</span>
-    </button>
-    <button class="tool-slot" id="slot-pickaxe" title="Sol Tık: Kazma (Sadece madenlere vurur)">
-      <span class="skey">2</span><span class="sico">⛏️</span><span>Kazma</span>
-    </button>
-    <button class="tool-slot q-slot" id="slot-q" title="Q: Hızlı Ezreal-Q Silah Atışı">
-      <span class="skey">Q</span><span class="sico">🔫</span><span>Atış</span>
+    <button class="tool-slot q-slot active" id="slot-q" title="Sol Tık: Hızlı Silah Atışı (Basılı tutarak seri ateş)">
+      <span class="skey">Sol/1</span><span class="sico">🔫</span><span>Silah</span>
       <div class="q-cd-overlay" id="q-cd-overlay">0.0</div>
+    </button>
+    <button class="tool-slot" id="slot-sword" title="E: Kılıç Darbesi (Yaratıklara vurur)">
+      <span class="skey">E</span><span class="sico">⚔️</span><span>Kılıç</span>
+    </button>
+    <button class="tool-slot" id="slot-pickaxe" title="2 + Sol Tık: Kazma (Sadece madenlere vurur)">
+      <span class="skey">2</span><span class="sico">⛏️</span><span>Kazma</span>
     </button>
     <div class="gear-selects admin-only-ui admin-flex">
       <select id="sel-gun" title="Silah Seviyesi (Q)"></select>
@@ -563,12 +567,12 @@
     <label class="sens-check"><input type="checkbox" id="chk-pointer-lock" /><span>🖱️ Tam LoL Özel İmleç (Pointer Lock)</span></label>
     <button class="btn" id="btn-lock-now" style="display:none;background:rgba(56,189,248,0.22);border-color:rgba(56,189,248,0.6);">🎮 Özel İmleci Kilitle (ESC ile çık)</button>
     <small style="color:#94a3b8;font-size:10.5px;line-height:1.35;">
-      <strong>Sağ Tık:</strong> Hareket · <strong>S:</strong> Dur · <strong>Q:</strong> Hızlı Ezreal-Q<br>
-      <strong>Sol Tık [1]:</strong> Kılıç · <strong>[2]:</strong> Kazma (Sadece Maden)
+      <strong>Sağ Tık:</strong> Hareket · <strong>S:</strong> Dur · <strong>Sol Tık [1]:</strong> Hızlı Silah<br>
+      <strong>E:</strong> Kılıç · <strong>[2]:</strong> Kazma (Sadece Maden) · <strong>F:</strong> Etkileşim
     </small>
   </div>
 
-  <div class="prompt" id="interact-prompt"><span class="key">E</span><span id="prompt-text">Etkileşim</span></div>
+  <div class="prompt" id="interact-prompt"><span class="key" id="prompt-key">E</span><span id="prompt-text">Etkileşim</span></div>
 
   <div class="controls-hint" id="controls-hint">
     <strong>Sağ Tık / WASD:</strong> Yürü · <strong>Sol Tık:</strong> Tarla Ek/Hasat<br>
@@ -578,6 +582,6 @@
   <div class="jump-bar admin-only-ui admin-flex" id="jump-bar"></div>
   <div class="toast" id="toast"></div>
 
-  <script type="module" src="./src/main.js?v=3d7"></script>
+  <script type="module" src="./src/main.js?v=3d8"></script>
 </body>
 </html>

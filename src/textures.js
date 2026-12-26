@@ -1,5 +1,5 @@
 // Procedural hand-painted / Tiny Glade-inspired CanvasTexture generators for SCI Glade 2.5D
-import * as THREE from '../vendor/three.module.min.js?v=3d7';
+import * as THREE from '../vendor/three.module.min.js?v=3d8';
 
 const canvasCache = new Map();
 
