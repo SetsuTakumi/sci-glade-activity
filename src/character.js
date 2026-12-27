@@ -1,4 +1,4 @@
-import * as DefaultTHREE from '../vendor/three.module.min.js?v=3d11';
+import * as DefaultTHREE from '../vendor/three.module.min.js?v=3d12';
 
 export const CHARACTER_CATALOG = {
   genders: [

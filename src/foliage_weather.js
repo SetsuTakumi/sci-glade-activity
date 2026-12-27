@@ -2,7 +2,7 @@
 // Procedural hand-painted alpha leaf-cluster trees, forked curved trunks, blossom oaks,
 // drooping painted pine-bough trees, feathery blossom bushes, lupine flower spires,
 // fallen petals, 20k velvet watercolor grass ribbon carpet, dense border forest & weather.
-import * as THREE_MOD from '../vendor/three.module.min.js?v=3d11';
+import * as THREE_MOD from '../vendor/three.module.min.js?v=3d12';
 import {
   isRoadOrPlaza,
   isBuildingFootprint,
@@ -23,7 +23,7 @@ import {
   CUSTOM_FENCES,
   WATERFALL,
   FARM_PLOT,
-} from './config.js?v=3d11';
+} from './config.js?v=3d12';
 
 const CHUNK_COLS = 10;
 const CHUNK_ROWS = 7;
@@ -2208,14 +2208,14 @@ function buildBackdropHills(T) {
   group.name = 'distant_backdrop_hills';
   const mat = new T.MeshLambertMaterial({ vertexColors: true });
 
-  // Layer A: Near rolling meadow hills wrapping 520×340 N, W, E, and SW flanks
+  // Layer A: Seamless continuous near rolling meadow hills wrapping 520×340 N, W, E, and SW flanks (zero holes along z=18!)
   {
-    const xMin = -140;
-    const xMax = 660;
+    const xMin = -160;
+    const xMax = 680;
     const zMin = -140;
     const zMax = 358;
-    const segX = 84;
-    const segZ = 60;
+    const segX = 136;
+    const segZ = 88;
     const dx = (xMax - xMin) / segX;
     const dz = (zMax - zMin) / segZ;
 
@@ -2255,10 +2255,10 @@ function buildBackdropHills(T) {
         const cx = xMin + (ix + 0.5) * dx;
         const cz = zMin + (iz + 0.5) * dz;
 
-        if (cx > 18 && cx < WORLD_W - 18 && cz > 18 && cz < 332) continue;
+        if (cx > 19.5 && cx < WORLD_W - 19.5 && cz > 19.5 && cz < 332) continue;
         if (cx >= -20 && cz > coastZ(cx) - 16) continue;
         if (cx > 490 && cz > 208) continue;
-        if (Math.hypot((cx - WATERFALL.x) / 28, (cz - WATERFALL.z) / 26) < 1.0 && cz > 4) continue;
+        if (Math.hypot((cx - WATERFALL.x) / 22, (cz - WATERFALL.z) / 18) < 1.0 && cz > 9) continue;
         indices.push(a, c, b, b, c, d);
       }
     }
@@ -2275,38 +2275,44 @@ function buildBackdropHills(T) {
     group.add(nearMesh);
   }
 
-  // Layer B: Soft mid-distant rolling horizon hill range behind North side
+  // Layer B: Continuous smooth ridged-FBM panoramic Alpine Mountain Range behind North horizon (NO pointy cone spikes!)
   {
-    const xMin = -220;
-    const xMax = 740;
-    const zMin = -245;
+    const xMin = -260;
+    const xMax = 780;
+    const zMin = -220;
     const zMax = -52;
-    const segX = 74;
-    const segZ = 24;
+    const segX = 160;
+    const segZ = 36;
     const dx = (xMax - xMin) / segX;
     const dz = (zMax - zMin) / segZ;
 
     const geo = new T.BufferGeometry();
     const pos = new Float32Array((segX + 1) * (segZ + 1) * 3);
     const col = new Float32Array((segX + 1) * (segZ + 1) * 3);
-    const cBase = new T.Color('#669160');
-    const cCrest = new T.Color('#9fc17d');
+    const cFoot = new T.Color('#5a8058');
+    const cMid = new T.Color('#7a898c');
+    const cSnow = new T.Color('#edf4f8');
     const tmp = new T.Color();
 
     for (let iz = 0; iz <= segZ; iz++) {
       const z = zMin + iz * dz;
-      const depthT = smoothstep(-54, -205, z);
+      const depthT = smoothstep(-52, -165, z);
+      const backFade = 1.0 - smoothstep(-195, -220, z) * 0.25;
       for (let ix = 0; ix <= segX; ix++) {
         const x = xMin + ix * dx;
         const vIdx = iz * (segX + 1) + ix;
-        const m1 = 0.5 + 0.5 * Math.sin(x * 0.011 + 0.4);
-        const m2 = 0.5 + 0.5 * Math.cos(x * 0.022 - z * 0.012 + 1.9);
-        const y = -2.0 + depthT * (30.0 + m1 * 20.0 + m2 * 12.0);
+        const n1 = fbm2D(x, z, 0.0095, 501);
+        const n2 = fbm2D(x, z, 0.022, 811);
+        const ridge = Math.pow(1.0 - Math.abs(n1 * 2.0 - 1.0), 1.65);
+        const broad = 0.5 + 0.5 * Math.sin(x * 0.0075 + 0.5) * 0.6;
+        const y = -2.5 + depthT * backFade * (28.0 + ridge * 62.0 + n2 * 18.0 + broad * 16.0);
         pos[vIdx * 3] = x;
         pos[vIdx * 3 + 1] = y;
         pos[vIdx * 3 + 2] = z;
 
-        tmp.copy(cBase).lerp(cCrest, Math.min(1, smoothstep(6, 52, y)));
+        const ht = clamp((y - 8) / 86, 0, 1);
+        if (ht < 0.45) tmp.copy(cFoot).lerp(cMid, ht / 0.45);
+        else tmp.copy(cMid).lerp(cSnow, smoothstep(0.45, 0.78, ht));
         col[vIdx * 3] = tmp.r;
         col[vIdx * 3 + 1] = tmp.g;
         col[vIdx * 3 + 2] = tmp.b;
@@ -2327,19 +2333,16 @@ function buildBackdropHills(T) {
     geo.setAttribute('color', new T.BufferAttribute(col, 3));
     geo.setIndex(indices);
     geo.computeVertexNormals();
-    const midMesh = new T.Mesh(geo, mat);
-    midMesh.name = 'backdrop_mid_rolling_hills';
-    midMesh.castShadow = false;
-    midMesh.receiveShadow = false;
-    group.add(midMesh);
+    const alpineMesh = new T.Mesh(geo, mat);
+    alpineMesh.name = 'backdrop_panoramic_alpine_range';
+    alpineMesh.castShadow = false;
+    alpineMesh.receiveShadow = false;
+    group.add(alpineMesh);
   }
 
-  // Layer C: Dreamy misty horizon hills enclosing far diagonal edges
+  // Layer C: Soft misty horizon shoulders framing far diagonal flanks
   const farMounds = [
     { x: -175, z: -150, rx: 165, ry: 52, rz: 100, cBot: '#6e9a78', cTop: '#a9c59d' },
-    { x: 40,   z: -210, rx: 210, ry: 62, rz: 112, cBot: '#739d82', cTop: '#b4cea8' },
-    { x: 260,  z: -225, rx: 235, ry: 70, rz: 118, cBot: '#769f88', cTop: '#bad1ae' },
-    { x: 485,  z: -205, rx: 210, ry: 60, rz: 110, cBot: '#729c80', cTop: '#b0cba4' },
     { x: 675,  z: -135, rx: 170, ry: 48, rz: 102, cBot: '#6d9874', cTop: '#a4c193' },
     { x: -152, z: 76,   rx: 105, ry: 34, rz: 155, cBot: '#618f54', cTop: '#96bc70' },
     { x: 655,  z: 48,   rx: 105, ry: 32, rz: 135, cBot: '#628f56', cTop: '#98bd72' },
@@ -2359,51 +2362,6 @@ function buildBackdropHills(T) {
     group.add(mesh);
   }
 
-  // Layer D: 34 Rugged Faceted Grey-Limestone Mountain Peaks & Cliff Crags (MERGED into 1 draw call!)
-  const peakSpecs = [
-    // Front row right behind the inner northern forest belt (z = -38 .. -62)
-    [-80, -44, 40, 48, 34], [-34, -50, 44, 54, 36], [14, -46, 46, 56, 38],
-    [64, -52, 48, 60, 40],  [116, -42, 48, 58, 38], [168, -40, 50, 62, 40],
-    [222, -48, 50, 64, 40], [276, -54, 52, 66, 42], [332, -46, 48, 60, 38],
-    [386, -52, 46, 56, 38], [440, -44, 44, 54, 36], [496, -48, 46, 56, 38],
-    [548, -42, 42, 50, 36],
-    // Taller second row horizon crags (z = -76 .. -108)
-    [-110, -86, 48, 64, 44], [-42, -92, 56, 76, 46], [36, -98, 60, 82, 48],
-    [118, -88, 58, 78, 46],  [192, -96, 64, 88, 52], [268, -104, 68, 92, 54],
-    [348, -94, 60, 82, 50],  [428, -92, 56, 74, 46], [508, -86, 52, 66, 44],
-    [584, -76, 48, 58, 42],  [10, -108, 66, 94, 54],
-    // West flank crags (kept north of SW beach so no grey cliff triangle clips the shoreline!)
-    [-46, 12, 34, 42, 36],  [-58, 86, 38, 46, 40],  [-52, 166, 36, 44, 38],
-    [-68, 222, 36, 40, 34],
-    // East flank crags (x = 538 .. 575, z = -20 .. 195 — clear of East garage race road z=124..164!)
-    [544, 8, 34, 44, 36],   [562, 60, 38, 46, 36],  [552, 102, 32, 36, 20],
-    [556, 184, 30, 32, 18], [575, 195, 28, 28, 18],
-  ];
-  const mParts = [];
-  const mRng = createRng(0x709911);
-  for (let i = 0; i < peakSpecs.length; i++) {
-    const [px, pz, rx, ry, rz] = peakSpecs[i];
-    const g = new T.ConeGeometry(1.0, 1.0, 7 + (i % 3), 2);
-    g.translate(0, 0.5, 0);
-    const p = g.attributes.position;
-    for (let v = 0; v < p.count; v++) {
-      const vx = p.getX(v), vy = p.getY(v), vz = p.getZ(v);
-      const ridge = 1.0 + 0.24 * Math.sin(vx * 3.8 + i) * Math.cos(vz * 3.4 - i * 0.7) + (mRng() - 0.5) * 0.14;
-      p.setXYZ(v, vx * rx * ridge, vy * ry, vz * rz * ridge);
-    }
-    g.rotateY(i * 0.9);
-    g.translate(px, -3.5, pz);
-    g.computeVertexNormals();
-    paintGeometryGradient(T, g, '#4e5b52', '#7a807e', i % 3 === 0 ? '#dbe2e4' : '#a8aeac', -3.5, ry - 3.5);
-    mParts.push(g);
-  }
-  const mergedPeaksGeo = mergeIndexedGeometries(T, mParts);
-  const peaksMesh = new T.Mesh(mergedPeaksGeo, mat);
-  peaksMesh.name = 'backdrop_mountain_peaks';
-  peaksMesh.castShadow = false;
-  peaksMesh.receiveShadow = false;
-  group.add(peaksMesh);
-
   return group;
 }
 
@@ -2411,12 +2369,14 @@ function buildBackdropHills(T) {
 // Custom GPU Wind, Player Parting, Canopy AO Wrap & Locked Normal Shaders
 // ---------------------------------------------------------------------------
 function applyGrassWindShader(material, sharedUniforms) {
-  material.customProgramCacheKey = () => 'sci_glade_3d_blades_v4';
+  material.customProgramCacheKey = () => 'sci_glade_3d_blades_v5';
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = sharedUniforms.uTime;
     shader.uniforms.uWindStrength = sharedUniforms.uWindStrength;
     shader.uniforms.uPlayerPos = sharedUniforms.uPlayerPos;
     shader.uniforms.uSunShimmer = sharedUniforms.uSunShimmer;
+    shader.uniforms.uSeasonSnow = sharedUniforms.uSeasonSnow;
+    shader.uniforms.uSeasonAutumn = sharedUniforms.uSeasonAutumn;
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -2486,6 +2446,8 @@ function applyGrassWindShader(material, sharedUniforms) {
         '#include <common>',
         `#include <common>
         uniform float uSunShimmer;
+        uniform float uSeasonSnow;
+        uniform float uSeasonAutumn;
         varying float vGustShimmer;
         varying float vMeadowPatch;
         varying vec3 vLockedViewNormal;`
@@ -2502,7 +2464,9 @@ function applyGrassWindShader(material, sharedUniforms) {
         '#include <color_fragment>',
         `#include <color_fragment>
         diffuseColor.rgb += vec3(0.055, 0.072, -0.014) * vMeadowPatch;
-        diffuseColor.rgb += vec3(0.16, 0.18, 0.05) * (vGustShimmer * uSunShimmer);`
+        diffuseColor.rgb += vec3(0.16, 0.18, 0.05) * (vGustShimmer * uSunShimmer);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.76, 0.62, 0.34), uSeasonAutumn * 0.72);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.96, 0.99), uSeasonSnow * 0.88);`
       );
   };
 }
@@ -2575,7 +2539,7 @@ function applyLeafCanopyWindShader(
   playerPush = false,
   sunTintUniform = null
 ) {
-  material.customProgramCacheKey = () => cacheKey;
+  material.customProgramCacheKey = () => cacheKey + '_s2';
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = sharedUniforms.uTime;
     shader.uniforms.uWindStrength = sharedUniforms.uWindStrength;
@@ -2583,6 +2547,8 @@ function applyLeafCanopyWindShader(
     shader.uniforms.uPlayerPos = sharedUniforms.uPlayerPos;
     shader.uniforms.uCanopyBounceCol = sharedUniforms.uCanopyBounceCol;
     shader.uniforms.uCanopySunCol = sunTintUniform || sharedUniforms.uCanopySunSage;
+    shader.uniforms.uSeasonSnow = sharedUniforms.uSeasonSnow;
+    shader.uniforms.uSeasonAutumn = sharedUniforms.uSeasonAutumn;
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -2656,6 +2622,8 @@ function applyLeafCanopyWindShader(
         '#include <common>',
         `#include <common>
         uniform float uSunShimmer;
+        uniform float uSeasonSnow;
+        uniform float uSeasonAutumn;
         uniform vec3 uCanopyBounceCol;
         uniform vec3 uCanopySunCol;
         varying float vCrownGust;
@@ -2688,7 +2656,11 @@ function applyLeafCanopyWindShader(
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        diffuseColor.rgb += vec3(0.08, 0.09, 0.03) * (vCrownGust * uSunShimmer);`
+        diffuseColor.rgb += vec3(0.08, 0.09, 0.03) * (vCrownGust * uSunShimmer);
+        vec3 autumnTint = mix(vec3(0.84, 0.48, 0.22), vec3(0.92, 0.72, 0.28), vCanopyH);
+        diffuseColor.rgb = mix(diffuseColor.rgb, autumnTint, uSeasonAutumn * 0.78);
+        float snowCap = smoothstep(0.18, 0.75, vCanopyH * 0.7 + (vCanopyWorldN.y * 0.5 + 0.5) * 0.5);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.96, 1.0), uSeasonSnow * (0.45 + 0.5 * snowCap));`
       );
   };
 }
@@ -2740,6 +2712,8 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
     uWindStrength: { value: 1.0 },
     uPlayerPos: { value: new T.Vector2(-999, -999) },
     uSunShimmer: { value: 1.0 },
+    uSeasonSnow: { value: 0.0 },
+    uSeasonAutumn: { value: 0.0 },
     uCanopyBounceCol: { value: baseBounceCol.clone() },
     uCanopySunSage: { value: baseSunSageCol.clone() },
     uCanopySunBlossom: { value: baseSunBlossomCol.clone() },
@@ -3831,8 +3805,68 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
     registerDetailCull(blosMeshes, 165);
   }
 
+  // Build abundant single-stem 3D meadow flowers (daisy, poppy, bell — ~4,200 instanced blooms!)
+  {
+    const sRng = createRng(0x51a7f0e9);
+    const stemGeo = new T.CylinderGeometry(0.025, 0.036, 0.62, 4);
+    stemGeo.translate(0, 0.31, 0);
+    const petalGeo = new T.OctahedronGeometry(0.18, 0);
+    petalGeo.scale(1.15, 0.42, 1.15);
+    petalGeo.translate(0, 0.66, 0);
+    const stemCol = new T.Color('#4d8540');
+    const sParts = [];
+    const paintC = (g, col) => {
+      const cnt = g.attributes.position.count;
+      const arr = new Float32Array(cnt * 3);
+      for (let i = 0; i < cnt; i++) { arr[i * 3] = col.r; arr[i * 3 + 1] = col.g; arr[i * 3 + 2] = col.b; }
+      g.setAttribute('color', new T.BufferAttribute(arr, 3));
+      return g;
+    };
+    const daisyHead = new T.Color('#ffffff');
+    sParts.push(paintC(stemGeo.clone(), stemCol), paintC(petalGeo.clone(), daisyHead));
+    const singleFlowerGeo = mergeIndexedGeometries(T, sParts);
+    const singleFlowerMat = new T.MeshLambertMaterial({ vertexColors: true });
+
+    const FLOWER_TARGET = 4200;
+    const fSpots = [];
+    for (let i = 0; i < FLOWER_TARGET * 3 && fSpots.length < FLOWER_TARGET; i++) {
+      const fx = 19 + sRng() * (WORLD_W - 38);
+      const fz = 22 + sRng() * (WORLD_H - 42);
+      if (isBeachOrSea(fx, fz, 12)) continue;
+      if (isRoadOrPlaza(fx, fz, 0.8)) continue;
+      if (isBuildingFootprint(fx, fz, 0.6)) continue;
+      fSpots.push({ x: fx, z: fz, s: 0.78 + sRng() * 0.65, rotY: sRng() * Math.PI * 2, ci: i % 5 });
+    }
+    const fPalette = [
+      new T.Color('#fffdf4'), // white daisy
+      new T.Color('#f45b69'), // crimson poppy
+      new T.Color('#9f7aea'), // bellflower lavender
+      new T.Color('#ffd166'), // sunny buttercup
+      new T.Color('#ff9ebb'), // soft wild rose
+    ];
+    if (fSpots.length > 0) {
+      const fInst = new T.InstancedMesh(singleFlowerGeo, singleFlowerMat, fSpots.length);
+      fInst.name = 'single_stem_meadow_flowers';
+      fInst.castShadow = false;
+      fInst.receiveShadow = false;
+      const fd = new T.Object3D();
+      for (let i = 0; i < fSpots.length; i++) {
+        const sp = fSpots[i];
+        fd.position.set(sp.x, 0.02, sp.z);
+        fd.rotation.set(0, sp.rotY, 0);
+        fd.scale.set(sp.s, sp.s * (0.85 + (i % 3) * 0.14), sp.s);
+        fd.updateMatrix();
+        fInst.setMatrixAt(i, fd.matrix);
+        fInst.setColorAt(i, fPalette[sp.ci]);
+      }
+      fInst.instanceMatrix.needsUpdate = true;
+      if (fInst.instanceColor) fInst.instanceColor.needsUpdate = true;
+      layer10_foliage.add(fInst);
+    }
+  }
+
   // =========================================================================
-  // LAYER 12 · WIND RIBBONS, POLLEN/FIREFLIES, CLOUD SHADOWS & RAIN SYSTEM
+  // LAYER 12 · WIND RIBBONS, POLLEN/FIREFLIES, CLOUD SHADOWS, SNOW, AURORA & RAIN
   // =========================================================================
   const rng12 = createRng(0x12ae77e4);
 
@@ -4086,6 +4120,96 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
     });
   }
 
+  // 12E. Winter Swirling Snowflakes (420 soft floating 3D snow crystals!)
+  const SNOW_COUNT = 420;
+  const snowGeo = new T.OctahedronGeometry(0.24, 0);
+  const snowMat = new T.MeshBasicMaterial({
+    color: '#f4f9ff',
+    transparent: true,
+    opacity: 0.88,
+    depthWrite: false,
+  });
+  const snowMesh = new T.InstancedMesh(snowGeo, snowMat, SNOW_COUNT);
+  snowMesh.name = 'winter_snowflakes';
+  snowMesh.visible = false;
+  snowMesh.frustumCulled = false;
+  snowMesh.renderOrder = 19;
+  layer12_weatherWind.add(snowMesh);
+
+  const snowDrops = [];
+  for (let i = 0; i < SNOW_COUNT; i++) {
+    snowDrops.push({
+      x: rng12() * WORLD_W,
+      y: 0.8 + rng12() * 44.0,
+      z: rng12() * WORLD_H,
+      speed: 4.5 + rng12() * 4.2,
+      sway: rng12() * Math.PI * 2,
+      sc: 0.65 + rng12() * 0.85,
+    });
+  }
+
+  // 12F. Rare Winter-Night Aurora Borealis (`🌌 Kuzey Işıkları`) — 3 luminous waving sky ribbons!
+  const auroraGroup = new T.Group();
+  auroraGroup.name = 'winter_aurora_borealis';
+  auroraGroup.visible = false;
+  const auroraRibbons = [];
+  const auroraSpecs = [
+    { z: -12, y: 24, w: 620, h: 32, cA: '#34d399', cB: '#38bdf8', phase: 0.0 },
+    { z: -34, y: 36, w: 680, h: 42, cA: '#a78bfa', cB: '#2dd4bf', phase: 2.1 },
+    { z: -64, y: 54, w: 720, h: 52, cA: '#5eead4', cB: '#c084fc', phase: 4.2 },
+  ];
+  for (const as of auroraSpecs) {
+    const aGeo = new T.PlaneGeometry(as.w, as.h, 36, 1);
+    const aMat = new T.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uOpacity: { value: 0 },
+        uColorA: { value: new T.Color(as.cA) },
+        uColorB: { value: new T.Color(as.cB) },
+        uPhase: { value: as.phase },
+      },
+      vertexShader: `
+        uniform float uTime;
+        uniform float uPhase;
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          vec3 p = position;
+          float wave = sin(p.x * 0.016 + uTime * 0.65 + uPhase) * 14.0
+                     + cos(p.x * 0.031 - uTime * 0.42 + uPhase) * 6.5;
+          p.z += wave;
+          p.y += sin(p.x * 0.011 + uTime * 0.35 + uPhase) * 5.0 * uv.y;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uOpacity;
+        uniform vec3 uColorA;
+        uniform vec3 uColorB;
+        uniform float uPhase;
+        varying vec2 vUv;
+        void main() {
+          float vert = smoothstep(0.0, 0.28, vUv.y) * (1.0 - smoothstep(0.32, 1.0, vUv.y));
+          float edge = smoothstep(0.0, 0.16, vUv.x) * (1.0 - smoothstep(0.84, 1.0, vUv.x));
+          float shimmer = 0.65 + 0.35 * sin(vUv.x * 26.0 + uTime * 1.1 + uPhase);
+          vec3 col = mix(uColorA, uColorB, smoothstep(0.1, 0.85, vUv.y) * 0.8 + 0.2 * sin(vUv.x * 6.0 + uTime * 0.4));
+          gl_FragColor = vec4(col, vert * edge * shimmer * uOpacity);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      side: T.DoubleSide,
+      blending: T.AdditiveBlending,
+    });
+    const rMesh = new T.Mesh(aGeo, aMat);
+    rMesh.position.set(WORLD_W * 0.5, as.y, as.z);
+    rMesh.frustumCulled = false;
+    auroraGroup.add(rMesh);
+    auroraRibbons.push({ mesh: rMesh, mat: aMat });
+  }
+  layer12_weatherWind.add(auroraGroup);
+
   // =========================================================================
   // FRAME UPDATE LOOP
   // =========================================================================
@@ -4093,6 +4217,9 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
   let rainMix = 0.0;
   let nightMix = 0.0;
   let sunsetMix = 0.0;
+  let snowMixVal = 0.0;
+  let autumnMixVal = 0.0;
+  let auroraMixVal = 0.0;
 
   const ribbonTintSunny = new T.Color('#ffffff');
   const ribbonTintSunset = new T.Color('#ffe2be');
@@ -4108,6 +4235,9 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
     const isRain = Boolean(opts.isRain || weather === 'rain');
     const isNight = Boolean(opts.isNight || weather === 'night');
     const isSunset = Boolean(opts.isSunset || weather === 'sunset');
+    const targetSnow = clamp(Number(opts.snowMix ?? (opts.season === 'winter' ? 1 : 0)) || 0, 0, 1);
+    const targetAutumn = clamp(Number(opts.autumnMix ?? (opts.season === 'autumn' ? 1 : 0)) || 0, 0, 1);
+    const targetAurora = Boolean(opts.auroraActive) ? 1.0 : 0.0;
     const rawWind = typeof opts.windStrength === 'number' ? opts.windStrength : 1.0;
     const px = typeof opts.playerPos?.x === 'number' ? opts.playerPos.x : -999;
     const pz = typeof opts.playerPos?.z === 'number' ? opts.playerPos.z : -999;
@@ -4128,10 +4258,15 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
     rainMix += ((isRain ? 1.0 : 0.0) - rainMix) * blendRate;
     nightMix += ((isNight ? 1.0 : 0.0) - nightMix) * blendRate;
     sunsetMix += ((isSunset ? 1.0 : 0.0) - sunsetMix) * blendRate;
+    snowMixVal += (targetSnow - snowMixVal) * blendRate;
+    autumnMixVal += (targetAutumn - autumnMixVal) * blendRate;
+    auroraMixVal += (targetAurora - auroraMixVal) * (1.0 - Math.exp(-safeDt * 1.4));
 
     sharedUniforms.uTime.value = time;
     sharedUniforms.uWindStrength.value = smoothWind;
     sharedUniforms.uPlayerPos.value.set(px, pz);
+    sharedUniforms.uSeasonSnow.value = snowMixVal;
+    sharedUniforms.uSeasonAutumn.value = autumnMixVal;
     sharedUniforms.uSunShimmer.value =
       1.0 * (1.0 - rainMix * 0.68 - nightMix * 0.8) + sunsetMix * 0.28;
     sharedUniforms.uCanopyBounceCol.value
@@ -4302,6 +4437,42 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
         rippleMesh.setMatrixAt(i, dummy.matrix);
       }
       rippleMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    // 12E. Swirling Winter Snowflakes
+    const showSnow = snowMixVal > 0.04;
+    snowMesh.visible = showSnow;
+    if (showSnow) {
+      snowMat.opacity = 0.85 * snowMixVal;
+      for (let i = 0; i < SNOW_COUNT; i++) {
+        const sd = snowDrops[i];
+        sd.y -= sd.speed * safeDt;
+        sd.x += Math.sin(time * 1.1 + sd.sway) * 2.2 * safeDt * smoothWind;
+        sd.z += Math.cos(time * 0.85 + sd.sway) * 1.5 * safeDt;
+        if (sd.y < 0.25) {
+          sd.y = 44.0;
+          sd.x = (sd.x + WORLD_W * 0.41) % WORLD_W;
+        }
+        if (sd.x > WORLD_W) sd.x -= WORLD_W;
+        if (sd.x < 0) sd.x += WORLD_W;
+        dummy.position.set(sd.x, sd.y, sd.z);
+        dummy.rotation.set(time + sd.sway, time * 0.7, 0);
+        dummy.scale.setScalar(sd.sc);
+        dummy.updateMatrix();
+        snowMesh.setMatrixAt(i, dummy.matrix);
+      }
+      snowMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    // 12F. Rare Winter-Night Aurora Borealis Ribbons
+    const showAurora = auroraMixVal > 0.02;
+    auroraGroup.visible = showAurora;
+    if (showAurora) {
+      for (let i = 0; i < auroraRibbons.length; i++) {
+        const ar = auroraRibbons[i];
+        ar.mat.uniforms.uTime.value = time;
+        ar.mat.uniforms.uOpacity.value = 0.56 * auroraMixVal;
+      }
     }
   }
 

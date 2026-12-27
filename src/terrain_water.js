@@ -1,6 +1,6 @@
 // Layers 01–06: Base Terrain, Sculpted Beach/Seabed, GLSL Ocean, Roads/Plaza/Farm,
 // Split Dry/Wet Waterfall (05A & 05B), and Exact Diagonal Pier + Bobbing Rowboat (06).
-import * as THREE_MOD from '../vendor/three.module.min.js?v=3d11';
+import * as THREE_MOD from '../vendor/three.module.min.js?v=3d12';
 import {
   WORLD_W,
   WORLD_H,
@@ -24,7 +24,7 @@ import {
   distToSegment,
   isRoadOrPlaza,
   isBuildingFootprint,
-} from './config.js?v=3d11';
+} from './config.js?v=3d12';
 import {
   makeWatercolorGrassTex,
   makeSandSeabedTex,
@@ -34,7 +34,7 @@ import {
   makeWoodPlankTex,
   makeSmokePuffTex,
   makeLightGlowTex,
-} from './textures.js?v=3d11';
+} from './textures.js?v=3d12';
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -2353,15 +2353,15 @@ function buildLayer05aWaterfallDry(THREE) {
     { x: cx + 6.6,  y: 2.9,  z: cz + 9.8, sx: 4.4,  sy: 3.9,  sz: 3.8, seed: 114, moss: true },
     { x: cx - 13.6, y: 2.0,  z: cz + 10.6, sx: 4.8, sy: 2.7,  sz: 3.9, seed: 115, moss: true },
     { x: cx + 13.8, y: 2.1,  z: cz + 10.8, sx: 4.9, sy: 2.8,  sz: 3.9, seed: 116, moss: true },
-    // Grey rocky cliff ridge extending west behind Hayvan Kulübesi lagoon (x: 104..145, z: 9..22)
-    { x: 106, y: 4.6,  z: 18, sx: 6.8,  sy: 5.8,  sz: 5.2, seed: 201, moss: true },
-    { x: 114, y: 6.8,  z: 15, sx: 8.2,  sy: 8.4,  sz: 6.0, seed: 202, moss: true },
-    { x: 123, y: 8.4,  z: 13, sx: 9.0,  sy: 10.2, sz: 6.6, seed: 203, moss: true },
-    { x: 132, y: 9.2,  z: 12, sx: 9.4,  sy: 11.2, sz: 6.8, seed: 204, moss: true },
-    { x: 141, y: 8.2,  z: 14, sx: 8.6,  sy: 9.6,  sz: 6.2, seed: 205, moss: true },
-    { x: 118, y: 3.2,  z: 21, sx: 5.6,  sy: 4.0,  sz: 4.4, seed: 206, moss: true },
-    { x: 128, y: 3.6,  z: 21, sx: 6.2,  sy: 4.4,  sz: 4.6, seed: 207, moss: true },
-    { x: 138, y: 3.4,  z: 22, sx: 5.8,  sy: 4.2,  sz: 4.6, seed: 208, moss: true },
+    // Low mossy cove boulders hugging the lagoon north bank (giant grey cliff blobs removed!)
+    { x: 108, y: 1.2,  z: 21, sx: 4.2, sy: 1.8, sz: 3.4, seed: 201, moss: true },
+    { x: 117, y: 1.5,  z: 19, sx: 4.6, sy: 2.2, sz: 3.6, seed: 202, moss: true },
+    { x: 127, y: 1.7,  z: 18, sx: 5.0, sy: 2.6, sz: 3.8, seed: 203, moss: true },
+    { x: 136, y: 1.9,  z: 19, sx: 5.2, sy: 2.8, sz: 4.0, seed: 204, moss: true },
+    { x: 145, y: 1.8,  z: 20, sx: 4.8, sy: 2.5, sz: 3.6, seed: 205, moss: true },
+    { x: 122, y: 1.1,  z: 22, sx: 3.6, sy: 1.6, sz: 2.8, seed: 206, moss: true },
+    { x: 132, y: 1.3,  z: 22, sx: 4.0, sy: 1.8, sz: 3.0, seed: 207, moss: true },
+    { x: 141, y: 1.2,  z: 23, sx: 3.8, sy: 1.7, sz: 3.0, seed: 208, moss: true },
   ];
 
   for (const sp of cliffSpecs) {
@@ -3771,6 +3771,15 @@ export function buildTerrainAndWater(THREE = THREE_MOD, textures = null) {
   const roadAmbNight  = new T.Color(0x45608a).multiplyScalar(0.52 / Math.PI);
   const roadSunNight  = new T.Color(0x9ec0f5).multiplyScalar((0.65 * 0.785) / Math.PI);
 
+  // Lazy cache for seasonal terrain/sand/snow tinting
+  let seasonCacheReady = false;
+  let grassBaseMat = null;
+  let grassBaseColor = null;
+  const autumnGrassTint = new T.Color(0xd1b37c);
+  const winterSnowTint = new T.Color(0xf2f7fc);
+  let lastSnowMix = -1;
+  let lastAutumnMix = -1;
+
   function update(time = 0, dt = 0.016, opts = {}) {
     const night = clamp(
       Number(opts?.night ?? opts?.uNight ?? opts?.nightFactor ?? (opts?.isNight ? 1 : 0)) || 0,
@@ -3787,6 +3796,23 @@ export function buildTerrainAndWater(THREE = THREE_MOD, textures = null) {
       0,
       1
     );
+    const snowMix = clamp(Number(opts?.snowMix ?? (opts?.season === 'winter' ? 1 : 0)) || 0, 0, 1);
+    const autumnMix = clamp(Number(opts?.autumnMix ?? (opts?.season === 'autumn' ? 1 : 0)) || 0, 0, 1);
+
+    if (!seasonCacheReady) {
+      seasonCacheReady = true;
+      const gMesh = layer01_baseTerrain.getObjectByName('baseGrassTerrain');
+      if (gMesh && gMesh.material && gMesh.material.color) {
+        grassBaseMat = gMesh.material;
+        grassBaseColor = gMesh.material.color.clone();
+      }
+    }
+    if (grassBaseMat && (Math.abs(snowMix - lastSnowMix) > 0.004 || Math.abs(autumnMix - lastAutumnMix) > 0.004)) {
+      lastSnowMix = snowMix;
+      lastAutumnMix = autumnMix;
+      grassBaseMat.color.copy(grassBaseColor).lerp(autumnGrassTint, autumnMix * 0.72).lerp(winterSnowTint, snowMix * 0.92);
+      if (grassBaseMat.map && snowMix > 0.55) grassBaseMat.roughness = 0.96;
+    }
 
     if (opts?.sunColor) {
       tmpColor.set(opts.sunColor);

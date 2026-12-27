@@ -147,6 +147,22 @@ const BUILDING_THEMES = {
     lightColor: 0xffd685,
     hasChandelier: true,
   },
+  ranch: {
+    floorKind: 'wood',
+    floorHex: '#8a623f',
+    plasterHex: '#d9c3a3',
+    dadoHex: '#8a372e',
+    timberHex: '#4d321e',
+    trimHex: '#6b462a',
+    backdropHex: '#1a1410',
+    winSkyTop: '#b4dcf2',
+    winSkyBot: '#fff1c9',
+    shaftColor: 0xffe8b5,
+    shaftOpacity: 0.16,
+    ambientTint: 0xffe8cb,
+    lightColor: 0xffcf82,
+    hasChandelier: false,
+  },
 };
 
 // --- Small deterministic helpers ---
@@ -2907,6 +2923,90 @@ export function buildInteriorScene(THREE, textures = {}) {
 
   // --- Public API ---
 
+  function buildRanchInterior() {
+    const wood = stdMat({ color: '#7c5433', roughness: 0.86 });
+    const darkWood = stdMat({ color: '#4d321d', roughness: 0.9 });
+    const hayMat = stdMat({ color: '#e3c261', roughness: 0.95 });
+    const barnRed = stdMat({ color: '#9c3e33', roughness: 0.85 });
+    const metal = stdMat({ color: '#9aa4ae', roughness: 0.36, metalness: 0.65 });
+    const milkSilver = stdMat({ color: '#dce3eb', roughness: 0.25, metalness: 0.82 });
+    const cowWhite = stdMat({ color: '#f7f3ea', roughness: 0.86 });
+    const cowSpot = stdMat({ color: '#5c3c28', roughness: 0.88 });
+    const wool = stdMat({ color: '#f4efe6', roughness: 0.95 });
+    const waterMat = stdMat({ color: '#3eaee6', roughness: 0.15, transparent: true, opacity: 0.86 });
+
+    for (const rz of [6.5, 13.0, 19.5]) {
+      roomGroup.add(makeBox(30.0, 0.45, 0.45, darkWood, 17, 7.6, rz));
+      for (const lx of [10, 24]) {
+        const lg = new THREE.Group();
+        lg.position.set(lx, 6.2, rz);
+        lg.add(makeCyl(0.06, 0.06, 1.4, 6, darkWood, 0, 0.7, 0));
+        lg.add(makeBox(0.55, 0.68, 0.55, basicMat({ color: 0xffd27a }), 0, 0, 0, false, false));
+        roomGroup.add(lg);
+      }
+    }
+
+    const signTex = texLib.makeSignTex('HAYVAN AHIRI', 'YEM SİLOSU • ÜRÜNLER • AHIR', '#4d2b1c', '#f2c868');
+    const signMesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(11.5, 2.5)), basicMat({ map: signTex || null, color: signTex ? 0xffffff : 0xffe4a0 }));
+    signMesh.position.set(17, 6.0, 1.4);
+    roomGroup.add(signMesh);
+
+    for (let i = 0; i < 3; i++) {
+      const sz = 6.2 + i * 5.2;
+      roomGroup.add(makeBox(7.2, 0.22, 4.4, hayMat, 6.0, 0.11, sz));
+      roomGroup.add(makeBox(7.4, 1.45, 0.24, wood, 6.0, 0.72, sz - 2.3));
+      roomGroup.add(makeBox(0.24, 1.45, 4.8, wood, 9.6, 0.72, sz));
+      roomGroup.add(makeBox(2.2, 0.7, 0.9, waterMat, 8.2, 0.35, sz + 1.1));
+      colliders.push({ minX: 2.2, maxX: 9.8, minZ: sz - 2.4, maxZ: sz + 2.4 });
+      if (i === 0) {
+        const cow = new THREE.Group();
+        cow.position.set(5.4, 0, sz);
+        cow.add(makeBox(2.5, 1.35, 1.4, cowWhite, 0, 1.45, 0));
+        cow.add(makeBox(1.1, 0.85, 1.46, cowSpot, 0.3, 1.6, 0));
+        cow.add(makeBox(0.9, 0.9, 0.9, cowWhite, 1.55, 1.9, 0));
+        for (const [lx, lz] of [[-0.85, -0.45], [0.85, -0.45], [-0.85, 0.45], [0.85, 0.45]]) {
+          cow.add(makeBox(0.32, 0.85, 0.32, cowWhite, lx, 0.42, lz));
+        }
+        roomGroup.add(cow);
+      } else if (i === 1) {
+        const sheep = new THREE.Group();
+        sheep.position.set(5.4, 0, sz);
+        sheep.add(makeBox(1.7, 1.1, 1.15, wool, 0, 1.05, 0));
+        sheep.add(makeBox(0.6, 0.6, 0.55, darkWood, 1.05, 1.25, 0));
+        for (const [lx, lz] of [[-0.55, -0.35], [0.55, -0.35], [-0.55, 0.35], [0.55, 0.35]]) {
+          sheep.add(makeBox(0.22, 0.65, 0.22, darkWood, lx, 0.32, lz));
+        }
+        roomGroup.add(sheep);
+      } else {
+        for (const [hx, hz] of [[4.4, sz - 0.6], [6.2, sz + 0.5]]) {
+          const hen = new THREE.Group();
+          hen.position.set(hx, 0, hz);
+          hen.add(makeBox(0.62, 0.52, 0.48, wool, 0, 0.48, 0));
+          hen.add(makeBox(0.3, 0.3, 0.28, cowWhite, 0.32, 0.78, 0));
+          hen.add(makeBox(0.14, 0.12, 0.14, barnRed, 0.34, 0.96, 0));
+          roomGroup.add(hen);
+        }
+      }
+    }
+
+    roomGroup.add(makeBox(5.6, 1.35, 2.2, wood, 17, 0.68, 5.2));
+    for (const mx of [15.4, 16.5, 18.2]) {
+      roomGroup.add(makeCyl(0.34, 0.42, 1.15, 12, milkSilver, mx, 1.9, 5.2));
+    }
+    colliders.push({ minX: 14.0, maxX: 20.0, minZ: 4.0, maxZ: 6.4 });
+    interactables.push({ type: 'venue', venueId: 'ranch', label: '🐄 Hayvan Çiftliği Yönetimi (Silo & Ürünler)', x: 17, z: 7.4 });
+
+    roomGroup.add(makeCyl(2.4, 2.6, 6.2, 16, metal, 27.6, 3.1, 6.4));
+    roomGroup.add(makeBox(2.2, 1.4, 1.8, darkWood, 26.2, 0.7, 7.6));
+    colliders.push({ minX: 24.8, maxX: 30.4, minZ: 3.8, maxZ: 9.0 });
+    interactables.push({ type: 'venue', venueId: 'ranch', label: '🌾 Yem Silosu (Yem Doldur / Topla)', x: 25.0, z: 8.6 });
+
+    for (const [bx, by, bz] of [[27.4, 0.65, 13.0], [27.4, 0.65, 14.6], [27.4, 1.8, 13.8]]) {
+      roomGroup.add(makeBox(2.3, 1.2, 1.5, hayMat, bx, by, bz));
+    }
+    colliders.push({ minX: 26.0, maxX: 29.0, minZ: 12.1, maxZ: 15.5 });
+  }
+
   function configureInterior(buildingId, { garageStyle } = {}) {
     clearRoom();
     const id = (buildingId && BUILDING_THEMES[buildingId]) ? buildingId : 'homestead';
@@ -2926,6 +3026,7 @@ export function buildInteriorScene(THREE, textures = {}) {
     else if (id === 'blacksmith') buildBlacksmith();
     else if (id === 'market') buildMarket();
     else if (id === 'townhall') buildTownHall();
+    else if (id === 'ranch') buildRanchInterior();
 
     // Wall-preserving piecewise expansion into spacious 46×32 room (keeps wall-mounted props & garage bayDoor flush!)
     const expandX = (x34) => {

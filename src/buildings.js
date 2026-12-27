@@ -1,5 +1,5 @@
-import * as THREE_DEFAULT from '../vendor/three.module.min.js?v=3d11';
-import { BUILDINGS, WALLS, CUSTOM_FENCES, PLAZA, PLAZA_WALL_R, isPlazaWallGap, PLAYER_BOUNDS, CAMP_SEATS, coastZ, WATERFALL, GARAGE_RACE_ROAD } from './config.js?v=3d11';
+import * as THREE_DEFAULT from '../vendor/three.module.min.js?v=3d12';
+import { BUILDINGS, WALLS, CUSTOM_FENCES, PLAZA, PLAZA_WALL_R, isPlazaWallGap, PLAYER_BOUNDS, CAMP_SEATS, coastZ, WATERFALL, GARAGE_RACE_ROAD } from './config.js?v=3d12';
 
 /**
  * Tiny Glade-inspired 2.5D Three.js Town Structures, Walls, Props & Lights
@@ -3221,16 +3221,17 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
   function buildHalisaha(b) {
     const g = new THREE.Group();
     g.position.set(b.x, 0, b.z);
+    g.rotation.y = b.rotY || 0;
 
-    const outerW = b.w; // 36
-    const outerD = b.d; // 22
+    const outerW = b.w; // 38
+    const outerD = b.d; // 24
     const pitchW = 31.0;
     const pitchD = 18.4;
-    // Offset pitch slightly West (-0.8) so East entrance apron has room behind East goal right at doorX=78!
-    const pxOff = -0.8;
+    const pxOff = 0;
 
-    // Flush walkable turf foundation (low profile so players walk directly onto the pitch!)
-    g.add(makeBox(outerW + 0.4, 0.14, outerD + 0.4, sharedStoneMat, 0, 0.0, 0));
+    // Classic lush green lawn border around the striped turf (NO stone apron!)
+    const lawnBorderMat = new THREE.MeshStandardMaterial({ color: 0x4ca657, roughness: 0.94 });
+    g.add(makeBox(outerW + 0.6, 0.10, outerD + 0.6, lawnBorderMat, 0, 0.01, 0));
 
     // Striped mowed turf pitch using makePitchTex()
     const pitchTex = getPitchTex();
@@ -3239,7 +3240,7 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       map: pitchTex || null,
       roughness: 0.88,
     });
-    const turf = makeBox(pitchW + 1.6, 0.10, pitchD + 1.4, turfMat, pxOff, 0.07, 0);
+    const turf = makeBox(pitchW + 1.8, 0.10, pitchD + 1.6, turfMat, pxOff, 0.07, 0);
     g.add(turf);
 
     // Crisp white pitch lines (flush right above turf)
@@ -3392,14 +3393,19 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
 
         g.add(poleG);
 
-        // Register bright cool-warm stadium floodlight pool for layer09_lights!
+        // Register bright cool-warm stadium floodlight pool for layer09_lights! (rotated by b.rotY)
+        const _cr = Math.cos(b.rotY || 0);
+        const _sr = Math.sin(b.rotY || 0);
+        const rotPt = (lx, lz) => ({ x: b.x + lx * _cr + lz * _sr, z: b.z - lx * _sr + lz * _cr });
+        const poolP = rotPt(fx * 0.62, fz * 0.58);
+        const bulbP = rotPt(fx, fz);
         streetLampAnchors.push({
-          x: b.x + fx * 0.62,
+          x: poolP.x,
           bulbY: 10.8,
-          z: b.z + fz * 0.58,
+          z: poolP.z,
           groundY: 0.35,
-          bulbX: b.x + fx,
-          bulbZ: b.z + fz,
+          bulbX: bulbP.x,
+          bulbZ: bulbP.z,
           color: 0xfff3d1,
           radius: 11.5,
           isFloodlight: true,
@@ -4292,241 +4298,198 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
   }
 
   // 12. ARCADE — Vibrant 3D Retro Arcade & Game Hall Pavilion (Giant rooftop Red-Ball Joystick, 777 Slot Reel, Twin 3D Dice, Fanned Ace Cards, Neon Trim & Visible Glowing Cabinets!)
+  // 12. TOKYO / AKIHABARA MULTI-STORY GAME CENTER (`ゲーム • ARCADE`)
   function buildArcade(b) {
     const g = new THREE.Group();
     g.position.set(b.x, 0, b.z);
-    const bodyWallMat = new THREE.MeshStandardMaterial({ color: 0x262142, roughness: 0.56, metalness: 0.25 });
-    const trimDarkMat = new THREE.MeshStandardMaterial({ color: 0x161229, roughness: 0.45, metalness: 0.4 });
-    const roofSlateMat = new THREE.MeshStandardMaterial({ color: 0x382863, roughness: 0.62, metalness: 0.2 });
-    const neonCyanMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
-    const neonPinkMat = new THREE.MeshBasicMaterial({ color: 0xf43f8e });
-    const neonGoldMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0x8ef3ff, roughness: 0.1, transparent: true, opacity: 0.22 });
-    const deckMat = new THREE.MeshStandardMaterial({ color: 0x322b52, roughness: 0.72 });
+    const bodyDark = new THREE.MeshStandardMaterial({ color: 0x1e1936, roughness: 0.5, metalness: 0.3 });
+    const facadeSlate = new THREE.MeshStandardMaterial({ color: 0x2c244d, roughness: 0.48, metalness: 0.28 });
+    const trimBlack = new THREE.MeshStandardMaterial({ color: 0x110e21, roughness: 0.42, metalness: 0.45 });
+    const neonCyan = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+    const neonPink = new THREE.MeshBasicMaterial({ color: 0xff2e88 });
+    const neonGold = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+    const neonMint = new THREE.MeshBasicMaterial({ color: 0x34d399 });
+    const paperRed = new THREE.MeshStandardMaterial({ color: 0xd92638, emissive: 0x991b1b, emissiveIntensity: 0.6, roughness: 0.72 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x93f5ff, roughness: 0.08, metalness: 0.2, transparent: true, opacity: 0.20 });
+    const plazaTile = new THREE.MeshStandardMaterial({ color: 0x30294a, roughness: 0.7 });
 
-    function makeArcadeMarqueeTex() {
+    function makeTex(w, h, drawFn) {
       if (typeof document === 'undefined') return null;
       const c = document.createElement('canvas');
-      c.width = 512;
-      c.height = 160;
-      const ctx = c.getContext('2d');
-      const bg = ctx.createLinearGradient(0, 0, 512, 160);
-      bg.addColorStop(0, '#1f1147');
-      bg.addColorStop(0.5, '#461a6b');
-      bg.addColorStop(1, '#12284c');
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, 512, 160);
-      ctx.strokeStyle = '#22d3ee';
-      ctx.lineWidth = 8;
-      ctx.strokeRect(8, 8, 496, 144);
-      ctx.strokeStyle = '#f43f8e';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(18, 18, 476, 124);
-      ctx.fillStyle = '#fde047';
-      ctx.font = 'bold 48px "Segoe UI", system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('OYUN SALONU', 256, 66);
-      ctx.fillStyle = '#67e8f9';
-      ctx.font = 'bold 22px monospace';
-      ctx.fillText('ARCADE • 777 SLOT • BLACKJACK • RULET', 256, 118);
+      c.width = w; c.height = h;
+      drawFn(c.getContext('2d'), w, h);
       const tex = new THREE.CanvasTexture(c);
       if ('colorSpace' in tex && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
       return tex;
     }
 
-    function make777Tex() {
-      if (typeof document === 'undefined') return null;
-      const c = document.createElement('canvas');
-      c.width = 256;
-      c.height = 96;
-      const ctx = c.getContext('2d');
-      ctx.fillStyle = '#fef9c3';
-      ctx.fillRect(0, 0, 256, 96);
-      ctx.strokeStyle = '#ca8a04';
-      ctx.lineWidth = 6;
-      ctx.strokeRect(3, 3, 250, 90);
-      ctx.fillStyle = '#dc2626';
-      ctx.font = 'bold 62px "Segoe UI", system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('7   7   7', 128, 52);
-      ctx.strokeStyle = '#1e1b4b';
-      ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(86, 6); ctx.lineTo(86, 90); ctx.moveTo(170, 6); ctx.lineTo(170, 90); ctx.stroke();
-      const tex = new THREE.CanvasTexture(c);
-      if ('colorSpace' in tex && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
-      return tex;
-    }
+    const marqueeTex = makeTex(512, 160, (ctx, w, h) => {
+      const bg = ctx.createLinearGradient(0, 0, w, h);
+      bg.addColorStop(0, '#140c36'); bg.addColorStop(0.5, '#6b114d'); bg.addColorStop(1, '#0c2747');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#ff2e88'; ctx.lineWidth = 8; ctx.strokeRect(8, 8, w - 16, h - 16);
+      ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 3; ctx.strokeRect(18, 18, w - 36, h - 36);
+      ctx.fillStyle = '#fef08a'; ctx.font = 'bold 46px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('ゲーム • OYUN SALONU', w / 2, 64);
+      ctx.fillStyle = '#67e8f9'; ctx.font = 'bold 21px monospace';
+      ctx.fillText('AKIHABARA ARCADE ★ 777 ★ UFO ★ TAIKO', w / 2, 118);
+    });
 
-    function makeDieFace(pips) {
-      const dg = new THREE.Group();
-      const white = new THREE.MeshStandardMaterial({ color: 0xfefefe, roughness: 0.28 });
-      const redPip = new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.35 });
-      dg.add(makeBox(1.5, 1.5, 1.5, white, 0, 0, 0));
-      const dot = (px, py, pz) => {
-        const s = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), redPip);
-        s.position.set(px, py, pz);
-        dg.add(s);
-      };
-      // Front face pips
-      for (const [dx, dy] of pips) dot(dx, dy, 0.75);
-      // Top & side accents
-      dot(0, 0.75, 0);
-      dot(0.75, 0.32, 0.32); dot(0.75, -0.32, -0.32);
-      return dg;
-    }
+    const bladeTexL = makeTex(128, 384, (ctx, w, h) => {
+      ctx.fillStyle = '#140b29'; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#ff2e88'; ctx.lineWidth = 7; ctx.strokeRect(5, 5, w - 10, h - 10);
+      ctx.fillStyle = '#fef08a'; ctx.font = 'bold 64px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ['ゲ', 'ー', 'ム', '★'].forEach((ch, i) => ctx.fillText(ch, w / 2, 56 + i * 86));
+    });
 
-    function makeCardTex(rank, color) {
-      if (typeof document === 'undefined') return null;
-      const c = document.createElement('canvas');
-      c.width = 128; c.height = 176;
-      const ctx = c.getContext('2d');
-      ctx.fillStyle = '#fffdf7';
-      ctx.fillRect(0, 0, 128, 176);
-      ctx.strokeStyle = '#1e1b4b';
-      ctx.lineWidth = 6;
-      ctx.strokeRect(4, 4, 120, 168);
-      ctx.fillStyle = color;
-      ctx.font = 'bold 46px Georgia, serif';
-      ctx.fillText(rank, 16, 52);
-      ctx.font = 'bold 74px Georgia, serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(rank.slice(-1), 64, 124);
-      const tex = new THREE.CanvasTexture(c);
-      if ('colorSpace' in tex && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
-      return tex;
-    }
+    const bladeTexR = makeTex(128, 384, (ctx, w, h) => {
+      ctx.fillStyle = '#091f36'; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 7; ctx.strokeRect(5, 5, w - 10, h - 10);
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 54px monospace';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ['7', '7', '7', '★'].forEach((ch, i) => ctx.fillText(ch, w / 2, 56 + i * 86));
+    });
 
-    // 1. Raised Arcade Plaza Platform & Checker Steps
-    g.add(makeBox(26.2, 0.48, 18.8, trimDarkMat, 0, 0.14, 0.4));
-    g.add(makeBox(25.6, 0.16, 18.2, deckMat, 0, 0.42, 0.4));
-    g.add(makeBox(2.2, 0.24, 6.2, sharedStoneMat, -13.4, 0.12, 0.0));
-    g.add(makeBox(6.2, 0.24, 1.8, sharedStoneMat, 0.0, 0.12, 10.2));
+    const tickerTex = makeTex(512, 64, (ctx, w, h) => {
+      ctx.fillStyle = '#0f172a'; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#34d399'; ctx.font = 'bold 28px monospace';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('★ JACKPOT 777  •  BLACKJACK  •  RULET  •  SLOT ★', w / 2, h / 2);
+    });
 
-    // 2. Main Arcade Pavilion Shell with Neon Trim Frames
-    const hw = 21.4;
-    const hd = 13.6;
-    g.add(makeBox(hw, 6.4, hd, bodyWallMat, 0.4, 3.65, -0.4));
-    // Glowing vertical neon corner pillars
+    // 1. Sleek Tokyo Sidewalk Plinth & Glowing Entrance Steps
+    g.add(makeBox(26.6, 0.44, 20.4, trimBlack, 0, 0.14, 0.2));
+    g.add(makeBox(25.8, 0.16, 19.6, plazaTile, 0, 0.40, 0.2));
+    g.add(makeBox(7.2, 0.22, 1.8, neonCyan, 0, 0.14, 10.2));
+    g.add(makeBox(6.8, 0.20, 1.5, sharedStoneMat, 0, 0.20, 10.1));
+
+    // 2. Three-Tiered Akihabara Tower Core (Ground 1F, Mid 2F, Crown 3F)
+    const hw = 22.8, hd = 15.2;
+    g.add(makeBox(hw, 5.2, hd, bodyDark, 0, 3.05, -0.6));              // 1F Floor
+    g.add(makeBox(hw - 1.6, 4.4, hd - 1.4, facadeSlate, 0, 7.85, -0.8)); // 2F Floor
+    g.add(makeBox(hw - 4.2, 3.2, hd - 3.6, bodyDark, 0, 11.65, -1.0));   // 3F Penthouse
+    // Crisp horizontal glowing neon floor bands
+    g.add(makeBox(hw + 0.8, 0.22, hd + 0.8, neonCyan, 0, 5.65, -0.6));
+    g.add(makeBox(hw - 0.8, 0.22, hd - 0.6, neonPink, 0, 10.05, -0.8));
+    g.add(makeBox(hw - 3.4, 0.22, hd - 2.8, neonGold, 0, 13.30, -1.0));
+
+    // 3. Curved Corner Steel Piers & Glowing Vertical Blade Signs (Left & Right!)
     for (const sx of [-1, 1]) {
-      for (const sz of [-1, 1]) {
-        const px = 0.4 + sx * (hw * 0.5 + 0.1);
-        const pz = -0.4 + sz * (hd * 0.5 + 0.1);
-        g.add(makeBox(0.75, 6.8, 0.75, trimDarkMat, px, 3.8, pz));
-        g.add(makeBox(0.24, 6.4, 0.24, (sx * sz > 0) ? neonCyanMat : neonPinkMat, px + sx * 0.28, 3.7, pz + sz * 0.28));
-      }
+      const px = sx * (hw * 0.5 + 0.15);
+      g.add(makeBox(0.9, 10.2, 0.9, trimBlack, px, 5.5, 6.8));
+      g.add(makeBox(0.24, 9.8, 0.24, sx < 0 ? neonPink : neonCyan, px + sx * 0.36, 5.5, 7.18));
+      // Projecting Tokyo Vertical Neon Blade Tower Sign
+      const blade = new THREE.Group();
+      blade.position.set(sx * (hw * 0.5 + 1.55), 8.2, 6.4);
+      blade.add(makeBox(1.85, 6.8, 0.45, trimBlack, 0, 0, 0));
+      const bFace = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.55, 6.4),
+        new THREE.MeshBasicMaterial({ map: sx < 0 ? bladeTexL : bladeTexR, side: THREE.DoubleSide })
+      );
+      bFace.position.z = 0.25;
+      const bFaceBack = bFace.clone(); bFaceBack.position.z = -0.25; bFaceBack.rotation.y = Math.PI;
+      blade.add(bFace, bFaceBack);
+      g.add(blade);
     }
-    // Horizontal neon roof fascia ribbons
-    g.add(makeBox(hw + 1.4, 0.24, hd + 1.4, neonCyanMat, 0.4, 6.95, -0.4));
-    g.add(makeBox(hw + 1.8, 0.22, hd + 1.8, neonPinkMat, 0.4, 7.25, -0.4));
-    // Stepped flat-modern arcade parapet roof
-    g.add(makeBox(hw + 0.8, 1.15, hd + 0.8, roofSlateMat, 0.4, 7.85, -0.4));
-    g.add(makeBox(hw - 1.2, 0.65, hd - 1.2, trimDarkMat, 0.4, 8.65, -0.4));
 
-    // 3. Illuminated Glass Showcase Bays Revealing Glowing 3D Arcade Cabinets Inside!
-    const addCabinetShowcase = (lx, lz, rotY, scrHex, bodyHex) => {
+    // 4. Glass 1F Showcase Gallery: UFO Claw Catchers, Taiko Drums & Candy Cabinets!
+    g.add(makeBox(16.8, 3.8, 0.2, trimBlack, 0, 2.5, 6.2));
+    // 2 Bright UFO Claw Catcher Machines (Left side)
+    for (const cx of [-6.4, -3.6]) {
+      const ufo = new THREE.Group();
+      ufo.position.set(cx, 0.5, 6.8);
+      ufo.add(makeBox(1.8, 1.3, 1.3, new THREE.MeshStandardMaterial({ color: cx < -5 ? 0xf43f8e : 0x38bdf8, roughness: 0.35 }), 0, 0.65, 0));
+      ufo.add(makeBox(1.72, 1.65, 1.2, glassMat, 0, 2.1, 0));
+      ufo.add(makeBox(1.84, 0.35, 1.32, neonGold, 0, 3.05, 0));
+      // Tiny plushie prizes inside claw box
+      for (const [px, col] of [[-0.4, 0xfde047], [0.1, 0xff9ec7], [0.45, 0x86efac]]) {
+        const plush = new THREE.Mesh(new THREE.SphereGeometry(0.24, 7, 6), new THREE.MeshStandardMaterial({ color: col, roughness: 0.9 }));
+        plush.position.set(px, 1.5, 0.1);
+        ufo.add(plush);
+      }
+      g.add(ufo);
+    }
+    // 2 Taiko-Style Rhythm Drums & Glowing Candy Cabinets (Right side)
+    for (const tx of [3.6, 6.4]) {
       const cab = new THREE.Group();
-      cab.position.set(lx, 0.6, lz);
-      cab.rotation.y = rotY;
-      cab.add(makeBox(1.5, 3.2, 1.2, new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.4 }), 0, 1.6, 0));
-      cab.add(makeBox(1.3, 1.05, 0.12, new THREE.MeshBasicMaterial({ color: scrHex }), 0, 2.2, 0.58));
-      cab.add(makeBox(1.4, 0.26, 0.55, trimDarkMat, 0, 1.38, 0.68));
-      const stick = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), neonPinkMat);
-      stick.position.set(-0.32, 1.62, 0.82);
-      cab.add(stick);
+      cab.position.set(tx, 0.5, 6.8);
+      cab.add(makeBox(1.6, 3.1, 1.25, new THREE.MeshStandardMaterial({ color: tx < 5 ? 0xef4444 : 0x6366f1, roughness: 0.4 }), 0, 1.55, 0));
+      cab.add(makeBox(1.36, 1.1, 0.12, tx < 5 ? neonGold : neonMint, 0, 2.25, 0.62));
+      if (tx < 5) {
+        const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.36, 12), new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.6 }));
+        drum.rotation.x = Math.PI * 0.35;
+        drum.position.set(0, 1.25, 0.72);
+        cab.add(drum);
+      }
       g.add(cab);
-    };
-    // Recessed lit South showcase gallery
-    g.add(makeBox(15.2, 3.6, 0.22, trimDarkMat, 0.4, 2.6, 6.45));
-    addCabinetShowcase(-4.8, 6.9, 0, 0x22d3ee, 0x1e3a8a);
-    addCabinetShowcase(-1.6, 6.9, 0, 0xf43f8e, 0x581c87);
-    addCabinetShowcase(1.6,  6.9, 0, 0xfacc15, 0x7c2d12);
-    addCabinetShowcase(4.8,  6.9, 0, 0x4ade80, 0x14532d);
-    const sGlass = new THREE.Mesh(new THREE.PlaneGeometry(15.4, 3.6), glassMat);
-    sGlass.position.set(0.4, 2.6, 7.62);
-    g.add(sGlass);
-    g.add(makeBox(15.8, 0.26, 1.5, trimDarkMat, 0.4, 4.46, 7.05));
-    g.add(makeBox(15.8, 0.16, 0.16, neonGoldMat, 0.4, 4.6, 7.78));
+    }
+    // Front Glass Pane
+    const frontGlass = new THREE.Mesh(new THREE.PlaneGeometry(17.2, 3.8), glassMat);
+    frontGlass.position.set(0, 2.5, 7.62);
+    g.add(frontGlass);
 
-    // 4. Giant 3D Rooftop Game Centerpiece (Red-Ball Joystick + 777 Slot Reel + Dice + Cards!)
-    // Controller Base + Oversized Red-Ball Arcade Joystick
+    // 5. South Entrance Canopy, Warm Red Cho-Chin Paper Lanterns & Glowing LED Ticker!
+    addWoodenDoor(g, { x: 0, y: 0.45, z: 7.05, rotY: 0, w: 3.2, h: 3.5 });
+    g.add(makeBox(6.6, 0.36, 2.6, trimBlack, 0, 4.35, 8.2));
+    g.add(makeBox(6.8, 0.16, 2.75, neonPink, 0, 4.55, 8.2));
+    // Red Japanese Cho-Chin Paper Lanterns hanging cleanly along the canopy!
+    for (const lx of [-2.8, -1.6, 1.6, 2.8]) {
+      const lnt = new THREE.Mesh(new THREE.SphereGeometry(0.40, 10, 8), paperRed);
+      lnt.scale.set(0.85, 1.15, 0.85);
+      lnt.position.set(lx, 3.72, 9.2);
+      g.add(lnt);
+      smallBulbAnchors.push({ x: b.x + lx, y: 3.72, z: b.z + 9.2, color: 0xff9b7a, size: 0.18, haloScale: 1.8, haloOp: 0.82 });
+    }
+    // Main Glowing Marquee Signboard on 2F
+    const mFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(15.2, 3.4),
+      new THREE.MeshBasicMaterial({ map: marqueeTex || null, color: marqueeTex ? 0xffffff : 0xfde047 })
+    );
+    mFace.position.set(0, 7.85, 6.42);
+    g.add(makeBox(15.8, 3.85, 0.42, trimBlack, 0, 7.85, 6.18));
+    g.add(mFace);
+    // Horizontal LED Ticker Strip under marquee
+    if (tickerTex) {
+      const tFace = new THREE.Mesh(new THREE.PlaneGeometry(14.8, 1.1), new THREE.MeshBasicMaterial({ map: tickerTex }));
+      tFace.position.set(0, 5.15, 7.66);
+      g.add(tFace);
+    }
+
+    // 6. Rooftop Mecha-Joystick & Giant Gachapon Capsule Crown!
     const joy = new THREE.Group();
-    joy.position.set(0.4, 9.0, 0.4);
-    joy.add(makeBox(6.8, 1.2, 4.2, trimDarkMat, 0, 0.6, 0));
-    joy.add(makeBox(7.0, 0.18, 4.4, neonCyanMat, 0, 1.22, 0));
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 2.4, 12), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.2 }));
-    shaft.position.set(-1.5, 2.4, 0);
-    joy.add(shaft);
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(1.05, 16, 12), new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.18, metalness: 0.15 }));
-    ball.position.set(-1.5, 3.85, 0);
-    joy.add(ball);
-    // Bright arcade push-buttons
-    for (const [bx, bz, col] of [[1.0, 0.6, neonGoldMat], [2.2, -0.3, neonPinkMat], [1.2, -0.9, neonCyanMat], [2.4, 0.85, new THREE.MeshBasicMaterial({ color: 0x4ade80 })]]) {
-      const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.26, 12), col);
-      btn.position.set(bx, 1.4, bz);
+    joy.position.set(-2.6, 13.4, -0.6);
+    joy.add(makeBox(6.2, 1.1, 4.0, trimBlack, 0, 0.55, 0));
+    joy.add(makeBox(6.4, 0.16, 4.2, neonCyan, 0, 1.12, 0));
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 2.3, 12), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.2 }));
+    shaft.position.set(-1.3, 2.3, 0);
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(1.08, 16, 12), new THREE.MeshStandardMaterial({ color: 0xff2e88, roughness: 0.16 }));
+    ball.position.set(-1.3, 3.7, 0);
+    joy.add(shaft, ball);
+    for (const [bx, bz, mat] of [[0.9, 0.55, neonGold], [2.1, -0.35, neonCyan], [1.1, -0.85, neonMint]]) {
+      const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.26, 12), mat);
+      btn.position.set(bx, 1.32, bz);
       joy.add(btn);
     }
     g.add(joy);
 
-    // 777 Glowing Slot Reel Box behind Joystick
-    const slotTex = make777Tex();
-    const slotBox = new THREE.Group();
-    slotBox.position.set(0.4, 11.4, -3.2);
-    slotBox.add(makeBox(7.2, 2.7, 1.8, trimDarkMat, 0, 0, 0));
-    slotBox.add(makeBox(7.4, 0.22, 2.0, neonGoldMat, 0, 1.42, 0));
-    const slotFace = new THREE.Mesh(
-      new THREE.PlaneGeometry(6.4, 2.15),
-      new THREE.MeshBasicMaterial({ color: slotTex ? 0xffffff : 0xfef08a, map: slotTex || null })
-    );
-    slotFace.position.z = 0.92;
-    slotBox.add(slotFace);
-    g.add(slotBox);
+    // Giant Glowing Gachapon Capsule Dome beside Joystick!
+    const gacha = new THREE.Group();
+    gacha.position.set(4.6, 13.4, -1.0);
+    gacha.add(makeBox(3.4, 2.2, 3.4, neonPink, 0, 1.1, 0));
+    const domeTop = new THREE.Mesh(new THREE.SphereGeometry(1.9, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), glassMat);
+    domeTop.position.y = 2.2;
+    gacha.add(domeTop);
+    for (const [gx, gz, col] of [[-0.7, 0.4, 0xfde047], [0.6, -0.4, 0x38bdf8], [0.1, 0.7, 0x4ade80], [-0.4, -0.7, 0xf43f8e]]) {
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.58, 10, 8), new THREE.MeshStandardMaterial({ color: col, roughness: 0.25 }));
+      cap.position.set(gx, 2.65, gz);
+      gacha.add(cap);
+    }
+    g.add(gacha);
 
-    // Twin Tumbling 3D Dice on left & right roof corners
-    const dieL = makeDieFace([[-0.35, 0.35], [0.35, -0.35], [0, 0]]);
-    dieL.position.set(-6.4, 9.75, 2.6);
-    dieL.rotation.set(0.2, 0.55, -0.15);
-    const dieR = makeDieFace([[-0.35, 0.35], [0.35, 0.35], [-0.35, -0.35], [0.35, -0.35]]);
-    dieR.position.set(7.2, 9.75, 2.6);
-    dieR.rotation.set(-0.18, -0.48, 0.22);
-    g.add(dieL, dieR);
-
-    // Fanned Giant Ace Playing Cards on right flank
-    const cardA = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.9), new THREE.MeshStandardMaterial({ map: makeCardTex('A♠', '#111827'), roughness: 0.4, side: THREE.DoubleSide }));
-    cardA.position.set(6.4, 10.6, -2.2);
-    cardA.rotation.set(0, -0.3, -0.22);
-    const cardB = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.9), new THREE.MeshStandardMaterial({ map: makeCardTex('A♥', '#dc2626'), roughness: 0.4, side: THREE.DoubleSide }));
-    cardB.position.set(7.8, 10.4, -2.4);
-    cardB.rotation.set(0, -0.22, 0.24);
-    g.add(cardA, cardB);
-
-    // 5. West Entrance Canopy & Glowing Marquee Signboard (facing doorX = 349, doorZ = 150)
-    addWoodenDoor(g, { x: -10.32, y: 0.45, z: 0.0, rotY: -Math.PI * 0.5, w: 2.6, h: 3.4 });
-    g.add(makeBox(4.0, 0.35, 7.6, trimDarkMat, -12.1, 4.35, 0));
-    g.add(makeBox(4.2, 0.18, 7.8, neonPinkMat, -12.1, 4.55, 0));
-    for (const pz of [-3.2, 3.2]) g.add(makeBox(0.32, 3.9, 0.32, neonCyanMat, -13.7, 2.4, pz));
-
-    const signTex = makeArcadeMarqueeTex();
-    const signFrame = new THREE.Group();
-    signFrame.position.set(0.4, 5.75, 6.95);
-    signFrame.add(makeBox(9.2, 2.55, 0.36, trimDarkMat, 0, 0, 0));
-    signFrame.add(makeBox(9.45, 0.18, 0.44, neonGoldMat, 0, 1.32, 0));
-    signFrame.add(makeBox(9.45, 0.18, 0.44, neonGoldMat, 0, -1.32, 0));
-    const signFace = new THREE.Mesh(
-      new THREE.PlaneGeometry(8.6, 2.2),
-      new THREE.MeshBasicMaterial({ color: signTex ? 0xffffff : 0xfde047, map: signTex || null })
-    );
-    signFace.position.z = 0.2;
-    signFrame.add(signFace);
-    g.add(signFrame);
-
-    // Chasing marquee glow bulbs & inviting lanterns
-    [-8.6, -4.0, 0.4, 4.8, 9.2].forEach((lx, i) => {
-      const col = i % 3 === 0 ? 0x22d3ee : i % 3 === 1 ? 0xf43f8e : 0xfacc15;
-      smallBulbAnchors.push({ x: b.x + lx, y: 7.0, z: b.z + 7.2, color: col, size: 0.20, haloScale: 1.7, haloOp: 0.85 });
-    });
-    streetLampAnchors.push({ x: b.x - 13.6, bulbY: 3.9, z: b.z, groundY: 0.04, color: 0x67e8f9, radius: 7.0 });
+    // Exterior warm cyan street light glow at front entrance plaza
+    streetLampAnchors.push({ x: b.x, bulbY: 4.5, z: b.z + 10.6, groundY: 0.04, color: 0x67e8f9, radius: 9.2 });
 
     enableShadows(g);
     registerBuildingGroup(b, g);
@@ -5030,6 +4993,7 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
   function buildCafe(b) {
     const g = new THREE.Group();
     g.position.set(b.x, 0, b.z);
+    g.rotation.y = b.rotY || 0;
     const wallMat = makeWallMat(b.wall);
     const roofMat = makeRoofMat(b.roof);
 
@@ -5178,8 +5142,20 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       g.add(tg);
     }
 
-    // Register warm coastal cafe deck lantern glow for layer09_lights!
-    streetLampAnchors.push({ x: b.x + 5.2, bulbY: deckH + 3.6, z: b.z + 3.2, groundY: deckH + 0.04, color: 0xffcf7c, radius: 9.2 });
+    // Register warm coastal cafe deck lantern glow for layer09_lights! (rotated by b.rotY)
+    {
+      const _cc = Math.cos(b.rotY || 0);
+      const _cs = Math.sin(b.rotY || 0);
+      const lx = 5.2, lz = 3.2;
+      streetLampAnchors.push({
+        x: b.x + lx * _cc + lz * _cs,
+        bulbY: deckH + 3.6,
+        z: b.z - lx * _cs + lz * _cc,
+        groundY: deckH + 0.04,
+        color: 0xffcf7c,
+        radius: 9.2,
+      });
+    }
 
     enableShadows(g);
     registerBuildingGroup(b, g);
@@ -5267,11 +5243,11 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       g.add(coop);
     }
 
-    // --- ZONE B: ELONGATED NORTH-TO-SOUTH BARN (`Hayvan Ahırlığı`, x: 31.2, z: 177.0, w: 17.5, d: 54.0) ---
+    // --- ZONE B: SHORTER NORTH-TO-SOUTH BARN (`Hayvan Ahırlığı`, x: 31.2, z: 176.0, w: 17.5, d: 32.0) ---
     const barnX = 31.2;
-    const barnZ = 177.0;
+    const barnZ = 176.0;
     const barnW = 17.5;
-    const barnD = 54.0;
+    const barnD = 32.0;
     const barnH = 7.4;
 
     const barn = new THREE.Group();
@@ -5315,8 +5291,8 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     barn.add(makeBox(3.7, 0.22, 0.32, creamTrimMat, 0, 0.72 + barnH + 2.7, -barnD * 0.5 - 0.1));
     barn.add(makeBox(3.7, 0.22, 0.32, creamTrimMat, 0, 0.72 + barnH - 0.3, -barnD * 0.5 - 0.1));
 
-    // 2 Charming Rooftop Ventilation Cupolas with tiny brass finials along the long ridge!
-    for (const cz of [-13.5, 13.5]) {
+    // 1 Charming Rooftop Ventilation Cupola with brass finial along the ridge
+    for (const cz of [0.0]) {
       const cup = new THREE.Group();
       cup.position.set(0, 0.72 + barnH + 4.9, cz);
       cup.add(makeBox(2.9, 2.2, 2.9, creamTrimMat, 0, 1.1, 0));
@@ -5355,7 +5331,7 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     addDutchBarnDoor(barnW * 0.5 + 0.12, -1.0, Math.PI * 0.5);
 
     // Warm hayloft & side barn windows
-    for (const wz of [-20, -10, 10, 20]) {
+    for (const wz of [-10, 0, 10]) {
       addWindow(barn, { x: barnW * 0.5 + 0.14, y: 5.4, z: wz, rotY: Math.PI * 0.5, w: 1.9, h: 1.5, glowColor: 0xffd584 });
       addWindow(barn, { x: -barnW * 0.5 - 0.14, y: 4.5, z: wz, rotY: -Math.PI * 0.5, w: 1.9, h: 1.5, glowColor: 0xffd584 });
     }
@@ -5367,7 +5343,7 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     barn.add(vRoof);
     // Veranda wooden stall deck & 5 open animal stall bays
     barn.add(makeBox(5.2, 0.16, porchD - 0.4, warmWoodMat, barnW * 0.5 + 2.55, 0.08, 0));
-    const postCount = 7;
+    const postCount = 5;
     for (let i = 0; i < postCount; i++) {
       const pz = -porchD * 0.5 + 1.0 + (i / (postCount - 1)) * (porchD - 2.0);
       barn.add(makeBox(0.32, 3.85, 0.32, timberMat, barnW * 0.5 + 5.1, 1.92, pz));
@@ -5396,20 +5372,20 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       barn.add(churn);
     }
     // Stacked hay bales neatly tucked at South end of veranda
-    barn.add(makeBox(2.0, 1.15, 1.4, hayMat, barnW * 0.5 + 2.8, 0.65, 21.0));
-    barn.add(makeBox(2.0, 1.15, 1.4, hayMat, barnW * 0.5 + 2.8, 0.65, 22.6));
-    barn.add(makeBox(2.0, 1.15, 1.4, hayMat, barnW * 0.5 + 2.8, 1.80, 21.8));
+    barn.add(makeBox(2.0, 1.15, 1.4, hayMat, barnW * 0.5 + 2.8, 0.65, 10.2));
+    barn.add(makeBox(2.0, 1.15, 1.4, hayMat, barnW * 0.5 + 2.8, 0.65, 11.8));
+    barn.add(makeBox(2.0, 1.15, 1.4, hayMat, barnW * 0.5 + 2.8, 1.80, 11.0));
 
     // Warm wall lanterns glowing under the stall veranda
-    for (const lz of [-18, -1, 16]) {
+    for (const lz of [-9, 0, 9]) {
       smallBulbAnchors.push({ x: barnX + barnW * 0.5 + 5.1, y: 3.45, z: barnZ + lz, color: 0xffd27a, size: 0.16, haloScale: 1.7, haloOp: 0.8 });
     }
     g.add(barn);
 
-    // --- ZONE C: TALL CYLINDRICAL FEED SILO (`Yem Kulesi`, world x: 33.0, z: 212.0) ---
+    // --- ZONE C: TALL CYLINDRICAL FEED SILO (`Yem Kulesi`, world x: 33.0, z: 200.5) ---
     {
       const siloX = 33.0;
-      const siloZ = 212.0;
+      const siloZ = 200.5;
       const silo = new THREE.Group();
       silo.position.set(siloX, 0, siloZ);
 
@@ -5478,10 +5454,10 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       g.add(silo);
     }
 
-    // --- ZONE D: EAST MAIN RANCH ARCHWAY GATE (world x: 68.8, z: 174.0) ---
+    // --- ZONE D: SINGLE EAST MAIN RANCH ARCHWAY GATE (world x: 68.8, z: 176.0) ---
     {
       const gate = new THREE.Group();
-      gate.position.set(68.8, 0, 174.0);
+      gate.position.set(68.8, 0, 176.0);
       for (const gz of [-5.0, 5.0]) {
         gate.add(makeBox(0.75, 5.8, 0.75, timberMat, 0, 2.9, gz));
         gate.add(makeBox(1.1, 0.55, 1.1, limestoneB, 0, 0.25, gz));
@@ -5497,8 +5473,8 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
         gFace.rotation.y = Math.PI * 0.5;
         gate.add(gFace);
       }
-      smallBulbAnchors.push({ x: 69.2, y: 4.9, z: 169.4, color: 0xffd27a, size: 0.16, haloScale: 1.5, haloOp: 0.78 });
-      smallBulbAnchors.push({ x: 69.2, y: 4.9, z: 178.6, color: 0xffd27a, size: 0.16, haloScale: 1.5, haloOp: 0.78 });
+      smallBulbAnchors.push({ x: 69.2, y: 4.9, z: 171.4, color: 0xffd27a, size: 0.16, haloScale: 1.5, haloOp: 0.78 });
+      smallBulbAnchors.push({ x: 69.2, y: 4.9, z: 180.6, color: 0xffd27a, size: 0.16, haloScale: 1.5, haloOp: 0.78 });
       g.add(gate);
     }
 
@@ -6650,7 +6626,8 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
       }
 
       // Blacksmith Forge Ember Flicker & Rising Sparks (distance-culled when >115u!)
-      const nearForge = Math.hypot(px - 166, pz - 156) < 115;
+      const smithB = findBuilding('blacksmith');
+      const nearForge = smithB && Math.hypot(px - smithB.x, pz - smithB.z) < 115;
       if (nearForge) {
         const forgeFlicker = 0.82 + 0.18 * Math.sin(time * 11.3) * Math.cos(time * 7.7);
         if (forgeCoalGlowMat) forgeCoalGlowMat.opacity = 0.85 * forgeFlicker;

@@ -1,7 +1,7 @@
 // 1 Dedicated Roaming NPC per Venue + Phone-Call Summon ("Çok beklettim mi?") for SCI Glade 2.5D
 // Zero extra/generic filler NPCs anywhere in town.
-import { BUILDINGS, ROADS, PLAZA, getTownWalkHeight } from './config.js?v=3d11';
-import { buildCustomizableCharacter } from './character.js?v=3d11';
+import { BUILDINGS, ROADS, PLAZA, getTownWalkHeight } from './config.js?v=3d12';
+import { buildCustomizableCharacter } from './character.js?v=3d12';
 
 export const VENUE_NPCS = [
   {
@@ -10,7 +10,7 @@ export const VENUE_NPCS = [
     roleLabel: '🔨 Demirci',
     indoor: true,
     homeX: 166,
-    homeZ: 168,
+    homeZ: 146,
     counterPos: { x: 17, z: 3.4 },
     counterWaitPos: { x: 17, z: 8.6 },
     appearance: {
@@ -38,15 +38,15 @@ export const VENUE_NPCS = [
       topStyle: 'tunic', topColor: '#3a8668', bottomStyle: 'pants', bottomColor: '#6e5038',
       shoeStyle: 'boots', shoeColor: '#4d3320',
     },
-    initialState: 'roaming', // Starts roaming so players can see roaming NPCs & test Phone Call right away!
+    initialState: 'on_duty',
   },
   {
     id: 'cafe',
     name: 'Kafeci Mert',
     roleLabel: '☕ Kafeci',
     indoor: true,
-    homeX: 356,
-    homeZ: 223.2,
+    homeX: 288,
+    homeZ: 247,
     counterPos: { x: 17, z: 3.0 },
     counterWaitPos: { x: 17, z: 8.0 },
     appearance: {
@@ -63,8 +63,8 @@ export const VENUE_NPCS = [
     name: 'Görevli Nova',
     roleLabel: '🕹️ Oyun Salonu',
     indoor: true,
-    homeX: 349,
-    homeZ: 150,
+    homeX: 112,
+    homeZ: 235,
     counterPos: { x: 16.4, z: 2.3 },
     counterWaitPos: { x: 16.4, z: 7.4 },
     appearance: {
@@ -92,7 +92,7 @@ export const VENUE_NPCS = [
       topStyle: 'jacket', topColor: '#1f4e79', bottomStyle: 'cargo', bottomColor: '#2b303a',
       shoeStyle: 'boots', shoeColor: '#1e1f24',
     },
-    initialState: 'roaming', // Starts roaming on east town roads
+    initialState: 'on_duty',
   },
   {
     id: 'townhall',
@@ -112,60 +112,24 @@ export const VENUE_NPCS = [
     },
     initialState: 'on_duty',
   },
-  {
-    id: 'cabin',
-    name: 'Bakıcı Elif',
-    roleLabel: '🐾 Kulübe Bakıcısı',
-    indoor: false,
-    homeX: 91.5,
-    homeZ: 42.5,
-    counterPos: { x: 17, z: 4.0 },
-    counterWaitPos: { x: 17, z: 8.0 },
-    appearance: {
-      gender: 'female', skinColor: '#f3cbb0', faceShape: 'round',
-      eyeStyle: 'happy', eyeColor: '#5c3f28', noseStyle: 'upturned', mouthStyle: 'smile',
-      hairStyle: 'long_wave', hairColor: '#8f5430',
-      topStyle: 'hoodie', topColor: '#6d9b62', bottomStyle: 'joggers', bottomColor: '#4b3f35',
-      shoeStyle: 'sneakers', shoeColor: '#f2e8d5',
-    },
-    initialState: 'on_duty',
-  },
-  {
-    id: 'ranch',
-    name: 'Çiftçi Hasan',
-    roleLabel: '🐄 Hayvan Çiftliği',
-    indoor: false,
-    homeX: 48.5,
-    homeZ: 171.5,
-    counterPos: { x: 17, z: 4.0 },
-    counterWaitPos: { x: 17, z: 8.0 },
-    appearance: {
-      gender: 'male', skinColor: '#d9a47f', faceShape: 'oval',
-      eyeStyle: 'normal', eyeColor: '#4e3524', noseStyle: 'roman', mouthStyle: 'goatee',
-      hairStyle: 'modern_short', hairColor: '#5c402c',
-      topStyle: 'flannel', topColor: '#b84b3e', bottomStyle: 'cargo', bottomColor: '#2c4a75',
-      shoeStyle: 'boots', shoeColor: '#4a311f',
-    },
-    initialState: 'on_duty',
-  },
 ];
 
 // Connected road-junction patrol graph so roaming NPCs stay on roads/plaza/bridges (zero river/building clipping!)
 const PATROL_NODES = [
   { x: PLAZA.x, z: 118,       next: [1, 2, 3, 4] },   // 0: Plaza North
   { x: 260,     z: 82,        next: [0] },            // 1: Townhall door
-  { x: 288,     z: 149,       next: [0, 5, 6] },      // 2: Plaza East
+  { x: 288,     z: 149,       next: [0, 5, 10] },     // 2: Plaza East
   { x: 232,     z: 152,       next: [0, 7, 8] },      // 3: Plaza West
   { x: 240,     z: 130,       next: [0, 9] },         // 4: Plaza NW
-  { x: 352,     z: 100,       next: [2, 6] },         // 5: Market
-  { x: 348,     z: 150,       next: [2, 5, 10] },     // 6: Arcade
-  { x: 166,     z: 170,       next: [3, 11] },        // 7: Blacksmith
-  { x: 208,     z: 234,       next: [3, 7] },         // 8: Amphitheater approach
+  { x: 352,     z: 100,       next: [2] },            // 5: Market
+  { x: 112,     z: 236,       next: [8, 13] },        // 6: Tokyo Oyun Salonu
+  { x: 166,     z: 148,       next: [3, 11] },        // 7: Shifted Blacksmith
+  { x: 208,     z: 234,       next: [3, 7, 6] },      // 8: Amphitheater approach
   { x: 170,     z: 62,        next: [4] },            // 9: Lagoon shore
-  { x: 356,     z: 224,       next: [6, 12] },        // 10: Sahil Kafesi
-  { x: 196,     z: 158,       next: [7] },            // 11: Blacksmith east lane
-  { x: 328,     z: 242,       next: [10] },           // 12: Pier entrance
-  { x: 76,      z: 174,       next: [7, 8] },         // 13: Hayvan Çiftliği gate
+  { x: 290,     z: 248,       next: [2, 12] },        // 10: Diagonal Sahil Kafesi
+  { x: 196,     z: 148,       next: [7] },            // 11: Blacksmith east lane
+  { x: 326,     z: 244,       next: [10] },           // 12: Pier entrance
+  { x: 76,      z: 176,       next: [6, 7] },         // 13: Hayvan Çiftliği single East gate
 ];
 
 // Attach crisp 3D profession-tailored hats, aprons, sashes & held tools to each venue NPC!
@@ -422,7 +386,7 @@ export function createNpcSystem(THREE, parentGroup, onToast = () => {}) {
       facing: 0,
       nodeIdx: nextIdx,
       target: def.initialState === 'roaming' ? { x: PATROL_NODES[nextIdx].x, z: PATROL_NODES[nextIdx].z } : null,
-      stateTimer: def.initialState === 'roaming' ? rand(38, 65) : rand(50, 95),
+      stateTimer: rand(180, 320),
       greetTimer: 0,
       greetingText: '',
       summonCallbacks: [],
@@ -548,20 +512,20 @@ export function createNpcSystem(THREE, parentGroup, onToast = () => {}) {
         st.mesh.rotation.y = st.facing;
         st.char.update(simTime, dt, { moving: true, speedRatio: 0.72 });
       } else {
-        // on_duty
+        // on_duty — shopkeepers stay inside their shops almost always (rare short strolls!)
         st.stateTimer -= dt;
         if (st.stateTimer <= 0 && st.def.id !== 'homestead') {
           let roamingCount = 0;
           for (const other of npcMap.values()) {
             if (other.state === 'roaming' || other.state === 'summoned') roamingCount++;
           }
-          if (roamingCount < 3) {
+          if (roamingCount < 1 && Math.random() < 0.35) {
             st.state = 'roaming';
-            st.stateTimer = rand(40, 75);
+            st.stateTimer = rand(18, 28);
             st.nodeIdx = nearestNodeIdx(st.x, st.z);
             st.target = { x: PATROL_NODES[st.nodeIdx].x, z: PATROL_NODES[st.nodeIdx].z };
           } else {
-            st.stateTimer = rand(30, 55);
+            st.stateTimer = rand(140, 240);
           }
         }
         st.mesh.visible = isTown && !st.def.indoor;
