@@ -523,6 +523,13 @@
         </div>
         <label class="sens-check"><input type="checkbox" id="set-chk-labels" checked /><span>🏷️ Bina & Mekan İsimlerini Göster</span></label>
         <label class="sens-check"><input type="checkbox" id="set-chk-minimap" checked /><span>🗺️ Minimap Göster</span></label>
+        <label class="admin-field" style="margin-top:4px;"><span>✨ Grafik & Render Kalitesi</span>
+          <select id="set-gfx-quality">
+            <option value="ultra" selected>🌟 Ultra (27 Aşama PBR + SSAO + Bloom + Yansıma)</option>
+            <option value="balanced">⚖️ Dengeli (PBR + Bloom + Sis)</option>
+            <option value="performance">⚡ Performans (Düşük Sistem)</option>
+          </select>
+        </label>
         <div class="pill" id="mp-status-pill" style="font-size:11px;align-self:flex-start;margin-top:2px;">⚪ Tek Oyuncu</div>
       </div>
       <div class="settings-admin-box" id="settings-admin-box">
@@ -551,8 +558,10 @@
       <div class="weather-row" id="weather-row">
         <button class="btn weather-btn active" data-weather="sunny">☀️<br>Gündüz</button>
         <button class="btn weather-btn" data-weather="sunset">🌅<br>Gün Bat.</button>
+        <button class="btn weather-btn" data-weather="lantern">🏮<br>Tek Fener</button>
         <button class="btn weather-btn" data-weather="night">🌙<br>Gece</button>
         <button class="btn weather-btn" data-weather="rain">🌧️<br>Yağmur</button>
+        <button class="btn weather-btn" data-weather="storm">⛈️<br>Fırtına</button>
       </div>
       <div class="layer-note" id="layer-note">Şelale 05A (susuz) / 05B (3 loblu şifa gölü)</div>
     </div>
@@ -647,6 +656,40 @@
         </div>
       </div>
 
+      <div class="admin-card" style="border-color:rgba(167,139,250,0.45);">
+        <h4>🎬 27 Aşamalı Grafik & Render Hattı (PBR · SSAO · Bloom · Planar · Atmosfer)</h4>
+        <div class="admin-grid">
+          <label class="admin-field"><span>🧱 Render Evresi (Breakdown)</span>
+            <select id="adm-breakdown-stage">
+              <option value="0" selected>✨ Tam 27 Aşama (Final PBR + Post-FX)</option>
+              <option value="1">1️⃣ Piece-by-Piece Geometry (Kil Model)</option>
+              <option value="2">2️⃣ Flat Base Color (Parça Başı Düz Renk)</option>
+              <option value="3">3️⃣ Dirt, Wear & Normal Map (Kuru Doku)</option>
+            </select>
+          </label>
+          <label class="admin-field"><span>🎞️ Post-FX Kontrast / Kazanç</span>
+            <select id="adm-grade-preset">
+              <option value="filmic" selected>🎨 Tiny Glade Filmic (Varsayılan)</option>
+              <option value="vivid">🌟 Canlı Sinematik (Yüksek Kontrast)</option>
+              <option value="neutral">⚪ Doğal Nötr</option>
+            </select>
+          </label>
+        </div>
+        <div class="admin-row" style="flex-wrap:wrap;gap:10px;">
+          <label class="admin-toggle"><input type="checkbox" id="adm-fx-ssao" checked /><span>SSAO Gölge</span></label>
+          <label class="admin-toggle"><input type="checkbox" id="adm-fx-bloom" checked /><span>Emissive Bloom</span></label>
+          <label class="admin-toggle"><input type="checkbox" id="adm-fx-planar" checked /><span>Planar Su Yansıması</span></label>
+          <label class="admin-toggle"><input type="checkbox" id="adm-fx-caustics" checked /><span>Water Caustics</span></label>
+          <label class="admin-toggle"><input type="checkbox" id="adm-fx-volfog" checked /><span>Volumetric Sis & Aerial</span></label>
+          <label class="admin-toggle"><input type="checkbox" id="adm-fx-grade" checked /><span>Color Grading</span></label>
+        </div>
+        <div class="admin-row">
+          <button class="btn" id="adm-trigger-lightning" style="background:linear-gradient(135deg,#1e3a8a,#0284c7);color:#e0f2fe;">⚡ Fırtına & Şimşek Çaktır</button>
+          <button class="btn" id="adm-test-lantern" style="background:linear-gradient(135deg,#78350f,#d97706);color:#fef3c7;">🏮 Alacakaranlık & Tek Fener</button>
+          <button class="btn" id="adm-spline-tour">🦅 Spline Kamera Turu</button>
+        </div>
+      </div>
+
       <div class="admin-card" style="border-color:rgba(248,113,113,0.4);">
         <h4>🔄 Kendime Reset At</h4>
         <div class="admin-row">
@@ -719,6 +762,6 @@
 
   <div class="toast" id="toast"></div>
 
-  <script type="module" src="./src/main.js?v=3d12"></script>
+  <script type="module" src="./src/main.js?v=3d13"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
-import * as THREE_DEFAULT from '../vendor/three.module.min.js?v=3d12';
-import { BUILDINGS, WALLS, CUSTOM_FENCES, PLAZA, PLAZA_WALL_R, isPlazaWallGap, PLAYER_BOUNDS, CAMP_SEATS, coastZ, WATERFALL, GARAGE_RACE_ROAD } from './config.js?v=3d12';
+import * as THREE_DEFAULT from '../vendor/three.module.min.js?v=3d13';
+import { BUILDINGS, WALLS, CUSTOM_FENCES, PLAZA, PLAZA_WALL_R, isPlazaWallGap, PLAYER_BOUNDS, CAMP_SEATS, coastZ, WATERFALL, GARAGE_RACE_ROAD } from './config.js?v=3d13';
 
 /**
  * Tiny Glade-inspired 2.5D Three.js Town Structures, Walls, Props & Lights
@@ -120,56 +120,179 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
   const neonPinkGlowTex = (textures.makeLightGlowTex ? textures.makeLightGlowTex('#df7aff') : null) || makeFallbackGlowTex('#df7aff');
 
   // ---------------------------------------------------------------------------
-  // Shared Materials Palette
+  // Shared PBR Materials Palette (Normal Maps, Roughness Maps, Dirt/Wear Contact AO & Dynamic Moisture!)
   // ---------------------------------------------------------------------------
+  const pbrStone = textures.makePbrSurfacePack ? textures.makePbrSurfacePack('stone') : null;
+  const pbrRoof = textures.makePbrSurfacePack ? textures.makePbrSurfacePack('roof') : null;
+  const pbrWood = textures.makePbrSurfacePack ? textures.makePbrSurfacePack('wood') : null;
+  const pbrPlaster = textures.makePbrSurfacePack ? textures.makePbrSurfacePack('plaster') : null;
+
+  const pbrUniforms = {
+    uWetness: { value: 0.0 },
+    uSnowRoof: { value: 0.0 },
+    uBreakdownStage: { value: 0.0 }, // 0=Full 27-Stage PBR, 1=Clay Piece-by-Piece, 2=Flat Base Color, 3=Dirt & Wear
+  };
+
+  let pbrMatCounter = 0;
+  function enhancePbrMaterial(mat, kind = 'stone', normalScaleVal = 0.65) {
+    const pack = kind === 'roof' ? pbrRoof : kind === 'wood' ? pbrWood : kind === 'plaster' ? pbrPlaster : pbrStone;
+    if (pack) {
+      mat.normalMap = pack.normalMap;
+      mat.normalScale = new THREE.Vector2(normalScaleVal, normalScaleVal);
+      mat.roughnessMap = pack.roughnessMap;
+    }
+    const baseHexVec = mat.color ? mat.color.clone() : new THREE.Color(0xd8cbb4);
+    const isRoof = kind === 'roof' ? 1.0 : 0.0;
+    const cacheTag = `sci_pbr_${kind}_${++pbrMatCounter}`;
+    mat.customProgramCacheKey = () => cacheTag;
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uWetness = pbrUniforms.uWetness;
+      shader.uniforms.uSnowRoof = pbrUniforms.uSnowRoof;
+      shader.uniforms.uBreakdownStage = pbrUniforms.uBreakdownStage;
+      shader.uniforms.uFlatColor = { value: baseHexVec };
+      shader.uniforms.uIsRoof = { value: isRoof };
+
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          varying vec3 vSciWorldPos;
+          varying vec3 vSciWorldNormal;`
+        )
+        .replace(
+          '#include <worldpos_vertex>',
+          `#include <worldpos_vertex>
+          vec4 sciWp = vec4(transformed, 1.0);
+          #ifdef USE_INSTANCING
+            sciWp = instanceMatrix * sciWp;
+          #endif
+          sciWp = modelMatrix * sciWp;
+          vSciWorldPos = sciWp.xyz;
+          vec3 sciWn = objectNormal;
+          #ifdef USE_INSTANCING
+            sciWn = mat3(instanceMatrix) * sciWn;
+          #endif
+          vSciWorldNormal = normalize(mat3(modelMatrix) * sciWn);`
+        );
+
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          uniform float uWetness;
+          uniform float uSnowRoof;
+          uniform float uBreakdownStage;
+          uniform vec3 uFlatColor;
+          uniform float uIsRoof;
+          varying vec3 vSciWorldPos;
+          varying vec3 vSciWorldNormal;`
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          // Stage 1: Clay Piece-by-Piece Geometry; Stage 2: Flat Base Color per Piece
+          if (uBreakdownStage > 0.5 && uBreakdownStage < 1.5) {
+            float pieceHash = fract(sin(dot(floor(vSciWorldPos * 1.35), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+            diffuseColor.rgb = vec3(0.82, 0.80, 0.77) * (0.88 + 0.18 * pieceHash);
+          } else if (uBreakdownStage >= 1.5 && uBreakdownStage < 2.5) {
+            diffuseColor.rgb = uFlatColor;
+          } else {
+            // Stage 3 & Full PBR: World-space ground contact AO + basal damp soil/moss wear + edge weathering!
+            float groundAO = smoothstep(0.0, 1.65, max(0.0, vSciWorldPos.y));
+            float wearNoise = sin(vSciWorldPos.x * 1.7 + cos(vSciWorldPos.z * 1.9) * 1.5) * 0.5 + 0.5;
+            float basalDirt = (1.0 - smoothstep(0.0, 1.35 + wearNoise * 0.55, max(0.0, vSciWorldPos.y)));
+            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.60, 0.50), basalDirt * 0.52);
+            diffuseColor.rgb *= mix(0.72, 1.0, groundAO);
+            // Winter snow accumulation on upward-facing roofs & masonry caps
+            if (uSnowRoof > 0.01) {
+              float upMask = smoothstep(0.32, 0.72, vSciWorldNormal.y + uIsRoof * 0.22 + (wearNoise - 0.5) * 0.18);
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.94, 0.97, 1.0), uSnowRoof * upMask * 0.88);
+            }
+            // Moisture darkening when wet (rain/storm or near shoreline/river spray)
+            if (uBreakdownStage < 0.5) {
+              float shoreWet = 1.0 - smoothstep(0.0, 0.65, max(0.0, vSciWorldPos.y));
+              float wetAmt = clamp(max(uWetness, shoreWet * 0.28), 0.0, 1.0);
+              diffuseColor.rgb *= mix(1.0, 0.79, wetAmt);
+            }
+          }`
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+          if (uBreakdownStage > 0.5 && uBreakdownStage < 2.5) {
+            roughnessFactor = 0.92;
+          } else if (uBreakdownStage < 0.5) {
+            float upWet = smoothstep(-0.1, 0.8, vSciWorldNormal.y);
+            float wetGloss = clamp(uWetness * (0.55 + 0.45 * upWet), 0.0, 0.95);
+            roughnessFactor = mix(roughnessFactor, 0.16, wetGloss * 0.78);
+          }`
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+          if (uBreakdownStage > 0.5 && uBreakdownStage < 2.5) {
+            normal = normalize(vNormal);
+          }`
+        );
+    };
+    return mat;
+  }
+
   const stoneTex = getStoneTex();
-  const sharedStoneMat = new THREE.MeshStandardMaterial({
+  const sharedStoneMat = enhancePbrMaterial(new THREE.MeshStandardMaterial({
     color: stoneTex ? 0xffffff : 0x9c968c,
     map: stoneTex || null,
-    roughness: 0.9,
+    roughness: 0.88,
     metalness: 0.04,
-  });
-  const darkStoneMat = new THREE.MeshStandardMaterial({
+    envMapIntensity: 0.85,
+  }), 'stone', 0.72);
+  const darkStoneMat = enhancePbrMaterial(new THREE.MeshStandardMaterial({
     color: 0x7b756d,
     map: stoneTex || null,
-    roughness: 0.92,
+    roughness: 0.90,
     metalness: 0.05,
-  });
-  const capStoneMat = new THREE.MeshStandardMaterial({
+    envMapIntensity: 0.85,
+  }), 'stone', 0.75);
+  const capStoneMat = enhancePbrMaterial(new THREE.MeshStandardMaterial({
     color: 0xc8b99e,
-    roughness: 0.85,
+    roughness: 0.84,
     metalness: 0.03,
-  });
+    envMapIntensity: 0.8,
+  }), 'stone', 0.58);
   // Tiny Glade warm limestone & sandstone brick palette (Screenshots 1 & 2)
-  const limestoneA = new THREE.MeshStandardMaterial({
+  const limestoneA = enhancePbrMaterial(new THREE.MeshStandardMaterial({
     color: 0xdccdb3,
+    roughness: 0.86,
+    metalness: 0.02,
+    envMapIntensity: 0.75,
+  }), 'stone', 0.62);
+  const limestoneB = enhancePbrMaterial(new THREE.MeshStandardMaterial({
+    color: 0xcbb99b,
     roughness: 0.88,
     metalness: 0.02,
-  });
-  const limestoneB = new THREE.MeshStandardMaterial({
-    color: 0xcbb99b,
-    roughness: 0.9,
-    metalness: 0.02,
-  });
-  const limestoneC = new THREE.MeshStandardMaterial({
+    envMapIntensity: 0.75,
+  }), 'stone', 0.62);
+  const limestoneC = enhancePbrMaterial(new THREE.MeshStandardMaterial({
     color: 0xbfb097,
-    roughness: 0.91,
+    roughness: 0.89,
     metalness: 0.02,
-  });
-  const sandstoneWarm = new THREE.MeshStandardMaterial({
+    envMapIntensity: 0.75,
+  }), 'stone', 0.62);
+  const sandstoneWarm = enhancePbrMaterial(new THREE.MeshStandardMaterial({
     color: 0xd8c19e,
-    roughness: 0.87,
+    roughness: 0.85,
     metalness: 0.02,
-  });
-  const mortarCoreMat = new THREE.MeshStandardMaterial({
+    envMapIntensity: 0.75,
+  }), 'stone', 0.60);
+  const mortarCoreMat = enhancePbrMaterial(new THREE.MeshStandardMaterial({
     color: 0x948775,
     roughness: 0.95,
     metalness: 0.01,
-  });
+  }), 'stone', 0.45);
   const brickPalette = [limestoneA, limestoneB, limestoneC, sandstoneWarm];
-  const ivyDarkMat = new THREE.MeshStandardMaterial({ color: 0x3b6e35, roughness: 0.9 });
-  const ivyMidMat = new THREE.MeshStandardMaterial({ color: 0x528f42, roughness: 0.88 });
-  const ivyLightMat = new THREE.MeshStandardMaterial({ color: 0x6ea850, roughness: 0.86 });
+  const ivyDarkMat = new THREE.MeshStandardMaterial({ color: 0x3b6e35, roughness: 0.88 });
+  const ivyMidMat = new THREE.MeshStandardMaterial({ color: 0x528f42, roughness: 0.86 });
+  const ivyLightMat = new THREE.MeshStandardMaterial({ color: 0x6ea850, roughness: 0.84 });
   const blossomMats = [
     new THREE.MeshStandardMaterial({ color: 0xe87b94, roughness: 0.68 }),
     new THREE.MeshStandardMaterial({ color: 0xf29cb0, roughness: 0.66 }),
@@ -181,46 +304,54 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     roughness: 0.92,
   });
   const darkWoodTex = getWoodTex('#6e4e35');
-  const timberMat = new THREE.MeshStandardMaterial({
+  const timberMat = enhancePbrMaterial(new THREE.MeshStandardMaterial({
     color: darkWoodTex ? 0xffffff : 0x6e4e35,
     map: darkWoodTex || null,
-    roughness: 0.85,
-  });
+    roughness: 0.83,
+    envMapIntensity: 0.8,
+  }), 'wood', 0.64);
   const warmWoodTex = getWoodTex('#946b47');
-  const warmWoodMat = new THREE.MeshStandardMaterial({
+  const warmWoodMat = enhancePbrMaterial(new THREE.MeshStandardMaterial({
     color: warmWoodTex ? 0xffffff : 0x946b47,
     map: warmWoodTex || null,
-    roughness: 0.82,
-  });
-  const lightWoodMat = new THREE.MeshStandardMaterial({
+    roughness: 0.80,
+    envMapIntensity: 0.82,
+  }), 'wood', 0.60);
+  const lightWoodMat = enhancePbrMaterial(new THREE.MeshStandardMaterial({
     color: 0xc49c6e,
-    roughness: 0.8,
-  });
-  const doorWoodMat = new THREE.MeshStandardMaterial({
+    roughness: 0.78,
+    envMapIntensity: 0.8,
+  }), 'wood', 0.52);
+  const doorWoodMat = enhancePbrMaterial(new THREE.MeshStandardMaterial({
     color: 0x5c3d26,
-    roughness: 0.82,
-  });
+    roughness: 0.80,
+    envMapIntensity: 0.8,
+  }), 'wood', 0.58);
   const ironMat = new THREE.MeshStandardMaterial({
     color: 0x33363d,
-    roughness: 0.52,
-    metalness: 0.55,
+    roughness: 0.42,
+    metalness: 0.68,
+    envMapIntensity: 1.25,
   });
   const brassMat = new THREE.MeshStandardMaterial({
     color: 0xe3b44c,
-    roughness: 0.35,
-    metalness: 0.72,
+    roughness: 0.28,
+    metalness: 0.82,
+    envMapIntensity: 1.45,
   });
   const darkGlassMat = new THREE.MeshStandardMaterial({
     color: 0x262936,
-    roughness: 0.35,
-    metalness: 0.15,
+    roughness: 0.18,
+    metalness: 0.25,
+    envMapIntensity: 1.35,
   });
   const clearWaterMat = new THREE.MeshStandardMaterial({
     color: 0x5fc4dc,
-    roughness: 0.18,
-    metalness: 0.1,
+    roughness: 0.12,
+    metalness: 0.15,
     transparent: true,
     opacity: 0.84,
+    envMapIntensity: 1.4,
   });
 
   const wallMatCache = new Map();
@@ -228,11 +359,12 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     const key = String(hex).toLowerCase();
     if (wallMatCache.has(key)) return wallMatCache.get(key);
     const tex = getPlasterTex(hex);
-    const mat = new THREE.MeshStandardMaterial({
+    const mat = enhancePbrMaterial(new THREE.MeshStandardMaterial({
       color: tex ? 0xffffff : new THREE.Color(hex),
       map: tex || null,
-      roughness: 0.88,
-    });
+      roughness: 0.86,
+      envMapIntensity: 0.75,
+    }), 'plaster', 0.52);
     wallMatCache.set(key, mat);
     return mat;
   }
@@ -242,11 +374,12 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     const key = String(hex).toLowerCase();
     if (roofMatCache.has(key)) return roofMatCache.get(key);
     const tex = getRoofTex(hex);
-    const mat = new THREE.MeshStandardMaterial({
+    const mat = enhancePbrMaterial(new THREE.MeshStandardMaterial({
       color: tex ? 0xffffff : new THREE.Color(hex),
       map: tex || null,
-      roughness: 0.78,
-    });
+      roughness: 0.74,
+      envMapIntensity: 1.05,
+    }), 'roof', 0.76);
     roofMatCache.set(key, mat);
     return mat;
   }
@@ -6287,12 +6420,26 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
     puff.sprite.visible = true;
   }
 
+  // Dynamic Hero Lantern PointLight for Item 5 (Dusk & Single-Lantern warm normal-mapped masonry illumination!)
+  const heroSingleLanternLight = new THREE.PointLight(0xffb85c, 0, 28, 1.7);
+  heroSingleLanternLight.castShadow = false;
+  heroSingleLanternLight.userData.noFreeze = true;
+  layer09_lights.add(heroSingleLanternLight);
+
+  let smoothWetness = 0.0;
   function update(time = 0, dt = 0.016, opts = {}) {
     const safeDt = Math.min(0.1, Math.max(0.001, dt || 0.016));
     const isNight = Boolean(opts.isNight);
     const isSunset = Boolean(opts.isSunset);
     const isRain = Boolean(opts.isRain);
+    const isStorm = Boolean(opts.isStorm || opts.weather === 'storm');
+    const isSingleLantern = Boolean(opts.isSingleLantern || opts.weather === 'lantern');
     const windStrength = opts.windStrength !== undefined ? opts.windStrength : 0.5;
+    const targetWet = (isRain || isStorm) ? 1.0 : (opts.wetness !== undefined ? opts.wetness : 0.0);
+    smoothWetness += (targetWet - smoothWetness) * (1.0 - Math.exp(-safeDt * 1.8));
+    pbrUniforms.uWetness.value = smoothWetness;
+    pbrUniforms.uSnowRoof.value = Math.max(0, Math.min(1, Number(opts.snowMix) || 0));
+    pbrUniforms.uBreakdownStage.value = Number(opts.breakdownStage) || 0;
     const musicBeat = opts.musicBeat !== undefined ? opts.musicBeat : (0.5 + 0.5 * Math.sin(time * 5.2));
     const windFactor = 0.55 + windStrength * 1.15;
 
@@ -6688,7 +6835,28 @@ export function buildStructuresAndLights(THREE = THREE_DEFAULT, textures = {}) {
         kl.light.visible = keep || dist < MAX_LIGHT_DIST;
         if (!kl.light.visible) continue;
         const flk = kl.flicker ? (0.88 + 0.12 * Math.sin(time * 12.1 + kl.nightInt)) : 1.0;
-        kl.light.intensity = (kl.dayInt + (kl.nightInt - kl.dayInt) * targetGlow) * flk;
+        const lanternDim = isSingleLantern ? 0.18 : 1.0;
+        kl.light.intensity = (kl.dayInt + (kl.nightInt - kl.dayInt) * targetGlow) * flk * lanternDim;
+      }
+
+      // Item 5: Dusk & Single-Lantern warm PointLight tracking nearest streetlamp (or handheld warm lantern in Single-Lantern mode)
+      if (isSingleLantern || isSunset || isNight) {
+        let lx = px + 1.4, ly = 3.2, lz = pz + 1.2;
+        if (!isSingleLantern && streetLampAnchors.length > 0) {
+          let bestD = Infinity;
+          for (const la of streetLampAnchors) {
+            if (la.isFloodlight) continue;
+            const d = Math.hypot(la.x - px, la.z - pz);
+            if (d < bestD) { bestD = d; lx = la.x; ly = la.bulbY; lz = la.z; }
+          }
+        }
+        const breath = 0.92 + 0.08 * Math.sin(time * 7.4) * Math.cos(time * 4.3);
+        heroSingleLanternLight.visible = true;
+        heroSingleLanternLight.position.set(lx, ly, lz);
+        heroSingleLanternLight.distance = isSingleLantern ? 36 : 26;
+        heroSingleLanternLight.intensity = (isSingleLantern ? 3.8 : isSunset ? 1.85 : 2.1) * breath;
+      } else {
+        heroSingleLanternLight.visible = false;
       }
     }
   }

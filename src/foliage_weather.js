@@ -2,7 +2,7 @@
 // Procedural hand-painted alpha leaf-cluster trees, forked curved trunks, blossom oaks,
 // drooping painted pine-bough trees, feathery blossom bushes, lupine flower spires,
 // fallen petals, 20k velvet watercolor grass ribbon carpet, dense border forest & weather.
-import * as THREE_MOD from '../vendor/three.module.min.js?v=3d12';
+import * as THREE_MOD from '../vendor/three.module.min.js?v=3d13';
 import {
   isRoadOrPlaza,
   isBuildingFootprint,
@@ -23,7 +23,7 @@ import {
   CUSTOM_FENCES,
   WATERFALL,
   FARM_PLOT,
-} from './config.js?v=3d12';
+} from './config.js?v=3d13';
 
 const CHUNK_COLS = 10;
 const CHUNK_ROWS = 7;
@@ -2369,7 +2369,7 @@ function buildBackdropHills(T) {
 // Custom GPU Wind, Player Parting, Canopy AO Wrap & Locked Normal Shaders
 // ---------------------------------------------------------------------------
 function applyGrassWindShader(material, sharedUniforms) {
-  material.customProgramCacheKey = () => 'sci_glade_3d_blades_v5';
+  material.customProgramCacheKey = () => 'sci_glade_3d_blades_v6_sss';
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = sharedUniforms.uTime;
     shader.uniforms.uWindStrength = sharedUniforms.uWindStrength;
@@ -2377,6 +2377,9 @@ function applyGrassWindShader(material, sharedUniforms) {
     shader.uniforms.uSunShimmer = sharedUniforms.uSunShimmer;
     shader.uniforms.uSeasonSnow = sharedUniforms.uSeasonSnow;
     shader.uniforms.uSeasonAutumn = sharedUniforms.uSeasonAutumn;
+    shader.uniforms.uSunDir = sharedUniforms.uSunDir;
+    shader.uniforms.uSssCol = sharedUniforms.uSssCol;
+    shader.uniforms.uBreakdownStage = sharedUniforms.uBreakdownStage;
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -2448,6 +2451,9 @@ function applyGrassWindShader(material, sharedUniforms) {
         uniform float uSunShimmer;
         uniform float uSeasonSnow;
         uniform float uSeasonAutumn;
+        uniform float uBreakdownStage;
+        uniform vec3 uSunDir;
+        uniform vec3 uSssCol;
         varying float vGustShimmer;
         varying float vMeadowPatch;
         varying vec3 vLockedViewNormal;`
@@ -2461,12 +2467,29 @@ function applyGrassWindShader(material, sharedUniforms) {
         }`
       )
       .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        // Item 22: Subsurface Scattering (warm translucent backlit glow through grass blade tips!)
+        if (uBreakdownStage < 0.5) {
+          vec3 gViewDir = normalize(vViewPosition);
+          vec3 sunView = normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz);
+          float sssBack = pow(clamp(dot(-gViewDir, sunView) * 0.5 + 0.5, 0.0, 1.0), 3.2);
+          totalEmissiveRadiance += diffuseColor.rgb * uSssCol * (sssBack * 0.28 * (1.0 - uSeasonSnow * 0.7));
+        }`
+      )
+      .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        diffuseColor.rgb += vec3(0.055, 0.072, -0.014) * vMeadowPatch;
-        diffuseColor.rgb += vec3(0.16, 0.18, 0.05) * (vGustShimmer * uSunShimmer);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.76, 0.62, 0.34), uSeasonAutumn * 0.72);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.96, 0.99), uSeasonSnow * 0.88);`
+        if (uBreakdownStage > 0.5 && uBreakdownStage < 1.5) {
+          diffuseColor.rgb = vec3(0.78, 0.79, 0.76);
+        } else if (uBreakdownStage >= 1.5 && uBreakdownStage < 2.5) {
+          diffuseColor.rgb = vec3(0.46, 0.68, 0.34);
+        } else {
+          diffuseColor.rgb += vec3(0.055, 0.072, -0.014) * vMeadowPatch;
+          diffuseColor.rgb += vec3(0.16, 0.18, 0.05) * (vGustShimmer * uSunShimmer);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.76, 0.62, 0.34), uSeasonAutumn * 0.72);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.96, 0.99), uSeasonSnow * 0.88);
+        }`
       );
   };
 }
@@ -2539,7 +2562,7 @@ function applyLeafCanopyWindShader(
   playerPush = false,
   sunTintUniform = null
 ) {
-  material.customProgramCacheKey = () => cacheKey + '_s2';
+  material.customProgramCacheKey = () => cacheKey + '_s3_sss';
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = sharedUniforms.uTime;
     shader.uniforms.uWindStrength = sharedUniforms.uWindStrength;
@@ -2549,6 +2572,9 @@ function applyLeafCanopyWindShader(
     shader.uniforms.uCanopySunCol = sunTintUniform || sharedUniforms.uCanopySunSage;
     shader.uniforms.uSeasonSnow = sharedUniforms.uSeasonSnow;
     shader.uniforms.uSeasonAutumn = sharedUniforms.uSeasonAutumn;
+    shader.uniforms.uSunDir = sharedUniforms.uSunDir;
+    shader.uniforms.uSssCol = sharedUniforms.uSssCol;
+    shader.uniforms.uBreakdownStage = sharedUniforms.uBreakdownStage;
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -2624,6 +2650,9 @@ function applyLeafCanopyWindShader(
         uniform float uSunShimmer;
         uniform float uSeasonSnow;
         uniform float uSeasonAutumn;
+        uniform float uBreakdownStage;
+        uniform vec3 uSunDir;
+        uniform vec3 uSssCol;
         uniform vec3 uCanopyBounceCol;
         uniform vec3 uCanopySunCol;
         varying float vCrownGust;
@@ -2645,22 +2674,33 @@ function applyLeafCanopyWindShader(
         `#include <emissivemap_fragment>
         vec3 cWN = length(vCanopyWorldN) > 0.001 ? normalize(vCanopyWorldN) : vec3(0.0, 1.0, 0.0);
         float hemiY = clamp(cWN.y * 0.5 + 0.5, 0.0, 1.0);
-        float sunWrap = smoothstep(-0.28, 0.85, dot(cWN, normalize(vec3(-0.32, 0.84, 0.44))));
-        // Soft cool-sage underside bounce eliminates dark muddy interiors completely!
+        float sunWrap = smoothstep(-0.28, 0.85, dot(cWN, normalize(uSunDir)));
         vec3 coolBounce = uCanopyBounceCol * (0.24 * (1.0 - hemiY * 0.55) * mix(0.72, 1.0, vPuffAO));
-        // Warm sunlit creamy top-rim wrap lifts puff tops cleanly like Photo 4!
         float topRim = sunWrap * (0.36 + 0.64 * vCanopyH) * mix(0.62, 1.0, vPuffAO);
         vec3 warmRim = uCanopySunCol * (0.22 * topRim * (0.68 + 0.32 * uSunShimmer));
-        totalEmissiveRadiance += diffuseColor.rgb * (coolBounce + warmRim);`
+        // Item 22: Subsurface Scattering through back-lit tree & bush leaf canopies!
+        vec3 cViewDir = normalize(vViewPosition);
+        vec3 sunViewC = normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz);
+        float leafSSS = pow(clamp(dot(-cViewDir, sunViewC) * 0.5 + 0.5, 0.0, 1.0), 2.8) * (0.35 + 0.65 * vCanopyH);
+        vec3 sssGlow = uSssCol * (leafSSS * 0.34 * (1.0 - uSeasonSnow * 0.65));
+        if (uBreakdownStage < 0.5) {
+          totalEmissiveRadiance += diffuseColor.rgb * (coolBounce + warmRim + sssGlow);
+        }`
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        diffuseColor.rgb += vec3(0.08, 0.09, 0.03) * (vCrownGust * uSunShimmer);
-        vec3 autumnTint = mix(vec3(0.84, 0.48, 0.22), vec3(0.92, 0.72, 0.28), vCanopyH);
-        diffuseColor.rgb = mix(diffuseColor.rgb, autumnTint, uSeasonAutumn * 0.78);
-        float snowCap = smoothstep(0.18, 0.75, vCanopyH * 0.7 + (vCanopyWorldN.y * 0.5 + 0.5) * 0.5);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.96, 1.0), uSeasonSnow * (0.45 + 0.5 * snowCap));`
+        if (uBreakdownStage > 0.5 && uBreakdownStage < 1.5) {
+          diffuseColor.rgb = vec3(0.79, 0.80, 0.77);
+        } else if (uBreakdownStage >= 1.5 && uBreakdownStage < 2.5) {
+          diffuseColor.rgb = vec3(0.44, 0.66, 0.38);
+        } else {
+          diffuseColor.rgb += vec3(0.08, 0.09, 0.03) * (vCrownGust * uSunShimmer);
+          vec3 autumnTint = mix(vec3(0.84, 0.48, 0.22), vec3(0.92, 0.72, 0.28), vCanopyH);
+          diffuseColor.rgb = mix(diffuseColor.rgb, autumnTint, uSeasonAutumn * 0.78);
+          float snowCap = smoothstep(0.18, 0.75, vCanopyH * 0.7 + (vCanopyWorldN.y * 0.5 + 0.5) * 0.5);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.96, 1.0), uSeasonSnow * (0.45 + 0.5 * snowCap));
+        }`
       );
   };
 }
@@ -2714,6 +2754,9 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
     uSunShimmer: { value: 1.0 },
     uSeasonSnow: { value: 0.0 },
     uSeasonAutumn: { value: 0.0 },
+    uBreakdownStage: { value: 0.0 },
+    uSunDir: { value: new T.Vector3(0.45, 0.72, 0.38).normalize() },
+    uSssCol: { value: new T.Color('#d8f57a') },
     uCanopyBounceCol: { value: baseBounceCol.clone() },
     uCanopySunSage: { value: baseSunSageCol.clone() },
     uCanopySunBlossom: { value: baseSunBlossomCol.clone() },
@@ -4210,6 +4253,80 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
   }
   layer12_weatherWind.add(auroraGroup);
 
+  // 12G. Item 16 — Catmull-Rom 3D Spline Animated Bird Flocks (Coastal Seagulls & Meadow Swallows!)
+  const splineFlockGroup = new T.Group();
+  splineFlockGroup.name = 'spline_animated_bird_flocks';
+  const birdMatWhite = new T.MeshLambertMaterial({ color: '#f8fafc', side: T.DoubleSide });
+  const birdMatTip = new T.MeshLambertMaterial({ color: '#475569', side: T.DoubleSide });
+  const birdWingGeo = new T.PlaneGeometry(0.92, 0.34);
+  birdWingGeo.translate(0.46, 0, 0);
+  const birdBodyGeo = new T.ConeGeometry(0.14, 0.85, 5);
+  birdBodyGeo.rotateX(Math.PI * 0.5);
+
+  const birdSplines = [
+    // Harbor & Pier coastal seagull loop
+    new T.CatmullRomCurve3([
+      new T.Vector3(295, 19, 255),
+      new T.Vector3(352, 23, 282),
+      new T.Vector3(410, 21, 260),
+      new T.Vector3(382, 25, 224),
+      new T.Vector3(325, 22, 228),
+    ], true),
+    // Central Plaza & Townhall Clocktower swallow loop
+    new T.CatmullRomCurve3([
+      new T.Vector3(228, 22, 118),
+      new T.Vector3(264, 26, 72),
+      new T.Vector3(296, 23, 116),
+      new T.Vector3(276, 19, 166),
+      new T.Vector3(236, 20, 156),
+    ], true),
+    // Healing Waterfall Lagoon & Homestead meadow loop
+    new T.CatmullRomCurve3([
+      new T.Vector3(128, 18, 48),
+      new T.Vector3(168, 24, 28),
+      new T.Vector3(204, 20, 56),
+      new T.Vector3(166, 17, 82),
+    ], true),
+  ];
+
+  const splineBirds = [];
+  for (let sIdx = 0; sIdx < birdSplines.length; sIdx++) {
+    const curve = birdSplines[sIdx];
+    const count = sIdx === 0 ? 5 : 4;
+    for (let b = 0; b < count; b++) {
+      const bg = new T.Group();
+      const body = new T.Mesh(birdBodyGeo, sIdx === 0 ? birdMatWhite : birdMatTip);
+      const wingL = new T.Group();
+      const wingR = new T.Group();
+      const wMeshL = new T.Mesh(birdWingGeo, birdMatWhite);
+      wMeshL.rotation.x = Math.PI * 0.5;
+      wMeshL.scale.x = -1;
+      const wMeshR = new T.Mesh(birdWingGeo, birdMatWhite);
+      wMeshR.rotation.x = Math.PI * 0.5;
+      wingL.add(wMeshL);
+      wingR.add(wMeshR);
+      bg.add(body, wingL, wingR);
+      const sc = sIdx === 0 ? 1.15 : 0.85;
+      bg.scale.setScalar(sc);
+      splineFlockGroup.add(bg);
+      splineBirds.push({
+        group: bg,
+        wingL,
+        wingR,
+        curve,
+        uOffset: b / count + rng12() * 0.08,
+        speed: (sIdx === 0 ? 0.028 : 0.036) * (0.9 + rng12() * 0.22),
+        flapSpeed: (sIdx === 0 ? 6.8 : 9.4) + rng12() * 1.5,
+        phase: rng12() * Math.PI * 2,
+        radialOff: (b - count * 0.5) * 1.4,
+      });
+    }
+  }
+  layer12_weatherWind.add(splineFlockGroup);
+  const _birdPt = new T.Vector3();
+  const _birdTan = new T.Vector3();
+  const _birdNextTan = new T.Vector3();
+
   // =========================================================================
   // FRAME UPDATE LOOP
   // =========================================================================
@@ -4267,6 +4384,16 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
     sharedUniforms.uPlayerPos.value.set(px, pz);
     sharedUniforms.uSeasonSnow.value = snowMixVal;
     sharedUniforms.uSeasonAutumn.value = autumnMixVal;
+    sharedUniforms.uBreakdownStage.value = Number(opts.breakdownStage) || 0;
+    if (opts.sunDir && opts.sunDir.isVector3) {
+      sharedUniforms.uSunDir.value.copy(opts.sunDir).normalize();
+    }
+    // Warm golden-coral SSS at sunset, cool moonlight SSS at night, vibrant lime-gold SSS by day
+    sharedUniforms.uSssCol.value.setRGB(
+      0.82 + sunsetMix * 0.18 - nightMix * 0.55,
+      0.95 - sunsetMix * 0.32 - nightMix * 0.52,
+      0.45 - sunsetMix * 0.18 + nightMix * 0.25
+    );
     sharedUniforms.uSunShimmer.value =
       1.0 * (1.0 - rainMix * 0.68 - nightMix * 0.8) + sunsetMix * 0.28;
     sharedUniforms.uCanopyBounceCol.value
@@ -4472,6 +4599,36 @@ export function buildFoliageAndWeather(THREE, textures = {}) {
         const ar = auroraRibbons[i];
         ar.mat.uniforms.uTime.value = time;
         ar.mat.uniforms.uOpacity.value = 0.56 * auroraMixVal;
+      }
+    }
+
+    // 12G. Item 16 — Animate Catmull-Rom 3D Spline Bird Flocks (banking turns + wing flap + glide cycles!)
+    const showBirds = nightMix < 0.82 && rainMix < 0.85;
+    splineFlockGroup.visible = showBirds;
+    if (showBirds) {
+      for (let i = 0; i < splineBirds.length; i++) {
+        const sb = splineBirds[i];
+        const u = (time * sb.speed + sb.uOffset) % 1.0;
+        const uNext = (u + 0.015) % 1.0;
+        sb.curve.getPointAt(u, _birdPt);
+        sb.curve.getTangentAt(u, _birdTan);
+        sb.curve.getTangentAt(uNext, _birdNextTan);
+        const turnCrossY = _birdTan.z * _birdNextTan.x - _birdTan.x * _birdNextTan.z;
+        const glideCycle = Math.sin(time * 0.9 + sb.phase);
+        const flapAmp = glideCycle > 0.25 ? 0.12 : 0.62; // Periodic soaring glide vs active wingbeats!
+        const flap = Math.sin(time * sb.flapSpeed + sb.phase) * flapAmp;
+        sb.wingL.rotation.z = -flap;
+        sb.wingR.rotation.z = flap;
+        sb.group.position.set(
+          _birdPt.x + _birdTan.z * sb.radialOff,
+          _birdPt.y + Math.sin(time * 1.6 + sb.phase) * 0.55 - flap * 0.08,
+          _birdPt.z - _birdTan.x * sb.radialOff
+        );
+        sb.group.rotation.set(
+          -Math.asin(clamp(_birdTan.y, -0.6, 0.6)),
+          Math.atan2(_birdTan.x, _birdTan.z),
+          clamp(turnCrossY * 18.0, -0.55, 0.55)
+        );
       }
     }
   }

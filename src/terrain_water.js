@@ -1,6 +1,6 @@
 // Layers 01–06: Base Terrain, Sculpted Beach/Seabed, GLSL Ocean, Roads/Plaza/Farm,
 // Split Dry/Wet Waterfall (05A & 05B), and Exact Diagonal Pier + Bobbing Rowboat (06).
-import * as THREE_MOD from '../vendor/three.module.min.js?v=3d12';
+import * as THREE_MOD from '../vendor/three.module.min.js?v=3d13';
 import {
   WORLD_W,
   WORLD_H,
@@ -24,7 +24,7 @@ import {
   distToSegment,
   isRoadOrPlaza,
   isBuildingFootprint,
-} from './config.js?v=3d12';
+} from './config.js?v=3d13';
 import {
   makeWatercolorGrassTex,
   makeSandSeabedTex,
@@ -34,7 +34,7 @@ import {
   makeWoodPlankTex,
   makeSmokePuffTex,
   makeLightGlowTex,
-} from './textures.js?v=3d12';
+} from './textures.js?v=3d13';
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -733,6 +733,12 @@ function buildLayer03OceanWater(THREE) {
     uTime: { value: 0 },
     uNight: { value: 0 },
     uRain: { value: 0 },
+    uStorm: { value: 0 },
+    uLightning: { value: 0 },
+    uCausticsStrength: { value: 1.0 },
+    uPlanarEnabled: { value: 0 },
+    uPlanarTex: { value: null },
+    uPlanarMatrix: { value: new THREE.Matrix4() },
     uSunColor: { value: new THREE.Color(0xfff2cc) },
     uSunDir: { value: new THREE.Vector3(0.42, 0.78, -0.46).normalize() },
     uPierA: { value: new THREE.Vector2(PIER_A.x, PIER_A.z) },
@@ -742,7 +748,11 @@ function buildLayer03OceanWater(THREE) {
 
   const vertexShader = /* glsl */ `
     uniform float uTime;
+    uniform float uStorm;
+    uniform mat4 uPlanarMatrix;
     varying vec3 vWorldPos;
+    varying float vWaveCrest;
+    varying vec4 vReflectUv;
 
     float getCoastZ(float x) {
       if (x < 75.0) return 308.0;
@@ -768,13 +778,20 @@ function buildLayer03OceanWater(THREE) {
     void main() {
       vec3 pos = position;
       float d = pos.z - getCoastZ(pos.x);
-      float swellAmp = smoothstep(-0.5, 10.0, d);
-      float w1 = sin(pos.x * 0.13 + pos.z * 0.17 - uTime * 1.45) * 0.055;
-      float w2 = cos(pos.x * 0.24 - pos.z * 0.19 + uTime * 1.15) * 0.035;
-      pos.y += (w1 + w2) * swellAmp;
+      float swellAmp = smoothstep(-0.5, 11.0, d) * (1.0 + uStorm * 2.85);
+      // Multi-octave Gerstner-style wave displacement (Items 6, 7 & 9)
+      float p1 = pos.x * 0.12 + pos.z * 0.18 - uTime * (1.55 + uStorm * 1.1);
+      float p2 = pos.x * 0.25 - pos.z * 0.21 + uTime * (1.25 + uStorm * 0.9);
+      float p3 = pos.x * 0.44 + pos.z * 0.38 - uTime * (2.35 + uStorm * 1.4);
+      float wY = sin(p1) * 0.085 + cos(p2) * 0.052 + sin(p3) * 0.028 * (0.5 + uStorm);
+      pos.x -= cos(p1) * 0.055 * swellAmp;
+      pos.z -= cos(p1) * 0.075 * swellAmp;
+      pos.y += wY * swellAmp;
+      vWaveCrest = clamp((wY * 5.2 + 0.35) * smoothstep(0.0, 8.0, d), 0.0, 1.0);
 
       vec4 wp = modelMatrix * vec4(pos, 1.0);
       vWorldPos = wp.xyz;
+      vReflectUv = uPlanarMatrix * wp;
       gl_Position = projectionMatrix * viewMatrix * wp;
     }
   `;
@@ -783,6 +800,11 @@ function buildLayer03OceanWater(THREE) {
     uniform float uTime;
     uniform float uNight;
     uniform float uRain;
+    uniform float uStorm;
+    uniform float uLightning;
+    uniform float uCausticsStrength;
+    uniform float uPlanarEnabled;
+    uniform sampler2D uPlanarTex;
     uniform vec3 uSunColor;
     uniform vec3 uSunDir;
     uniform vec2 uPierA;
@@ -790,6 +812,8 @@ function buildLayer03OceanWater(THREE) {
     uniform float uPierHW;
 
     varying vec3 vWorldPos;
+    varying float vWaveCrest;
+    varying vec4 vReflectUv;
 
     // Exact analytic piecewise-cosine coastZ(x) matching 520x340 src/config.js (SW beach extension!)
     float getCoastZ(float x) {
@@ -876,11 +900,14 @@ function buildLayer03OceanWater(THREE) {
       vec3 nightCol = waterCol * vec3(0.26, 0.34, 0.52) + vec3(0.02, 0.05, 0.11);
       waterCol = mix(waterCol, nightCol, clamp(uNight, 0.0, 1.0));
 
-      // Animated caustics glowing over the shallow & mid seabed
-      float caustMask = smoothstep(0.3, 3.2, dist) * (1.0 - smoothstep(24.0, 62.0, dist));
-      float caust = causticsPattern(vec2(x, z), uTime * 0.75);
-      vec3 caustTint = mix(vec3(0.52, 0.96, 0.92), vec3(0.22, 0.44, 0.68), uNight);
-      waterCol += caustTint * caust * caustMask * (0.30 * (1.0 - 0.55 * uNight));
+      // Item 24: Chromatic Dual-Octave Water Caustics glowing over shallow & mid seabed!
+      float caustMask = smoothstep(0.2, 3.0, dist) * (1.0 - smoothstep(26.0, 68.0, dist)) * uCausticsStrength;
+      float caustR = causticsPattern(vec2(x + 0.14, z), uTime * 0.82);
+      float caustG = causticsPattern(vec2(x, z), uTime * 0.82);
+      float caustB = causticsPattern(vec2(x - 0.14, z + 0.10), uTime * 0.82);
+      vec3 caustRgb = vec3(caustR * 0.62, caustG * 1.02, caustB * 0.96);
+      vec3 caustTint = mix(vec3(0.75, 1.0, 0.95), vec3(0.24, 0.48, 0.74), uNight);
+      waterCol += caustTint * caustRgb * caustMask * (0.38 * (1.0 - 0.50 * uNight));
 
       // Shore-lapping white foam bands pulsing toward coastZ(x)
       float edgeNoise = vnoise(vec2(x * 0.65 + uTime * 0.25, z * 0.65 - uTime * 0.2)) * 0.55;
@@ -935,15 +962,31 @@ function buildLayer03OceanWater(THREE) {
 
       float specBroad = pow(max(dot(N, H), 0.0), 42.0) * 0.32;
       float specGlint = pow(max(dot(N, H), 0.0), 220.0) * 1.35;
-      float sparkleMask = smoothstep(0.8, 5.0, dist) * (1.0 - totalFoam * 0.85) * (1.0 - uRain * 0.45);
+      float sparkleMask = smoothstep(0.8, 5.0, dist) * (1.0 - totalFoam * 0.85) * (1.0 - uRain * 0.35);
       vec3 sparkle = uSunColor * (specBroad + specGlint) * sparkleMask;
 
-      // Fresnel sky reflection sheen
-      float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.2);
-      vec3 skySheen = mix(vec3(0.68, 0.90, 0.98), vec3(0.16, 0.25, 0.44), uNight);
-      waterCol = mix(waterCol, skySheen, fresnel * 0.24);
+      // Item 22: Wave-crest emerald Subsurface Scattering when backlit by low sun/dusk!
+      float waveSSS = pow(clamp(dot(-V, L) * 0.5 + 0.5, 0.0, 1.0), 3.0) * vWaveCrest;
+      waterCol += vec3(0.18, 0.86, 0.74) * waveSSS * (0.34 * (1.0 - uNight * 0.65));
 
-      vec3 finalCol = mix(waterCol + sparkle, foamColor, totalFoam);
+      // Item 23: Real Planar Water Reflection + Fresnel sky reflection sheen
+      float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.8);
+      vec3 skySheen = mix(vec3(0.68, 0.90, 0.98), vec3(0.16, 0.25, 0.44), uNight);
+      if (uPlanarEnabled > 0.5 && vReflectUv.w > 0.0) {
+        vec2 rUv = vReflectUv.xy / vReflectUv.w + N.xz * 0.045;
+        if (rUv.x > 0.005 && rUv.x < 0.995 && rUv.y > 0.005 && rUv.y < 0.995) {
+          vec3 planarCol = texture2D(uPlanarTex, rUv).rgb;
+          skySheen = mix(skySheen, planarCol, 0.78);
+        }
+      }
+      waterCol = mix(waterCol, skySheen, clamp(fresnel * (0.34 + 0.18 * uPlanarEnabled), 0.0, 0.68));
+
+      // Item 7: Storm whitecaps & lightning flash sheen across ocean waves
+      float stormCaps = smoothstep(0.72, 0.98, vWaveCrest + edgeNoise * 0.25) * uStorm * 0.65;
+      totalFoam = clamp(totalFoam + stormCaps, 0.0, 1.0);
+      vec3 lightningFlashCol = vec3(0.78, 0.88, 1.0) * (uLightning * (0.28 + fresnel * 0.55));
+
+      vec3 finalCol = mix(waterCol + sparkle + lightningFlashCol, foamColor, totalFoam);
 
       // Crystal transparency in shallows (revealing sculpted seabed & pebbles) -> richer offshore opacity
       float baseAlpha = mix(0.46, 0.86, smoothstep(0.0, 28.0, dist));
@@ -968,7 +1011,97 @@ function buildLayer03OceanWater(THREE) {
   oceanMesh.renderOrder = 2;
   group.add(oceanMesh);
 
-  return { group, uniforms };
+  // Item 7 & 17: Coastal Wave-Crash Sea Spray GPU Particle System (along shoreline, pier pilings & offshore whitecaps!)
+  const SPRAY_COUNT = 220;
+  const sprayGeo = new THREE.BufferGeometry();
+  const sprayPos = new Float32Array(SPRAY_COUNT * 3);
+  const sprayMeta = [];
+  let sSeed = 409211;
+  const sRand = () => { sSeed = (sSeed * 16807) % 2147483647; return (sSeed - 1) / 2147483646; };
+  for (let i = 0; i < SPRAY_COUNT; i++) {
+    const onPier = i < 48;
+    let bx, bz;
+    if (onPier) {
+      const u = 0.2 + sRand() * 0.85;
+      const side = (i % 2 === 0 ? 1 : -1) * (PIER_HW - 0.3);
+      const dx = PIER_B.x - PIER_A.x, dz = PIER_B.z - PIER_A.z;
+      const len = Math.hypot(dx, dz);
+      bx = PIER_A.x + dx * u + (-dz / len) * side;
+      bz = PIER_A.z + dz * u + (dx / len) * side;
+    } else {
+      bx = 72 + sRand() * (WORLD_W - 86);
+      bz = coastZ(bx) + 0.4 + sRand() * 3.8;
+    }
+    sprayPos[i * 3] = bx;
+    sprayPos[i * 3 + 1] = 0.15;
+    sprayPos[i * 3 + 2] = bz;
+    sprayMeta.push({
+      bx, bz,
+      phase: sRand(),
+      speed: 0.55 + sRand() * 0.75,
+      lift: 0.9 + sRand() * 1.65,
+      driftX: (sRand() - 0.35) * 1.8,
+      driftZ: -0.6 - sRand() * 1.6,
+    });
+  }
+  sprayGeo.setAttribute('position', new THREE.BufferAttribute(sprayPos, 3));
+  const sprayMat = new THREE.PointsMaterial({
+    color: 0xf4fbff,
+    size: 1.15,
+    transparent: true,
+    opacity: 0.55,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const sprayPoints = new THREE.Points(sprayGeo, sprayMat);
+  sprayPoints.name = 'coastal_sea_spray_particles';
+  sprayPoints.frustumCulled = false;
+  sprayPoints.renderOrder = 5;
+  group.add(sprayPoints);
+
+  // Item 6 & 25: Volumetric Drifting Sea & Horizon Mist Banks
+  const seaMistBands = [];
+  const mistMatBase = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uOpacity: { value: 0.18 },
+      uMistCol: { value: new THREE.Color(0xdbeff8) },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uOpacity;
+      uniform vec3 uMistCol;
+      varying vec2 vUv;
+      void main() {
+        float w1 = sin(vUv.x * 16.0 + uTime * 0.32) * 0.5 + 0.5;
+        float w2 = cos(vUv.x * 27.0 - uTime * 0.24 + vUv.y * 4.0) * 0.5 + 0.5;
+        float envY = smoothstep(0.0, 0.38, vUv.y) * (1.0 - smoothstep(0.45, 1.0, vUv.y));
+        float envX = smoothstep(0.0, 0.12, vUv.x) * (1.0 - smoothstep(0.88, 1.0, vUv.x));
+        float alpha = envY * envX * (0.45 + 0.55 * w1 * w2) * uOpacity;
+        gl_FragColor = vec4(uMistCol, alpha);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  for (const [mz, my, mh, opScale] of [[318, 2.2, 6.5, 1.0], [336, 3.6, 10.5, 1.25]]) {
+    const mMat = mistMatBase.clone();
+    const mMesh = new THREE.Mesh(new THREE.PlaneGeometry(WORLD_W + 90, mh, 16, 1), mMat);
+    mMesh.position.set(WORLD_W * 0.5, my, mz);
+    mMesh.renderOrder = 6;
+    group.add(mMesh);
+    seaMistBands.push({ mesh: mMesh, mat: mMat, opScale });
+  }
+
+  return { group, uniforms, oceanMesh, sprayPoints, sprayMeta, sprayMat, seaMistBands };
 }
 
 // ============================================================================
@@ -3832,14 +3965,48 @@ export function buildTerrainAndWater(THREE = THREE_MOD, textures = null) {
       .lerp(roadSunNight, night);
     ru.uNight.value = night;
 
-    // 1. Update Ocean ShaderMaterial uniforms
+    // 1. Update Ocean ShaderMaterial uniforms + Sea Spray Particles + Volumetric Sea Mist
+    const storm = clamp(Number(opts?.storm ?? (opts?.isStorm || opts?.weather === 'storm' ? 1 : 0)) || 0, 0, 1);
+    const lightning = clamp(Number(opts?.lightning) || 0, 0, 1.5);
     const ou = oceanBuilt.uniforms;
     ou.uTime.value = time;
     ou.uNight.value = night;
-    ou.uRain.value = rain;
+    ou.uRain.value = Math.max(rain, storm);
+    ou.uStorm.value = storm;
+    ou.uLightning.value = lightning;
     ou.uSunColor.value.copy(tmpColor);
     if (opts?.sunDir && opts.sunDir.isVector3) {
       ou.uSunDir.value.copy(opts.sunDir).normalize();
+    }
+
+    // Animate Coastal Wave-Crash Sea Spray Particles (Item 7 & 17)
+    if (oceanBuilt.sprayPoints) {
+      const spArr = oceanBuilt.sprayPoints.geometry.attributes.position.array;
+      const stormMult = 1.0 + storm * 2.1 + rain * 0.85;
+      oceanBuilt.sprayMat.size = 1.05 + storm * 0.85;
+      oceanBuilt.sprayMat.opacity = clamp((0.36 + storm * 0.44 + rain * 0.18) * lerp(1.0, 0.58, night), 0.1, 0.92);
+      for (let i = 0; i < oceanBuilt.sprayMeta.length; i++) {
+        const sm = oceanBuilt.sprayMeta[i];
+        const life = (time * sm.speed * (1.0 + storm * 0.65) + sm.phase) % 1.0;
+        const arc = Math.sin(life * Math.PI);
+        spArr[i * 3]     = sm.bx + sm.driftX * life * stormMult;
+        spArr[i * 3 + 1] = 0.08 + arc * sm.lift * stormMult;
+        spArr[i * 3 + 2] = sm.bz + sm.driftZ * life * stormMult;
+      }
+      oceanBuilt.sprayPoints.geometry.attributes.position.needsUpdate = true;
+    }
+
+    // Animate Volumetric Sea Horizon Mist Banks (Item 6 & 25)
+    if (oceanBuilt.seaMistBands) {
+      for (const mb of oceanBuilt.seaMistBands) {
+        mb.mat.uniforms.uTime.value = time;
+        mb.mat.uniforms.uOpacity.value = (0.14 + rain * 0.16 + storm * 0.24 + sunset * 0.08) * mb.opScale;
+        mb.mat.uniforms.uMistCol.value.setRGB(
+          lerp(0.84, 0.22, night) + sunset * 0.12 + lightning * 0.25,
+          lerp(0.93, 0.30, night) - sunset * 0.08 + lightning * 0.28,
+          lerp(0.98, 0.46, night) - sunset * 0.16 + lightning * 0.32
+        );
+      }
     }
 
     // 2. Update Waterfall Curtain, Pool Ripples, Splash & Stream uniforms
@@ -3961,6 +4128,15 @@ export function buildTerrainAndWater(THREE = THREE_MOD, textures = null) {
     layer05b_waterfallWater,
     layer06_pier,
     boatMesh,
+    oceanMesh: oceanBuilt.oceanMesh,
+    setPlanarReflection(tex, matrix, enabled = true) {
+      oceanBuilt.uniforms.uPlanarTex.value = tex || null;
+      if (matrix) oceanBuilt.uniforms.uPlanarMatrix.value.copy(matrix);
+      oceanBuilt.uniforms.uPlanarEnabled.value = enabled && tex ? 1.0 : 0.0;
+    },
+    setCausticsEnabled(enabled = true) {
+      oceanBuilt.uniforms.uCausticsStrength.value = enabled ? 1.0 : 0.0;
+    },
     update,
   };
 }

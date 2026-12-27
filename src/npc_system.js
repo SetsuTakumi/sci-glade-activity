@@ -1,7 +1,7 @@
 // 1 Dedicated Roaming NPC per Venue + Phone-Call Summon ("Çok beklettim mi?") for SCI Glade 2.5D
 // Zero extra/generic filler NPCs anywhere in town.
-import { BUILDINGS, ROADS, PLAZA, getTownWalkHeight } from './config.js?v=3d12';
-import { buildCustomizableCharacter } from './character.js?v=3d12';
+import { BUILDINGS, ROADS, PLAZA, getTownWalkHeight } from './config.js?v=3d13';
+import { buildCustomizableCharacter } from './character.js?v=3d13';
 
 export const VENUE_NPCS = [
   {

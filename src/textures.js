@@ -1,5 +1,5 @@
 // Procedural hand-painted / Tiny Glade-inspired CanvasTexture generators for SCI Glade 2.5D
-import * as THREE from '../vendor/three.module.min.js?v=3d12';
+import * as THREE from '../vendor/three.module.min.js?v=3d13';
 
 const canvasCache = new Map();
 
@@ -976,6 +976,195 @@ export function makeLightGlowTex(colorHex = '#ffdca8') {
 }
 
 /**
+ * Procedural PBR Tangent-Space Normal Map, Roughness Map & Dirt/Wear Height Relief Pack
+ * Covers Items 3 (dirt & wear), 4 (moisture & reflections), 9 (displacement/height), 11 (PBR), 19 (surface detail) & 21 (normal map depth).
+ */
+const pbrPackCache = new Map();
+
+function heightToNormalAndRoughness(heightArr, roughArr, size, strength = 2.6) {
+  const normCanvas = makeCanvas(size, size);
+  const roughCanvas = makeCanvas(size, size);
+  const nCtx = normCanvas.getContext('2d');
+  const rCtx = roughCanvas.getContext('2d');
+  const nImg = nCtx.createImageData(size, size);
+  const rImg = rCtx.createImageData(size, size);
+  const nData = nImg.data;
+  const rData = rImg.data;
+  const mask = size - 1;
+
+  for (let y = 0; y < size; y++) {
+    const ym = (y - 1) & mask;
+    const yp = (y + 1) & mask;
+    for (let x = 0; x < size; x++) {
+      const xm = (x - 1) & mask;
+      const xp = (x + 1) & mask;
+      // 3x3 Sobel kernel on seamless wrapped heightmap
+      const tl = heightArr[ym * size + xm];
+      const tc = heightArr[ym * size + x];
+      const tr = heightArr[ym * size + xp];
+      const ml = heightArr[y * size + xm];
+      const mr = heightArr[y * size + xp];
+      const bl = heightArr[yp * size + xm];
+      const bc = heightArr[yp * size + x];
+      const br = heightArr[yp * size + xp];
+
+      const dX = ((tr + 2 * mr + br) - (tl + 2 * ml + bl)) * strength;
+      const dY = ((bl + 2 * bc + br) - (tl + 2 * tc + tr)) * strength;
+      const invLen = 1.0 / Math.hypot(dX, dY, 1.0);
+      const nx = -dX * invLen;
+      const ny = -dY * invLen;
+      const nz = 1.0 * invLen;
+
+      const idx = (y * size + x) * 4;
+      nData[idx]     = clampByte((nx * 0.5 + 0.5) * 255);
+      nData[idx + 1] = clampByte((ny * 0.5 + 0.5) * 255);
+      nData[idx + 2] = clampByte((nz * 0.5 + 0.5) * 255);
+      nData[idx + 3] = 255;
+
+      const rv = clampByte(roughArr[y * size + x] * 255);
+      rData[idx] = rv;
+      rData[idx + 1] = rv;
+      rData[idx + 2] = rv;
+      rData[idx + 3] = 255;
+    }
+  }
+  nCtx.putImageData(nImg, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+
+  const normalMap = wrapTexture(normCanvas, { repeat: true, srgb: false, anisotropy: 4 });
+  const roughnessMap = wrapTexture(roughCanvas, { repeat: true, srgb: false, anisotropy: 4 });
+  return { normalMap, roughnessMap };
+}
+
+export function makePbrSurfacePack(kind = 'stone') {
+  if (pbrPackCache.has(kind)) return pbrPackCache.get(kind);
+  const size = 256; // Power-of-two seamless PBR height/roughness synthesis
+  const h = new Float32Array(size * size);
+  const r = new Float32Array(size * size);
+  const rng = mulberry32(kind === 'stone' ? 91103 : kind === 'roof' ? 92207 : kind === 'wood' ? 93311 : kind === 'plaster' ? 94419 : 95527);
+
+  // Seamless periodic multi-frequency noise helper
+  const pNoise = (u, v, freq, phase = 0) =>
+    0.5 + 0.28 * Math.sin((u * freq + phase) * Math.PI * 2) * Math.cos((v * freq - phase * 0.7) * Math.PI * 2) +
+    0.22 * Math.sin(((u + v) * freq * 1.5 + phase * 1.3) * Math.PI * 2);
+
+  let strength = 2.8;
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const i = y * size + x;
+      const grit = (rng() - 0.5) * 0.06;
+      const fine = pNoise(u, v, 7, 0.4) * 0.16 + pNoise(u, v, 15, 1.9) * 0.08;
+
+      if (kind === 'stone' || kind === 'cobble') {
+        strength = 3.4;
+        const rows = kind === 'cobble' ? 8 : 6;
+        const cols = kind === 'cobble' ? 8 : 4;
+        const rowIdx = Math.floor(v * rows);
+        const stagU = (u + (rowIdx % 2) * (0.5 / cols)) % 1.0;
+        const fu = (stagU * cols) % 1.0;
+        const fv = (v * rows) % 1.0;
+        const edgeX = Math.min(fu, 1 - fu);
+        const edgeY = Math.min(fv, 1 - fv);
+        const mortar = Math.min(1, Math.min(edgeX * 7.5, edgeY * 6.5));
+        const bevel = Math.pow(mortar, 0.55);
+        const wearChip = pNoise(u, v, 11, 2.3) > 0.76 ? -0.14 : 0;
+        h[i] = bevel * 0.72 + fine + wearChip + grit;
+        r[i] = 0.94 - bevel * 0.22 + (1 - mortar) * 0.06 + grit * 0.5;
+      } else if (kind === 'roof') {
+        strength = 3.2;
+        const rows = 8;
+        const cols = 10;
+        const rowIdx = Math.floor(v * rows);
+        const stagU = (u + (rowIdx % 2) * (0.5 / cols)) % 1.0;
+        const fu = (stagU * cols) % 1.0;
+        const fv = (v * rows) % 1.0;
+        const overlap = 1.0 - fv * 0.55; // overlapping shingle step!
+        const seamX = Math.min(1, Math.min(fu, 1 - fu) * 9.0);
+        const lipY = Math.min(1, fv * 10.0);
+        const tileH = overlap * Math.pow(seamX * lipY, 0.45);
+        const mossWear = pNoise(u, v, 5, 1.1) > 0.72 ? 0.08 : 0;
+        h[i] = tileH * 0.78 + fine * 0.7 + grit * 0.8;
+        r[i] = 0.68 + (1 - tileH) * 0.22 + mossWear;
+      } else if (kind === 'wood') {
+        strength = 2.6;
+        const planks = 6;
+        const fv = (v * planks) % 1.0;
+        const plankSeam = Math.min(1, Math.min(fv, 1 - fv) * 11.0);
+        const grain = Math.sin((v * 48 + Math.sin(u * Math.PI * 4) * 0.65) * Math.PI * 2) * 0.12;
+        const fineGrain = Math.sin((v * 110 + u * 6) * Math.PI * 2) * 0.05;
+        h[i] = Math.pow(plankSeam, 0.5) * 0.65 + grain + fineGrain + grit * 0.5;
+        r[i] = 0.76 - grain * 0.25 + (1 - plankSeam) * 0.18;
+      } else {
+        // plaster / stucco / terrain micro-relief with trowel wear & basal dirt grain
+        strength = 2.1;
+        const trowel = Math.sin((u * 6 + Math.cos(v * Math.PI * 4) * 0.5) * Math.PI * 2) * 0.18;
+        const wearPit = pNoise(u, v, 9, 0.8) < 0.26 ? -0.16 : 0;
+        h[i] = 0.5 + trowel + fine * 1.1 + wearPit + grit;
+        r[i] = 0.84 - trowel * 0.12 - wearPit * 0.35;
+      }
+    }
+  }
+
+  const pack = heightToNormalAndRoughness(h, r, size, strength);
+  pbrPackCache.set(kind, pack);
+  return pack;
+}
+
+/**
+ * Generates a rich procedural HDR-like Sky/Sun/Ground Environment Reflection Texture
+ * (processed through PMREMGenerator when a renderer is passed) for PBR moisture & reflections!
+ */
+export function buildProceduralEnvMap(renderer, mode = 'day') {
+  const w = 256, h = 128;
+  const c = getCachedCanvas(`procEnv:${mode}`, w, h, (ctx) => {
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    if (mode === 'night') {
+      grad.addColorStop(0.0, '#0b1528');
+      grad.addColorStop(0.46, '#1d3354');
+      grad.addColorStop(0.52, '#283d4a');
+      grad.addColorStop(1.0, '#10181c');
+    } else if (mode === 'sunset') {
+      grad.addColorStop(0.0, '#3e3563');
+      grad.addColorStop(0.35, '#c96f63');
+      grad.addColorStop(0.50, '#ffb076');
+      grad.addColorStop(0.55, '#59483e');
+      grad.addColorStop(1.0, '#2c2520');
+    } else {
+      grad.addColorStop(0.0, '#5aa4db');
+      grad.addColorStop(0.42, '#bce3f5');
+      grad.addColorStop(0.50, '#fff4d6');
+      grad.addColorStop(0.55, '#6a8e58');
+      grad.addColorStop(1.0, '#3b5234');
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+    // Warm sun / moon reflection hotspot for wet roof & metal specular highlights
+    const sx = mode === 'sunset' ? w * 0.22 : w * 0.68;
+    const sy = mode === 'sunset' ? h * 0.44 : h * 0.24;
+    const sg = ctx.createRadialGradient(sx, sy, 2, sx, sy, 32);
+    sg.addColorStop(0, mode === 'night' ? 'rgba(210,230,255,0.95)' : 'rgba(255,250,230,1.0)');
+    sg.addColorStop(0.35, mode === 'sunset' ? 'rgba(255,165,95,0.65)' : 'rgba(255,236,185,0.5)');
+    sg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sg;
+    ctx.fillRect(0, 0, w, h);
+  });
+  const equirect = new THREE.CanvasTexture(c);
+  equirect.mapping = THREE.EquirectangularReflectionMapping;
+  if ('SRGBColorSpace' in THREE) equirect.colorSpace = THREE.SRGBColorSpace;
+  if (renderer && THREE.PMREMGenerator) {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader();
+    const rt = pmrem.fromEquirectangular(equirect);
+    equirect.dispose();
+    pmrem.dispose();
+    return rt.texture;
+  }
+  return equirect;
+}
+
+/**
  * Optional convenience bundle returning fresh ready-to-use texture instances.
  */
 export function createSharedTextures() {
@@ -991,5 +1180,10 @@ export function createSharedTextures() {
     pitch: makePitchTex(),
     smokePuff: makeSmokePuffTex(),
     lightGlow: makeLightGlowTex(),
+    pbrStone: makePbrSurfacePack('stone'),
+    pbrRoof: makePbrSurfacePack('roof'),
+    pbrWood: makePbrSurfacePack('wood'),
+    pbrPlaster: makePbrSurfacePack('plaster'),
+    pbrCobble: makePbrSurfacePack('cobble'),
   };
 }

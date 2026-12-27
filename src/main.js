@@ -1,4 +1,4 @@
-import * as THREE from '../vendor/three.module.min.js?v=3d12';
+import * as THREE from '../vendor/three.module.min.js?v=3d13';
 import {
   WORLD_W,
   WORLD_H,
@@ -21,7 +21,7 @@ import {
   isOnPier,
   isOnHalisahaPitch,
   getBuildingApproachInfo,
-} from './config.js?v=3d12';
+} from './config.js?v=3d13';
 import {
   EXP_W,
   EXP_H,
@@ -37,20 +37,21 @@ import {
   PICKAXE_DEFS,
   ORES,
   getZoneById,
-} from './planets_combat_config.js?v=3d12';
-import * as textures from './textures.js?v=3d12';
-import { buildTerrainAndWater } from './terrain_water.js?v=3d12';
-import { buildStructuresAndLights } from './buildings.js?v=3d12';
-import { buildFoliageAndWeather } from './foliage_weather.js?v=3d12';
-import { buildInteractiveFarm } from './farm_system.js?v=3d12';
-import { buildCustomizableCharacter, CHARACTER_CATALOG } from './character.js?v=3d12';
-import { buildExpeditionScene } from './expedition_scene.js?v=3d12';
-import { buildMineScene } from './mine_scene.js?v=3d12';
-import { buildInteriorScene } from './interior_scene.js?v=3d12';
-import { createLoLCombat } from './lol_combat.js?v=3d12';
-import { createInteriorsAndMinigames } from './interiors_minigames.js?v=3d12';
-import { createNpcSystem, attachNpcProfessionProps } from './npc_system.js?v=3d12';
-import { createLiveBridge } from './live_bridge.js?v=3d12';
+} from './planets_combat_config.js?v=3d13';
+import * as textures from './textures.js?v=3d13';
+import { buildTerrainAndWater } from './terrain_water.js?v=3d13';
+import { buildStructuresAndLights } from './buildings.js?v=3d13';
+import { buildFoliageAndWeather } from './foliage_weather.js?v=3d13';
+import { buildInteractiveFarm } from './farm_system.js?v=3d13';
+import { createRenderPipeline } from './render_pipeline.js?v=3d13';
+import { buildCustomizableCharacter, CHARACTER_CATALOG } from './character.js?v=3d13';
+import { buildExpeditionScene } from './expedition_scene.js?v=3d13';
+import { buildMineScene } from './mine_scene.js?v=3d13';
+import { buildInteriorScene } from './interior_scene.js?v=3d13';
+import { createLoLCombat } from './lol_combat.js?v=3d13';
+import { createInteriorsAndMinigames } from './interiors_minigames.js?v=3d13';
+import { createNpcSystem, attachNpcProfessionProps } from './npc_system.js?v=3d13';
+import { createLiveBridge } from './live_bridge.js?v=3d13';
 
 const SAVE_KEY = 'sci_glade_3d_state_v1';
 
@@ -153,7 +154,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.06;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.needsUpdate = true;
 let lastShadowX = -9999;
@@ -368,10 +369,12 @@ function updateProjectedCinemaScreen() {
 
 // Weather presets
 const WEATHER_PRESETS = {
-  sunny: { sky: 0xcde6ef, fog: 0xcde6ef, fogDensity: 0.0015, hemiSky: 0xfff8e7, hemiGround: 0x6f8f5f, hemiInt: 0.96, sunColor: 0xfff2d2, sunInt: 1.55, sunPos: [145, 195, 115], exposure: 1.06, isNight: false, isSunset: false, isRain: false, wind: 1.0 },
-  sunset: { sky: 0xf2b591, fog: 0xe6a887, fogDensity: 0.0019, hemiSky: 0xffd0a6, hemiGround: 0x5c4b47, hemiInt: 0.82, sunColor: 0xff9a5c, sunInt: 1.65, sunPos: [-165, 76, 100], exposure: 1.02, isNight: false, isSunset: true, isRain: false, wind: 1.25 },
-  night: { sky: 0x162238, fog: 0x162238, fogDensity: 0.0024, hemiSky: 0x45608a, hemiGround: 0x1a2628, hemiInt: 0.56, sunColor: 0x9ec0f5, sunInt: 0.68, sunPos: [-100, 150, 80], exposure: 0.96, isNight: true, isSunset: false, isRain: false, wind: 0.85 },
-  rain: { sky: 0x8ea0ab, fog: 0x8a9ca6, fogDensity: 0.0026, hemiSky: 0xbfd0d9, hemiGround: 0x4b5c50, hemiInt: 0.74, sunColor: 0xd0e2eb, sunInt: 0.82, sunPos: [95, 165, 95], exposure: 0.95, isNight: false, isSunset: false, isRain: true, wind: 1.65 },
+  sunny:   { sky: 0xcde6ef, fog: 0xcde6ef, fogDensity: 0.0014, hemiSky: 0xfff8e7, hemiGround: 0x6f8f5f, hemiInt: 0.96, sunColor: 0xfff2d2, sunInt: 1.55, sunPos: [145, 195, 115], exposure: 1.05, isNight: false, isSunset: false, isRain: false, isStorm: false, isSingleLantern: false, wind: 1.0 },
+  sunset:  { sky: 0xf2b591, fog: 0xe6a887, fogDensity: 0.0018, hemiSky: 0xffd0a6, hemiGround: 0x5c4b47, hemiInt: 0.84, sunColor: 0xff9a5c, sunInt: 1.68, sunPos: [-165, 72, 102], exposure: 1.03, isNight: false, isSunset: true,  isRain: false, isStorm: false, isSingleLantern: false, wind: 1.25 },
+  lantern: { sky: 0x222038, fog: 0x242138, fogDensity: 0.0025, hemiSky: 0x4d466e, hemiGround: 0x221c24, hemiInt: 0.42, sunColor: 0xc084fc, sunInt: 0.34, sunPos: [-140, 62, 90],  exposure: 0.96, isNight: true,  isSunset: true,  isRain: false, isStorm: false, isSingleLantern: true,  wind: 0.78 },
+  night:   { sky: 0x162238, fog: 0x162238, fogDensity: 0.0023, hemiSky: 0x45608a, hemiGround: 0x1a2628, hemiInt: 0.56, sunColor: 0x9ec0f5, sunInt: 0.68, sunPos: [-100, 150, 80], exposure: 0.97, isNight: true,  isSunset: false, isRain: false, isStorm: false, isSingleLantern: false, wind: 0.85 },
+  rain:    { sky: 0x8ea0ab, fog: 0x8a9ca6, fogDensity: 0.0026, hemiSky: 0xbfd0d9, hemiGround: 0x4b5c50, hemiInt: 0.74, sunColor: 0xd0e2eb, sunInt: 0.82, sunPos: [95, 165, 95],   exposure: 0.96, isNight: false, isSunset: false, isRain: true,  isStorm: false, isSingleLantern: false, wind: 1.65 },
+  storm:   { sky: 0x445261, fog: 0x42505e, fogDensity: 0.0032, hemiSky: 0x74889c, hemiGround: 0x2b3636, hemiInt: 0.58, sunColor: 0x9cb6cc, sunInt: 0.56, sunPos: [80, 155, 88],   exposure: 0.94, isNight: false, isSunset: false, isRain: true,  isStorm: true,  isSingleLantern: false, wind: 2.35 },
 };
 
 let currentWeather = 'sunny';
@@ -383,11 +386,11 @@ let musicPlaying = false;
 const hemiLight = new THREE.HemisphereLight(0xfff8e7, 0x6f8f5f, 0.96);
 scene.add(hemiLight);
 
-// Tight camera-tracking shadow frustum (sd=86, 1024×1024 -> crisp & ultra-fast!)
+// Tight camera-tracking Soft PCF shadow frustum (2048×2048 -> realistic grounded contact shadows, Items 12 & 20!)
 const sunLight = new THREE.DirectionalLight(0xfff2d2, 1.55);
 sunLight.position.set(145, 195, 115);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(1024, 1024);
+sunLight.shadow.mapSize.set(2048, 2048);
 sunLight.shadow.camera.near = 20;
 sunLight.shadow.camera.far = 380;
 const sd = 86;
@@ -395,19 +398,25 @@ sunLight.shadow.camera.left = -sd;
 sunLight.shadow.camera.right = sd;
 sunLight.shadow.camera.top = sd * 0.85;
 sunLight.shadow.camera.bottom = -sd * 0.85;
-sunLight.shadow.bias = -0.0005;
-sunLight.shadow.normalBias = 0.05;
+sunLight.shadow.bias = -0.00035;
+sunLight.shadow.normalBias = 0.034;
 sunLight.target.position.set(260, 0, 148);
 scene.add(sunLight);
 scene.add(sunLight.target);
 
-// ---------- SCENE 1: TOWN (520×340, 13 layers + 50-plot Farm) ----------
+// ---------- SCENE 1: TOWN (520×340, 13 layers + 50-plot Farm + 27-Stage Render Pipeline) ----------
 const townRoot = new THREE.Group();
 townRoot.name = 'townRoot';
 const terrain = buildTerrainAndWater(THREE, textures);
 const structures = buildStructuresAndLights(THREE, textures);
 const foliage = buildFoliageAndWeather(THREE, textures);
 const farm = buildInteractiveFarm(THREE, { onCoins: addCoins, onToast: showToast });
+const renderPipeline = createRenderPipeline(THREE, renderer, scene, {
+  sunLight,
+  hemiLight,
+  terrain,
+  buildProceduralEnvMap: textures.buildProceduralEnvMap,
+});
 
 const townLayers = {
   layer01_baseTerrain: terrain.layer01_baseTerrain,
@@ -1672,6 +1681,65 @@ document.getElementById('adm-test-spring')?.addEventListener('click', () => {
   applyAtmosphere();
   showToast('🌸 İlkbahar Gündüz görünümüne dönüldü!');
 });
+
+// ==================== 27-STAGE GRAPHICS & RENDER PIPELINE UI CONTROLS ====================
+document.getElementById('set-gfx-quality')?.addEventListener('change', (e) => {
+  const q = e.target.value || 'ultra';
+  renderPipeline.settings.quality = q;
+  if (q === 'performance') {
+    sunLight.shadow.mapSize.set(1024, 1024);
+  } else {
+    sunLight.shadow.mapSize.set(2048, 2048);
+  }
+  if (sunLight.shadow.map) { sunLight.shadow.map.dispose(); sunLight.shadow.map = null; }
+  renderer.shadowMap.needsUpdate = true;
+  showToast(`✨ Grafik Kalitesi: ${e.target.options[e.target.selectedIndex]?.text || q}`);
+});
+document.getElementById('adm-breakdown-stage')?.addEventListener('change', (e) => {
+  renderPipeline.settings.breakdownStage = Number(e.target.value) || 0;
+  showToast(`🧱 Render Evresi: ${e.target.options[e.target.selectedIndex]?.text}`);
+});
+document.getElementById('adm-grade-preset')?.addEventListener('change', (e) => {
+  const v = e.target.value;
+  if (v === 'vivid') { renderPipeline.settings.contrast = 1.14; renderPipeline.settings.gain = 1.06; renderPipeline.settings.colorGrading = true; }
+  else if (v === 'neutral') { renderPipeline.settings.contrast = 1.0; renderPipeline.settings.gain = 1.0; renderPipeline.settings.colorGrading = false; }
+  else { renderPipeline.settings.contrast = 1.07; renderPipeline.settings.gain = 1.03; renderPipeline.settings.colorGrading = true; }
+});
+const bindFxCheck = (id, key) => {
+  const el = document.getElementById(id);
+  el?.addEventListener('change', () => { renderPipeline.settings[key] = Boolean(el.checked); });
+};
+bindFxCheck('adm-fx-ssao', 'ssao');
+bindFxCheck('adm-fx-bloom', 'bloom');
+bindFxCheck('adm-fx-planar', 'planarReflection');
+bindFxCheck('adm-fx-caustics', 'caustics');
+bindFxCheck('adm-fx-grade', 'colorGrading');
+document.getElementById('adm-fx-volfog')?.addEventListener('change', (e) => {
+  renderPipeline.settings.volumetricFog = Boolean(e.target.checked);
+  renderPipeline.settings.aerialPerspective = Boolean(e.target.checked);
+});
+document.getElementById('adm-trigger-lightning')?.addEventListener('click', () => {
+  currentWeather = 'storm';
+  applyAtmosphere();
+  renderPipeline.triggerLightning();
+  showToast('⛈️ Fırtına & Şimşek tetiklendi! (Islak PBR çatı/taş + Deniz spreyi)');
+});
+document.getElementById('adm-test-lantern')?.addEventListener('click', () => {
+  currentWeather = 'lantern';
+  applyAtmosphere();
+  showToast('🏮 Alacakaranlık & Tek Fener aydınlatması aktif!');
+});
+document.getElementById('adm-spline-tour')?.addEventListener('click', () => {
+  if (renderPipeline.isSplineTourActive()) {
+    renderPipeline.stopSplineTour();
+    showToast('🎥 Spline kamera turu durduruldu.');
+  } else {
+    if (currentSceneName !== 'town') switchScene('town');
+    closeAdminPanel();
+    renderPipeline.startSplineTour();
+    showToast('🦅 Sinematik Spline Kamera Turu başladı! (WASD veya Sağ Tık ile çıkabilirsin)');
+  }
+});
 admSelfResetBtn.addEventListener('click', async () => {
   if (!resetArmed) {
     resetArmed = true;
@@ -1785,6 +1853,7 @@ canvas.addEventListener('mousedown', (e) => {
   if (!pt) return;
 
   if (e.button === 2) {
+    renderPipeline.stopSplineTour();
     if (activeSeat) standFromSeat();
     if (inHealingPool) inHealingPool = false;
     if (isDjing) isDjing = false;
@@ -2085,6 +2154,7 @@ window.addEventListener('resize', () => {
   if (activeSeat?.kind !== 'cinema' && camera.view) camera.clearViewOffset();
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  renderPipeline.setSize(window.innerWidth, window.innerHeight);
 });
 
 const clock = new THREE.Clock();
@@ -2198,6 +2268,7 @@ function animate() {
     }
 
     if (ix !== 0 || iz !== 0) {
+      renderPipeline.stopSplineTour();
       if (activeSeat) standFromSeat();
       if (inHealingPool) inHealingPool = false;
       if (isDjing) isDjing = false;
@@ -2440,8 +2511,19 @@ function animate() {
   seasonSnowMix += (targetSnow - seasonSnowMix) * Math.min(1, dt * 1.8);
   seasonAutumnMix += (targetAutumn - seasonAutumnMix) * Math.min(1, dt * 1.8);
   const auroraActive = isAuroraCurrentlyActive(p.isNight);
+  const pipeState = renderPipeline.update(simTime, dt, {
+    camera,
+    currentSceneName,
+    weather: currentWeather,
+    isNight: p.isNight,
+    isSunset: p.isSunset,
+    isRain: p.isRain,
+    isStorm: Boolean(p.isStorm),
+  });
   const opts = {
     isNight: p.isNight, isSunset: p.isSunset, isRain: p.isRain,
+    isStorm: Boolean(p.isStorm), isSingleLantern: Boolean(p.isSingleLantern),
+    lightning: pipeState.lightning, sunDir: pipeState.sunDir, breakdownStage: pipeState.breakdownStage,
     weather: currentWeather, windStrength: p.wind, musicBeat: beat,
     season: activeSeason, snowMix: seasonSnowMix, autumnMix: seasonAutumnMix, auroraActive,
     playerPos: { x: player.x, z: player.z }, inBoat: player.inBoat, boatMoving: player.inBoat && player.moving,
@@ -2482,7 +2564,7 @@ function animate() {
   npcSystem.update(simTime, dt, camera, currentSceneName, (ui.isOpen() && !characterStudioOpen) || adminOpen || activeSeat?.kind === 'cinema');
   updateInteriorNpc(simTime, dt);
 
-  renderer.render(scene, camera);
+  renderPipeline.render(camera, currentSceneName);
   updateBuildingLabels();
   updateProjectedCinemaScreen();
 }
